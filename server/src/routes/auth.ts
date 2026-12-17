@@ -8,6 +8,7 @@ import {
   RESET_TOKEN_TTL_MS,
   revokeAllUserSessions,
   revokeSessionById,
+  SESSION_TTL_MS,
   setAuthCookies,
   verifyPassword,
 } from '../lib/auth';
@@ -127,12 +128,13 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
 
   const { email, password, displayName, handle, inviteCode, squadName } = parsed.data;
   const cleanHandle = normalizeHandle(handle, displayName);
+  const pwHash = hashPassword(password);
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const csrfToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashOpaqueToken(rawToken);
+  const expiresAtIso = new Date(Date.now() + SESSION_TTL_MS).toISOString();
 
   try {
-    await ensureSchema();
-    const client = await getPool().connect();
-
-    let createdUserId = '';
     let createdUserRow: {
       id: string;
       email: string;
@@ -141,44 +143,124 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
     };
     let squad: { id: string; name: string; invite_code: string };
 
-    try {
-      await client.query('BEGIN');
-
-      const existing = await client.query(
-        'SELECT id FROM users WHERE email = $1 OR handle = $2',
-        [email, cleanHandle]
-      );
-      if (existing.rows.length > 0) {
-        await client.query('ROLLBACK');
-        res.status(409).json({
-          error: 'An account with that email or handle already exists.',
-        });
-        return;
+    if (!inviteCode) {
+      const newCode = makeInviteCode();
+      try {
+        const cteRes = await query<{
+          user_id: string;
+          email: string;
+          display_name: string;
+          handle: string;
+          squad_id: string;
+          squad_name: string;
+          squad_invite_code: string;
+        }>(
+          `WITH new_user AS (
+             INSERT INTO users (email, password_hash, display_name, handle)
+             VALUES ($1, $2, $3, $4)
+             RETURNING id, email, display_name, handle
+           ),
+           new_settings AS (
+             INSERT INTO user_settings (user_id, pillar_configs)
+             SELECT id, $5::jsonb FROM new_user
+           ),
+           new_squad AS (
+             INSERT INTO squads (name, invite_code, created_by)
+             SELECT $6, $7, id FROM new_user
+             RETURNING id, name, invite_code
+           ),
+           new_member AS (
+             INSERT INTO squad_members (squad_id, user_id, role)
+             SELECT new_squad.id, new_user.id, 'owner'
+             FROM new_user, new_squad
+           ),
+           new_session AS (
+             INSERT INTO sessions (user_id, token_hash, csrf_token, expires_at)
+             SELECT id, $8, $9, $10 FROM new_user
+             RETURNING id
+           )
+           SELECT
+             new_user.id AS user_id,
+             new_user.email,
+             new_user.display_name,
+             new_user.handle,
+             new_squad.id AS squad_id,
+             new_squad.name AS squad_name,
+             new_squad.invite_code AS squad_invite_code
+           FROM new_user, new_squad, new_session`,
+          [
+            email,
+            pwHash,
+            displayName,
+            cleanHandle,
+            JSON.stringify(DEFAULT_PILLAR_CONFIGS),
+            squadName || 'Inner Circle 4',
+            newCode,
+            tokenHash,
+            csrfToken,
+            expiresAtIso,
+          ]
+        );
+        const row = cteRes.rows[0];
+        createdUserRow = {
+          id: row.user_id,
+          email: row.email,
+          display_name: row.display_name,
+          handle: row.handle,
+        };
+        squad = {
+          id: row.squad_id,
+          name: row.squad_name,
+          invite_code: row.squad_invite_code,
+        };
+      } catch (err) {
+        const pgErr = err as { code?: string };
+        if (pgErr?.code === '23505') {
+          res.status(409).json({
+            error: 'An account with that email or handle already exists.',
+          });
+          return;
+        }
+        throw err;
       }
+    } else {
+      await ensureSchema();
+      const client = await getPool().connect();
 
-      const pwHash = hashPassword(password);
-      const userInsert = await client.query<{
-        id: string;
-        email: string;
-        display_name: string;
-        handle: string;
-      }>(
-        `INSERT INTO users (email, password_hash, display_name, handle)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, email, display_name, handle`,
-        [email, pwHash, displayName, cleanHandle]
-      );
-      createdUserRow = userInsert.rows[0];
-      createdUserId = createdUserRow.id;
+      try {
+        await client.query('BEGIN');
 
-      await client.query(
-        `INSERT INTO user_settings (user_id, pillar_configs)
-         VALUES ($1, $2::jsonb)`,
-        [createdUserId, JSON.stringify(DEFAULT_PILLAR_CONFIGS)]
-      );
+        const existing = await client.query(
+          'SELECT id FROM users WHERE email = $1 OR handle = $2',
+          [email, cleanHandle]
+        );
+        if (existing.rows.length > 0) {
+          await client.query('ROLLBACK');
+          res.status(409).json({
+            error: 'An account with that email or handle already exists.',
+          });
+          return;
+        }
 
-      let memberRole = 'owner';
-      if (inviteCode) {
+        const userInsert = await client.query<{
+          id: string;
+          email: string;
+          display_name: string;
+          handle: string;
+        }>(
+          `INSERT INTO users (email, password_hash, display_name, handle)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id, email, display_name, handle`,
+          [email, pwHash, displayName, cleanHandle]
+        );
+        createdUserRow = userInsert.rows[0];
+
+        await client.query(
+          `INSERT INTO user_settings (user_id, pillar_configs)
+           VALUES ($1, $2::jsonb)`,
+          [createdUserRow.id, JSON.stringify(DEFAULT_PILLAR_CONFIGS)]
+        );
+
         const sqRes = await client.query<{
           id: string;
           name: string;
@@ -201,41 +283,31 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
           return;
         }
         squad = sqRes.rows[0];
-        memberRole = 'member';
-      } else {
-        const newCode = makeInviteCode();
-        const sqInsert = await client.query<{
-          id: string;
-          name: string;
-          invite_code: string;
-        }>(
-          `INSERT INTO squads (name, invite_code, created_by)
-           VALUES ($1, $2, $3)
-           RETURNING id, name, invite_code`,
-          [squadName || 'Inner Circle 4', newCode, createdUserId]
+
+        await client.query(
+          'INSERT INTO squad_members (squad_id, user_id, role) VALUES ($1, $2, $3)',
+          [squad.id, createdUserRow.id, 'member']
         );
-        squad = sqInsert.rows[0];
+        await client.query(
+          `INSERT INTO sessions (user_id, token_hash, csrf_token, expires_at)
+           VALUES ($1, $2, $3, $4)`,
+          [createdUserRow.id, tokenHash, csrfToken, expiresAtIso]
+        );
+
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
       }
-
-      await client.query(
-        'INSERT INTO squad_members (squad_id, user_id, role) VALUES ($1, $2, $3)',
-        [squad.id, createdUserId, memberRole]
-      );
-
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
     }
 
-    const session = await createServerSession(createdUserId);
-    setAuthCookies(req, res, session.rawToken, session.csrfToken);
+    setAuthCookies(req, res, rawToken, csrfToken);
 
     res.status(201).json({
-      token: session.rawToken,
-      csrfToken: session.csrfToken,
+      token: rawToken,
+      csrfToken,
       user: {
         id: createdUserRow.id,
         email: createdUserRow.email,

@@ -1473,10 +1473,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const res = await authApi.signup(payload);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
-    const ws = await workspaceApi.load();
     skipNextSyncRef.current = true;
-    setSquadInfo(ws.squad ?? res.squad);
-    setState(hydrateWorkspaceState(ws.state));
+    if (payload.inviteCode) {
+      const ws = await workspaceApi.load();
+      setSquadInfo(ws.squad ?? res.squad);
+      setState(hydrateWorkspaceState(ws.state));
+    } else {
+      const fresh = getInitialState();
+      setState({
+        ...fresh,
+        settings: {
+          ...fresh.settings,
+          displayName: res.user.displayName,
+          handle: res.user.handle,
+          squadName: res.squad?.name || 'Inner Circle 4',
+        },
+      });
+    }
     setAuthMode('authenticated');
     setSyncStatus('synced');
     setLastSyncedAt(new Date().toISOString());

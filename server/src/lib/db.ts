@@ -223,6 +223,18 @@ export async function ensureSchema(): Promise<void> {
   if (schemaReady) return;
   if (!schemaPromise) {
     schemaPromise = (async () => {
+      try {
+        const probe = await getPool().query<{ ready: boolean }>(
+          "SELECT to_regclass('public.media_uploads') IS NOT NULL AS ready"
+        );
+        if (probe.rows[0]?.ready) {
+          schemaReady = true;
+          return;
+        }
+      } catch {
+        // Fall through to full schema bootstrap if fast probe cannot run
+      }
+
       const sql = loadSchemaSql();
       const directRaw =
         process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
