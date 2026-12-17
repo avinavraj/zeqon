@@ -29,14 +29,30 @@ declare global {
 export function getAllowedOrigins(): string[] {
   const configured =
     process.env.CLIENT_ORIGINS || process.env.CLIENT_ORIGIN || '';
-  const list = configured
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const origins = new Set(
+    configured
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
 
-  if (list.length > 0) return list;
-  if (process.env.NODE_ENV === 'production') return [];
-  return ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  // Include system-injected Vercel hostnames so production & preview URLs stay same-origin safe
+  for (const host of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (host && host.trim()) {
+      origins.add(`https://${host.trim().replace(/^https?:\/\//, '')}`);
+    }
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:5173');
+    origins.add('http://127.0.0.1:5173');
+  }
+
+  return Array.from(origins);
 }
 
 export function securityHeaders(
