@@ -14,7 +14,7 @@ export default {
           '"Helvetica Neue"',
           'sans-serif',
         ],
-        serif: ['"Bree Serif"', 'Georgia', 'serif'],
+        serif: ['"Bitter"', 'Georgia', 'serif'],
       },
       colors: {
         zeqon: {
