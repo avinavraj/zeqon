@@ -45,7 +45,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     detectedGaps,
     updateSettings,
     authUser,
-    syncStatus,
     logoutAccount,
   } = useZeqon();
 
@@ -303,21 +302,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </span>
           )}
         </button>
-
-        {!collapsed && (
-          <div className="px-3 py-2 rounded-xl neu-inset flex items-center justify-between text-[11px]">
-            <span className="text-zeqon-muted font-medium truncate">
-              {state.settings.squadName}
-            </span>
-            <span className="font-medium text-zeqon-muted flex-shrink-0">
-              {syncStatus === 'saving'
-                ? 'Syncing...'
-                : syncStatus === 'error'
-                ? 'Sync Err'
-                : 'Neon Live'}
-            </span>
-          </div>
-        )}
 
         <button
           onClick={logoutAccount}
