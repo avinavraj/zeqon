@@ -10,20 +10,14 @@
     },
     "server": {
       "root": "server",
+      "entrypoint": "api/index.js",
       "installCommand": "npm install --include=dev",
       "buildCommand": "npm run build",
-      "outputDirectory": "public",
       "functions": {
         "api/index.js": {
           "includeFiles": "dist/app.js"
         }
-      },
-      "rewrites": [
-        {
-          "source": "/api/(.*)",
-          "destination": "/api/index?__path=$1"
-        }
-      ]
+      }
     }
   },
   "rewrites": [
