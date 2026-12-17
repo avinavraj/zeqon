@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST, PILLARS } from '../../data/seedData';
+import { PILLAR_LIST } from '../../data/seedData';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
@@ -64,7 +64,7 @@ export const GapsModule: React.FC = () => {
       <div className="liquid-glass rounded-2xl p-4 sm:p-5 mb-4 relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-accent mb-0.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-subtle mb-0.5">
               Target-Self Alignment
             </p>
             <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink">
@@ -193,7 +193,6 @@ export const GapsModule: React.FC = () => {
               Math.round((b.current / Math.max(1, b.target)) * 100)
             );
             const deficit = Math.max(0, +(b.target - b.current).toFixed(1));
-            const pColor = PILLARS[b.pillar].color;
 
             return (
               <div
@@ -232,7 +231,7 @@ export const GapsModule: React.FC = () => {
                   </div>
                 </div>
 
-                <ProgressTrack percent={pct} color={pColor} />
+                <ProgressTrack percent={pct} />
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                   <p className="text-xs text-zeqon-muted flex items-center gap-1.5">
@@ -301,7 +300,7 @@ export const GapsModule: React.FC = () => {
                 <h4 className="text-sm font-bold text-zeqon-ink">{gap.title}</h4>
                 <p className="text-xs text-zeqon-muted">{gap.detail}</p>
                 <div className="neu-inset rounded-2xl px-3.5 py-2.5 text-xs font-medium text-zeqon-ink">
-                  <span className="font-bold text-zeqon-accent">Fix: </span>
+                  <span className="font-semibold text-zeqon-muted">Fix: </span>
                   {gap.suggestedFix}
                 </div>
               </div>

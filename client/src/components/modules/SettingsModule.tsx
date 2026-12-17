@@ -204,7 +204,7 @@ export const SettingsModule: React.FC = () => {
                   Phase 2: Supabase Sync
                 </h2>
               </div>
-              <span className="px-2.5 py-1 rounded-full neu-inset text-zeqon-accent text-[10px] font-bold uppercase">
+              <span className="px-2.5 py-1 rounded-full neu-inset text-zeqon-muted text-[10px] font-bold uppercase">
                 Scaffold Ready
               </span>
             </div>
@@ -226,7 +226,7 @@ export const SettingsModule: React.FC = () => {
               </div>
               <div className="neu-inset rounded-2xl px-3.5 py-2.5 flex items-center justify-between">
                 <span className="text-zeqon-muted">Express API Scaffold</span>
-                <span className="font-semibold text-zeqon-accent">
+                <span className="font-semibold text-zeqon-ink">
                   server/src/index.js
                 </span>
               </div>

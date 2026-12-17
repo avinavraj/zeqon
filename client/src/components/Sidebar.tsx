@@ -74,7 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="flex items-center gap-2.5 text-left"
           >
             <div className="w-8 h-8 rounded-xl neu-card flex items-center justify-center flex-shrink-0">
-              <ZeqonLogo size={21} className="text-zeqon-accent" />
+              <ZeqonLogo size={21} className="text-zeqon-ink" />
             </div>
             {!collapsed && (
               <div>
@@ -118,7 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <p className="text-xs font-semibold text-zeqon-ink truncate">
                   {state.settings.displayName}
                 </p>
-                <p className="text-[11px] font-medium text-zeqon-accent">
+                <p className="text-[11px] font-medium text-zeqon-muted">
                   Lvl {rank.level} • {rank.tier}
                 </p>
               </div>
@@ -144,7 +144,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : (
           <div className="flex justify-center mb-5">
             <div
-              className="w-10 h-10 rounded-xl liquid-glass flex items-center justify-center text-[11px] font-bold text-zeqon-accent tabular-nums"
+              className="w-10 h-10 rounded-xl liquid-glass flex items-center justify-center text-[11px] font-bold text-zeqon-ink tabular-nums"
               title={`${state.settings.displayName} • ${userTotalXp} XP`}
             >
               L{rank.level}
@@ -167,7 +167,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   collapsed ? 'justify-center px-0' : 'justify-between px-3'
                 } py-2 rounded-xl text-[12.5px] transition-all duration-150 ${
                   isActive
-                    ? 'neu-highlight font-semibold'
+                    ? 'neu-inset text-zeqon-ink font-semibold'
                     : 'text-zeqon-muted font-medium hover:text-zeqon-ink hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
                 }`}
               >
@@ -175,7 +175,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <GlossIcon
                     name={item.icon}
                     size={17}
-                    className={isActive ? 'text-white' : ''}
+                    className={isActive ? 'text-zeqon-accent' : ''}
                   />
                   {!collapsed && <span>{item.label}</span>}
                 </span>
@@ -184,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
                       isActive
-                        ? 'bg-white/20 text-white'
+                        ? 'neu-action'
                         : 'neu-card text-zeqon-muted'
                     }`}
                   >
@@ -237,7 +237,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="text-zeqon-muted font-medium truncate">
               {state.settings.squadName}
             </span>
-            <span className="font-semibold text-zeqon-warm flex-shrink-0">
+            <span className="font-medium text-zeqon-muted flex-shrink-0">
               4 Active
             </span>
           </div>

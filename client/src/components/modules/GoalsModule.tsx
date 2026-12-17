@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST, PILLARS } from '../../data/seedData';
+import { PILLAR_LIST } from '../../data/seedData';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
@@ -136,7 +136,6 @@ export const GoalsModule: React.FC = () => {
             goal.milestones.length > 0
               ? Math.round((doneCount / goal.milestones.length) * 100)
               : 0;
-          const pColor = PILLARS[goal.pillar].color;
 
           return (
             <div
@@ -167,7 +166,7 @@ export const GoalsModule: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="px-3 py-1 rounded-full neu-inset text-xs font-bold text-zeqon-accent">
+                  <span className="px-3 py-1 rounded-full neu-inset text-xs font-semibold text-zeqon-ink tabular-nums">
                     +{goal.xpReward} XP
                   </span>
                   <button
@@ -186,9 +185,9 @@ export const GoalsModule: React.FC = () => {
                     <GlossIcon name="compass" size={14} />
                     {doneCount} of {goal.milestones.length} milestones
                   </span>
-                  <span style={{ color: pColor }}>{pct}%</span>
+                  <span className="text-zeqon-ink tabular-nums">{pct}%</span>
                 </div>
-                <ProgressTrack percent={pct} color={pColor} />
+                <ProgressTrack percent={pct} />
               </div>
 
               <div className="space-y-2">
@@ -202,11 +201,14 @@ export const GoalsModule: React.FC = () => {
                   >
                     <span
                       className={`w-5 h-5 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                        ms.done ? 'text-white' : 'neu-inset text-transparent'
+                        ms.done
+                          ? 'bg-zeqon-accent text-white'
+                          : 'neu-inset text-transparent'
                       }`}
-                      style={ms.done ? { backgroundColor: pColor } : {}}
                     >
-                      <GlossIcon name="check" size={13} />
+                      {ms.done && (
+                        <GlossIcon name="check" size={13} strokeWidth={15} />
+                      )}
                     </span>
                     <span className={ms.done ? 'line-through' : ''}>
                       {ms.title}

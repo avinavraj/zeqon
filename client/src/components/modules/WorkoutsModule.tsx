@@ -109,7 +109,7 @@ export const WorkoutsModule: React.FC = () => {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             Calisthenics Sessions
           </p>
-          <p className="font-serif text-2xl text-zeqon-accent mt-0.5 tabular-nums">
+          <p className="font-serif text-2xl text-zeqon-ink mt-0.5 tabular-nums">
             {caliCount}
           </p>
         </div>
@@ -117,7 +117,7 @@ export const WorkoutsModule: React.FC = () => {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             Yoga & Mobility
           </p>
-          <p className="font-serif text-2xl text-zeqon-warm mt-0.5 tabular-nums">
+          <p className="font-serif text-2xl text-zeqon-ink mt-0.5 tabular-nums">
             {yogaCount}
           </p>
         </div>
@@ -336,10 +336,10 @@ export const WorkoutsModule: React.FC = () => {
                       {wo.dateISO}
                     </span>
                     <PillarBadge pillar={wo.pillar} compact />
-                    <span className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-accent">
+                    <span className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase text-zeqon-muted">
                       {wo.category}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-warm">
+                    <span className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase text-zeqon-muted">
                       {wo.intensity}
                     </span>
                   </div>
@@ -349,7 +349,7 @@ export const WorkoutsModule: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="px-3 py-1 rounded-full liquid-glass text-xs font-bold text-zeqon-accent tabular-nums">
+                  <span className="px-3 py-1 rounded-full neu-inset text-xs font-semibold text-zeqon-ink tabular-nums">
                     +{wo.xpEarned} XP
                   </span>
                   <button
@@ -364,16 +364,16 @@ export const WorkoutsModule: React.FC = () => {
 
               <div className="flex flex-wrap gap-4 text-xs text-zeqon-muted mb-3 tabular-nums">
                 <span className="flex items-center gap-1.5">
-                  <GlossIcon name="stopwatch" size={14} className="text-zeqon-accent" />
+                  <GlossIcon name="stopwatch" size={14} className="text-zeqon-muted" />
                   {wo.durationMin} mins
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <GlossIcon name="activity" size={14} className="text-zeqon-accent" />
+                  <GlossIcon name="activity" size={14} className="text-zeqon-muted" />
                   {wo.exercises.length}{' '}
                   {wo.category === 'yoga' ? 'flows' : 'movements'}
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <GlossIcon name="sparkles" size={14} className="text-zeqon-warm" />
+                  <GlossIcon name="sparkles" size={14} className="text-zeqon-muted" />
                   {wo.intensity} effort
                 </span>
               </div>

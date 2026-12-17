@@ -40,7 +40,7 @@ export const DashboardModule: React.FC<{
         actions={
           <button
             onClick={() => onNavigate('workouts')}
-            className="neu-btn px-4 py-2.5 rounded-2xl text-xs font-semibold text-zeqon-accent flex items-center gap-2"
+            className="neu-action px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2"
           >
             <GlossIcon name="activity" size={16} />
             Log Practice
@@ -52,8 +52,8 @@ export const DashboardModule: React.FC<{
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 mb-4">
         <div className="xl:col-span-8 liquid-glass rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-2 max-w-md">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase tracking-wider text-zeqon-accent">
-              <ZeqonLogo size={12} />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase tracking-wider text-zeqon-muted">
+              <ZeqonLogo size={12} className="text-zeqon-accent" />
               Level {rank.level} • {rank.tier}
             </div>
             <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink leading-snug">
@@ -105,14 +105,14 @@ export const DashboardModule: React.FC<{
         <div className="xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3.5">
             <div className="flex items-center gap-2">
-              <GlossIcon name="trophy" size={16} className="text-zeqon-warm" />
+              <GlossIcon name="trophy" size={16} className="text-zeqon-muted" />
               <h3 className="text-sm font-semibold text-zeqon-ink">
                 Squad Ladder
               </h3>
             </div>
             <button
               onClick={() => onNavigate('leaderboard')}
-              className="text-xs font-semibold text-zeqon-accent flex items-center gap-1 hover:underline"
+              className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent flex items-center gap-1"
             >
               Full Board <GlossIcon name="arrow-right" size={13} />
             </button>
@@ -183,12 +183,12 @@ export const DashboardModule: React.FC<{
         <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
             <span className="font-semibold">Total XP</span>
-            <GlossIcon name="sparkles" size={14} className="text-zeqon-accent" />
+            <GlossIcon name="sparkles" size={14} className="text-zeqon-muted" />
           </div>
           <p className="text-xl font-bold text-zeqon-ink tabular-nums">
             {userTotalXp.toLocaleString()}
           </p>
-          <p className="text-[10.5px] text-zeqon-accent font-medium mt-0.5">
+          <p className="text-[10.5px] text-zeqon-muted font-medium mt-0.5">
             Level {rank.level} • {rank.tier}
           </p>
         </div>
@@ -209,7 +209,7 @@ export const DashboardModule: React.FC<{
         <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
             <span className="font-semibold">Sessions Logged</span>
-            <GlossIcon name="activity" size={14} className="text-zeqon-accent" />
+            <GlossIcon name="activity" size={14} className="text-zeqon-muted" />
           </div>
           <p className="text-xl font-bold text-zeqon-ink tabular-nums">
             {state.workouts.length}
@@ -222,7 +222,7 @@ export const DashboardModule: React.FC<{
         <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
             <span className="font-semibold">Active Gaps</span>
-            <GlossIcon name="chart-line" size={14} className="text-zeqon-warm" />
+            <GlossIcon name="chart-line" size={14} className="text-zeqon-muted" />
           </div>
           <p className="text-xl font-bold text-zeqon-ink tabular-nums">
             {detectedGaps.length}
@@ -245,56 +245,52 @@ export const DashboardModule: React.FC<{
             </h3>
             <button
               onClick={() => onNavigate('habits')}
-              className="text-xs font-semibold text-zeqon-accent hover:underline"
+              className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
             >
               Open Sheet ({state.habits.length})
             </button>
           </div>
           <div className="space-y-2">
-            {state.habits.slice(0, 6).map((habit) => {
-              const pColor = PILLARS[habit.pillar].color;
-              return (
-                <button
-                  key={habit.id}
-                  onClick={() => toggleHabitToday(habit.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all ${
-                    habit.completedToday ? 'neu-inset opacity-80' : 'neu-btn'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
-                        habit.completedToday
-                          ? 'text-white'
-                          : 'neu-inset text-transparent'
-                      }`}
-                      style={
-                        habit.completedToday ? { backgroundColor: pColor } : {}
-                      }
-                    >
-                      <GlossIcon name="check" size={13} />
-                    </span>
-                    <div className="min-w-0">
-                      <p
-                        className={`text-xs font-medium truncate ${
-                          habit.completedToday
-                            ? 'line-through text-zeqon-subtle'
-                            : 'text-zeqon-ink'
-                        }`}
-                      >
-                        {habit.title}
-                      </p>
-                      <p className="text-[10px] text-zeqon-subtle">
-                        {PILLARS[habit.pillar].label} • {habit.streak}d
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-semibold text-zeqon-accent ml-2 flex-shrink-0 tabular-nums">
-                    +{habit.xp} XP
+            {state.habits.slice(0, 6).map((habit) => (
+              <button
+                key={habit.id}
+                onClick={() => toggleHabitToday(habit.id)}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all ${
+                  habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
+                      habit.completedToday
+                        ? 'bg-zeqon-accent text-white'
+                        : 'neu-inset text-transparent'
+                    }`}
+                  >
+                    {habit.completedToday && (
+                      <GlossIcon name="check" size={13} strokeWidth={15} />
+                    )}
                   </span>
-                </button>
-              );
-            })}
+                  <div className="min-w-0">
+                    <p
+                      className={`text-xs font-medium truncate ${
+                        habit.completedToday
+                          ? 'line-through text-zeqon-subtle'
+                          : 'text-zeqon-ink'
+                      }`}
+                    >
+                      {habit.title}
+                    </p>
+                    <p className="text-[10px] text-zeqon-subtle">
+                      {PILLARS[habit.pillar].label} • {habit.streak}d
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-medium text-zeqon-muted ml-2 flex-shrink-0 tabular-nums">
+                  +{habit.xp} XP
+                </span>
+              </button>
+            ))}
           </div>
         </div>
 
@@ -316,16 +312,12 @@ export const DashboardModule: React.FC<{
                 <div key={pillar.id}>
                   <div className="flex justify-between text-xs font-medium mb-1.5">
                     <span className="text-zeqon-ink">{pillar.label}</span>
-                    <span
-                      className="font-semibold tabular-nums"
-                      style={{ color: pillar.color }}
-                    >
+                    <span className="font-semibold text-zeqon-muted tabular-nums">
                       {score}%
                     </span>
                   </div>
                   <ProgressTrack
                     percent={score}
-                    color={pillar.color}
                     height="sm"
                   />
                 </div>
@@ -369,12 +361,12 @@ export const DashboardModule: React.FC<{
           <div className="neu-card rounded-2xl p-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle flex items-center gap-1.5">
-                <GlossIcon name="compass" size={14} className="text-zeqon-accent" />
+                <GlossIcon name="compass" size={14} className="text-zeqon-muted" />
                 Next Goal
               </span>
               <button
                 onClick={() => onNavigate('goals')}
-                className="text-xs font-semibold text-zeqon-accent hover:underline"
+                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
               >
                 All
               </button>
@@ -390,7 +382,6 @@ export const DashboardModule: React.FC<{
                       Math.max(1, state.goals[0].milestones.length)) *
                       100
                   )}
-                  color={PILLARS[state.goals[0].pillar].color}
                   height="sm"
                 />
               </>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST, PILLARS } from '../../data/seedData';
+import { PILLAR_LIST } from '../../data/seedData';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
@@ -112,7 +112,7 @@ export const HabitsModule: React.FC = () => {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 7D Consistency
               </p>
-              <p className="font-serif text-2xl text-zeqon-accent tabular-nums">
+              <p className="font-serif text-2xl text-zeqon-ink tabular-nums">
                 {weeklyRatePct}%
               </p>
             </div>
@@ -121,7 +121,7 @@ export const HabitsModule: React.FC = () => {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 Habit XP
               </p>
-              <p className="font-serif text-2xl text-zeqon-warm tabular-nums">
+              <p className="font-serif text-2xl text-zeqon-ink tabular-nums">
                 +{todayXp}
               </p>
             </div>
@@ -204,7 +204,6 @@ export const HabitsModule: React.FC = () => {
               {visibleHabits.map((habit, rowIdx) => {
                 const hits = habit.history7d.filter(Boolean).length;
                 const ratePct = Math.round((hits / 7) * 100);
-                const pColor = PILLARS[habit.pillar].color;
 
                 return (
                   <tr
@@ -238,7 +237,7 @@ export const HabitsModule: React.FC = () => {
                       <PillarBadge pillar={habit.pillar} compact />
                     </td>
 
-                    <td className="py-2 px-2 text-right text-xs font-semibold text-zeqon-accent tabular-nums">
+                    <td className="py-2 px-2 text-right text-xs font-medium text-zeqon-muted tabular-nums">
                       +{habit.xp}
                     </td>
 
@@ -259,23 +258,17 @@ export const HabitsModule: React.FC = () => {
                             aria-label={`${habit.title} — ${DAY_COLUMNS[dayIdx]}`}
                             className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center transition-all ${
                               checked
-                                ? 'text-white shadow-sm'
+                                ? isTodayCol
+                                  ? 'habit-checked-today shadow-sm'
+                                  : 'habit-checked-past'
                                 : isTodayCol
                                 ? 'neu-btn text-transparent hover:border-zeqon-accent'
                                 : 'neu-inset text-transparent opacity-70 hover:opacity-100'
                             }`}
-                            style={
-                              checked
-                                ? {
-                                    backgroundColor: isTodayCol
-                                      ? pColor
-                                      : 'var(--accent-primary)',
-                                    opacity: isTodayCol ? 1 : 0.78,
-                                  }
-                                : {}
-                            }
                           >
-                            <GlossIcon name="check" size={14} />
+                            {checked && (
+                              <GlossIcon name="check" size={15} strokeWidth={15} />
+                            )}
                           </button>
                         </td>
                       );
@@ -292,7 +285,7 @@ export const HabitsModule: React.FC = () => {
                       <span
                         className={`text-xs font-semibold tabular-nums ${
                           ratePct >= 80
-                            ? 'text-zeqon-accent'
+                            ? 'text-zeqon-ink'
                             : ratePct < 55
                             ? 'text-zeqon-warm'
                             : 'text-zeqon-muted'

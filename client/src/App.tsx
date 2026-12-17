@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Component, Suspense, lazy, useState } from 'react';
 import { GlossIcon } from './components/icons/GlossIcon';
 import { ZeqonLogo } from './components/icons/ZeqonLogo';
 import { Sidebar } from './components/Sidebar';
@@ -48,6 +48,62 @@ const SettingsModule = lazy(() =>
   }))
 );
 
+interface BoundaryProps {
+  resetKey: string;
+  children: React.ReactNode;
+}
+
+interface BoundaryState {
+  error: Error | null;
+}
+
+class ModuleErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  state: BoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): BoundaryState {
+    return { error };
+  }
+
+  componentDidUpdate(prevProps: BoundaryProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="neu-card rounded-2xl p-6 max-w-lg mx-auto my-8 space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-zeqon-warm">
+            Module Recovery
+          </p>
+          <h2 className="font-serif text-xl text-zeqon-ink">
+            Something went wrong loading this view.
+          </h2>
+          <p className="text-xs text-zeqon-muted">
+            {this.state.error.message}
+          </p>
+          <div className="flex gap-2.5 pt-2">
+            <button
+              onClick={() => this.setState({ error: null })}
+              className="neu-action px-4 py-2 rounded-xl text-xs font-semibold"
+            >
+              Retry
+            </button>
+            <button
+              onClick={() => window.location.reload()}
+              className="neu-btn px-4 py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
+            >
+              Reload App
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const ZeqonShell: React.FC = () => {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -94,20 +150,22 @@ const ZeqonShell: React.FC = () => {
             >
               <GlossIcon name="menu" size={16} />
             </button>
-            <ZeqonLogo size={22} className="text-zeqon-accent" />
+            <ZeqonLogo size={22} className="text-zeqon-ink" />
             <span className="font-serif text-xl text-zeqon-ink">Zeqon</span>
           </div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-accent">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             {activeModule}
           </span>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1220px] w-full mx-auto">
-          <Suspense fallback={<ModuleSkeleton />}>
-            <div key={activeModule} className="animate-enter">
-              {renderModule()}
-            </div>
-          </Suspense>
+          <ModuleErrorBoundary resetKey={activeModule}>
+            <Suspense fallback={<ModuleSkeleton />}>
+              <div key={activeModule} className="animate-enter">
+                {renderModule()}
+              </div>
+            </Suspense>
+          </ModuleErrorBoundary>
         </main>
       </div>
 

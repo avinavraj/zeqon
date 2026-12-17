@@ -184,15 +184,55 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [state, setState] = useState<ZeqonState>(() => {
+    const fresh = getInitialState();
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        return JSON.parse(saved) as ZeqonState;
+        const parsed = JSON.parse(saved) as Partial<ZeqonState>;
+        const friends = Array.isArray(parsed.friends)
+          ? parsed.friends.map((f, idx) => ({
+              ...(fresh.friends[idx] ?? fresh.friends[0]),
+              ...f,
+              monthlyXp:
+                typeof f.monthlyXp === 'number'
+                  ? f.monthlyXp
+                  : fresh.friends[idx]?.monthlyXp ?? 1500,
+              weeklyXp:
+                typeof f.weeklyXp === 'number'
+                  ? f.weeklyXp
+                  : fresh.friends[idx]?.weeklyXp ?? 600,
+              totalXp:
+                typeof f.totalXp === 'number'
+                  ? f.totalXp
+                  : fresh.friends[idx]?.totalXp ?? 2500,
+            }))
+          : fresh.friends;
+
+        return {
+          ...fresh,
+          ...parsed,
+          baseXp:
+            typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
+          baseMonthlyXp:
+            typeof parsed.baseMonthlyXp === 'number'
+              ? parsed.baseMonthlyXp
+              : fresh.baseMonthlyXp,
+          baseWeeklyXp:
+            typeof parsed.baseWeeklyXp === 'number'
+              ? parsed.baseWeeklyXp
+              : fresh.baseWeeklyXp,
+          baseStreak:
+            typeof parsed.baseStreak === 'number'
+              ? parsed.baseStreak
+              : fresh.baseStreak,
+          friends,
+          settings: { ...fresh.settings, ...(parsed.settings ?? {}) },
+        };
       }
     } catch {
       // ignore corrupted storage
     }
-    return getInitialState();
+    return fresh;
   });
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -248,10 +288,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     );
 
     const userTotalXp =
-      state.baseXp + todayHabitXp + workoutTotalXp + completedGoalsXp + milestoneXp - 320;
+      (state.baseXp ?? 2680) + todayHabitXp + workoutTotalXp + completedGoalsXp + milestoneXp - 320;
     const userMonthlyXp =
-      state.baseMonthlyXp + todayHabitXp + workoutTotalXp + completedGoalsXp + milestoneXp - 320;
-    const userWeeklyXp = state.baseWeeklyXp + todayHabitXp + todayWorkoutXp;
+      (state.baseMonthlyXp ?? 1580) + todayHabitXp + workoutTotalXp + completedGoalsXp + milestoneXp - 320;
+    const userWeeklyXp = (state.baseWeeklyXp ?? 610) + todayHabitXp + todayWorkoutXp;
     const userStreak = state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0);
 
     // Pillar scores dynamically calculated from habits, benchmarks, workouts, and goals
@@ -307,7 +347,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       name: state.settings.displayName,
       handle: state.settings.handle,
       avatarInitials: initials,
-      accentColor: '#3d5a6c',
+      accentColor: '#2081f9',
       isCurrentUser: true,
       totalXp: userTotalXp,
       monthlyXp: userMonthlyXp,

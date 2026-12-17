@@ -1,8 +1,8 @@
 import { LifePillar, PillarMeta, ZeqonState } from '../types/zeqon';
 
 /**
- * All 6 life pillars strictly mapped across Zeqon's 2 calm complementary accents:
- * Primary: Mineral Slate (#3d5a6c) | Complementary: Warm Clay (#b07d62)
+ * All 6 life pillars mapped across Zeqon's 2 complementary accents:
+ * Primary: Electric Azure (#2081f9) | Complementary: Amber (#f99820)
  */
 export const PILLARS: Record<LifePillar, PillarMeta> = {
   physical: {
@@ -360,7 +360,7 @@ export const getInitialState = (): ZeqonState => ({
       name: 'Rohan Mehta',
       handle: '@rohan.v',
       avatarInitials: 'RM',
-      accentColor: '#3d5a6c',
+      accentColor: '#2081f9',
       isCurrentUser: false,
       totalXp: 3040,
       monthlyXp: 1840,
@@ -383,7 +383,7 @@ export const getInitialState = (): ZeqonState => ({
       name: 'Kabir Nair',
       handle: '@kabir_k',
       avatarInitials: 'KN',
-      accentColor: '#b07d62',
+      accentColor: '#f99820',
       isCurrentUser: false,
       totalXp: 2890,
       monthlyXp: 1920,
@@ -406,7 +406,7 @@ export const getInitialState = (): ZeqonState => ({
       name: 'Vikram Rao',
       handle: '@vikram.fit',
       avatarInitials: 'VR',
-      accentColor: '#697886',
+      accentColor: '#09264a',
       isCurrentUser: false,
       totalXp: 2510,
       monthlyXp: 1490,

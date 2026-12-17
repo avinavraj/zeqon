@@ -20,15 +20,23 @@ export const LeaderboardModule: React.FC = () => {
   const [sortMode, setSortMode] = useState<SortMode>('monthlyXp');
   const [rivalId, setRivalId] = useState<string>(state.friends[0]?.id ?? '');
 
+  const getMetric = (
+    m: typeof currentUserMember | undefined,
+    mode: SortMode
+  ): number => Number(m?.[mode] ?? 0);
+
   const ranked = [...squadLeaderboard].sort(
-    (a, b) => b[sortMode] - a[sortMode]
+    (a, b) => getMetric(b, sortMode) - getMetric(a, sortMode)
   );
 
-  const activeRank = ranked.findIndex((m) => m.isCurrentUser) + 1;
-  const topMember = ranked[0];
+  const activeRank = Math.max(
+    1,
+    ranked.findIndex((m) => m.isCurrentUser) + 1
+  );
+  const topMember = ranked[0] ?? currentUserMember;
   const deltaToFirst = Math.max(
     0,
-    topMember[sortMode] - currentUserMember[sortMode]
+    getMetric(topMember, sortMode) - getMetric(currentUserMember, sortMode)
   );
   const unitLabel = sortMode === 'streakDays' ? 'days' : 'XP';
 
@@ -54,7 +62,7 @@ export const LeaderboardModule: React.FC = () => {
             />
           </div>
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-accent">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-subtle">
               {SORT_LABELS[sortMode]} Standing: #{activeRank} of 4
             </p>
             <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink leading-tight">
@@ -113,11 +121,12 @@ export const LeaderboardModule: React.FC = () => {
                     </div>
 
                     <div
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-xs flex-shrink-0 border border-white/20"
+                      className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 border border-black/10 dark:border-white/15"
                       style={{
                         backgroundColor: isMe
-                          ? 'rgba(255,255,255,0.18)'
-                          : member.accentColor,
+                          ? 'rgba(255,255,255,0.16)'
+                          : 'var(--bg-base)',
+                        color: isMe ? '#ffffff' : 'var(--text-primary)',
                       }}
                     >
                       {member.avatarInitials}
@@ -162,7 +171,7 @@ export const LeaderboardModule: React.FC = () => {
                           isMe ? 'text-white' : 'text-zeqon-ink'
                         }`}
                       >
-                        {member[sortMode].toLocaleString()}
+                        {getMetric(member, sortMode).toLocaleString()}
                         <span
                           className={`font-sans text-[11px] font-semibold ml-1 ${
                             isMe ? 'text-white/75' : 'text-zeqon-subtle'
@@ -272,12 +281,11 @@ export const LeaderboardModule: React.FC = () => {
                     <div className="grid grid-cols-2 gap-2">
                       <ProgressTrack
                         percent={mine}
-                        color={p.color}
+                        color="var(--accent-primary)"
                         height="sm"
                       />
                       <ProgressTrack
                         percent={theirs}
-                        color={selectedRival.accentColor}
                         height="sm"
                       />
                     </div>

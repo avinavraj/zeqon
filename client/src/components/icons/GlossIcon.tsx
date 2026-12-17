@@ -12,10 +12,12 @@ interface GlossIconProps extends React.SVGProps<SVGSVGElement> {
 export const GlossIcon: React.FC<GlossIconProps> = ({
   name,
   size = 18,
+  strokeWidth,
   className = '',
   ...props
 }) => {
   const spec = GLOSSLINE_ICONS[name];
+  const resolvedStroke = strokeWidth ?? (size <= 15 ? 12 : 9);
   return (
     <svg
       width={size}
@@ -23,7 +25,7 @@ export const GlossIcon: React.FC<GlossIconProps> = ({
       viewBox="0 0 128 128"
       fill="none"
       stroke="currentColor"
-      strokeWidth={9}
+      strokeWidth={resolvedStroke}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -48,8 +50,8 @@ interface GlossBadgeProps {
 }
 
 const TONE_RAMPS = {
-  primary: ['#5a7a8e', '#3d5a6c', '#293e4b'],
-  warm: ['#c8987e', '#b07d62', '#8c5f47'],
+  primary: ['#529dfa', '#2081f9', '#0f5ec4'],
+  warm: ['#fbb154', '#f99820', '#c7730c'],
 } as const;
 
 /**

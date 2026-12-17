@@ -87,7 +87,7 @@ export const AchievementsModule: React.FC = () => {
 
                   <div className="flex items-center gap-2">
                     {def.pillar && <PillarBadge pillar={def.pillar} compact />}
-                    <span className="px-2.5 py-0.5 rounded-full neu-inset text-[11px] font-semibold text-zeqon-accent tabular-nums">
+                    <span className="px-2.5 py-0.5 rounded-full neu-inset text-[11px] font-semibold text-zeqon-ink tabular-nums">
                       +{def.xpBonus} XP
                     </span>
                   </div>
@@ -124,8 +124,8 @@ export const AchievementsModule: React.FC = () => {
                   percent={pct}
                   color={
                     unlocked
-                      ? 'var(--accent-secondary)'
-                      : 'var(--accent-primary)'
+                      ? 'var(--accent-primary)'
+                      : 'var(--text-muted)'
                   }
                   height="sm"
                 />
