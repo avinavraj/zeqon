@@ -49,19 +49,19 @@ export const DashboardModule: React.FC<{
         actions={
           <button
             onClick={() => onNavigate('workouts')}
-            className="coss-btn-primary h-8 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-2"
+            className="neu-action px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
           >
-            <GlossIcon name="activity" size={14} />
+            <GlossIcon name="activity" size={15} />
             Log Practice
           </button>
         }
       />
 
-      {/* Row 1: coss Frame Hero + Squad Ladder */}
+      {/* Row 1: Compact Hero + Squad Ladder */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 mb-4">
-        <div className="xl:col-span-8 coss-frame rounded-2xl p-1 grid grid-cols-1 sm:grid-cols-12 gap-1">
-          <div className="sm:col-span-8 coss-panel rounded-xl p-4 sm:p-5 flex flex-col justify-center gap-2">
-            <div className="inline-flex w-fit items-center gap-1.5 px-2 py-0.5 rounded-md coss-badge text-[10px] font-semibold uppercase tracking-wider text-zeqon-muted">
+        <div className="xl:col-span-8 liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-2 max-w-md">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase tracking-wider text-zeqon-muted">
               <ZeqonLogo size={12} className="text-zeqon-accent" />
               Level {rank.level} • {rank.tier}
             </div>
@@ -80,7 +80,7 @@ export const DashboardModule: React.FC<{
             </p>
           </div>
 
-          <div className="sm:col-span-4 coss-panel rounded-xl p-4 flex flex-col justify-between">
+          <div className="neu-card rounded-2xl p-4 min-w-[195px] flex flex-col justify-between">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 Today’s Output
@@ -109,31 +109,31 @@ export const DashboardModule: React.FC<{
           </div>
         </div>
 
-        {/* Squad Ladder Frame */}
-        <div className="xl:col-span-4 coss-frame rounded-2xl p-1 flex flex-col">
-          <div className="flex items-center justify-between px-3 py-2">
+        {/* Squad Ladder */}
+        <div className="xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
-              <GlossIcon name="trophy" size={14} className="text-zeqon-muted" />
-              <h3 className="text-xs font-semibold text-zeqon-ink">
+              <GlossIcon name="trophy" size={15} className="text-zeqon-muted" />
+              <h3 className="text-sm font-semibold text-zeqon-ink">
                 Squad Ladder
               </h3>
             </div>
             <button
               onClick={() => onNavigate('leaderboard')}
-              className="text-[11px] font-semibold text-zeqon-muted hover:text-zeqon-accent flex items-center gap-1"
+              className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent flex items-center gap-1"
             >
-              Full Board <GlossIcon name="arrow-right" size={12} />
+              Full Board <GlossIcon name="arrow-right" size={13} />
             </button>
           </div>
 
-          <div className="coss-panel rounded-xl p-2 space-y-1 flex-1">
+          <div className="space-y-1.5">
             {squadLeaderboard.map((member, index) => {
               const isMe = member.isCurrentUser;
               return (
                 <div
                   key={member.id}
-                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all ${
-                    isMe ? 'coss-highlight' : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
+                    isMe ? 'neu-highlight' : 'neu-inset'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -186,9 +186,9 @@ export const DashboardModule: React.FC<{
         </div>
       </div>
 
-      {/* Row 2: coss Stat Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <div className="coss-card coss-card-hover rounded-xl p-3.5">
+      {/* Row 2: Stat Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
+        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
             <span className="font-semibold">Total XP</span>
             <GlossIcon name="sparkles" size={14} className="text-zeqon-muted" />
@@ -201,7 +201,7 @@ export const DashboardModule: React.FC<{
           </p>
         </div>
 
-        <div className="coss-card coss-card-hover rounded-xl p-3.5">
+        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
             <span className="font-semibold">Active Streak</span>
             <GlossIcon name="clock" size={14} className="text-zeqon-warm" />
@@ -214,7 +214,7 @@ export const DashboardModule: React.FC<{
           </p>
         </div>
 
-        <div className="coss-card coss-card-hover rounded-xl p-3.5">
+        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
             <span className="font-semibold">Sessions Logged</span>
             <GlossIcon name="activity" size={14} className="text-zeqon-muted" />
@@ -227,7 +227,7 @@ export const DashboardModule: React.FC<{
           </p>
         </div>
 
-        <div className="coss-card coss-card-hover rounded-xl p-3.5">
+        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
             <span className="font-semibold">Active Gaps</span>
             <GlossIcon name="chart-line" size={14} className="text-zeqon-muted" />
@@ -264,17 +264,17 @@ export const DashboardModule: React.FC<{
 
       {/* Row 4: Execution Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 coss-frame rounded-2xl p-1 flex flex-col">
-          <div className="flex items-center justify-between px-3 py-2">
+        <div className="lg:col-span-5 neu-card rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <h3 className="font-serif text-base text-zeqon-ink">
+              <h3 className="font-serif text-lg text-zeqon-ink">
                 Today’s Protocol
               </h3>
               {pinnedPillar && pillars[pinnedPillar] && (
                 <button
                   type="button"
                   onClick={() => setPinnedPillar(null)}
-                  className="px-2 py-0.5 rounded-md coss-badge text-[10px] font-semibold text-zeqon-accent"
+                  className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold text-zeqon-accent"
                 >
                   {pillars[pinnedPillar].shortLabel} ×
                 </button>
@@ -282,14 +282,14 @@ export const DashboardModule: React.FC<{
             </div>
             <button
               onClick={() => onNavigate('habits')}
-              className="text-[11px] font-semibold text-zeqon-muted hover:text-zeqon-accent"
+              className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
             >
               Open Sheet ({state.habits.length})
             </button>
           </div>
-          <div className="coss-panel rounded-xl p-2.5 space-y-1.5 flex-1">
+          <div className="space-y-2">
             {protocolHabits.length === 0 ? (
-              <div className="coss-well rounded-lg p-4 text-center space-y-2.5">
+              <div className="neu-inset rounded-xl p-4 text-center space-y-2">
                 <p className="text-xs text-zeqon-muted">
                   {pinnedPillar
                     ? `No habits in ${pillars[pinnedPillar]?.label ?? 'this pillar'} yet.`
@@ -297,7 +297,7 @@ export const DashboardModule: React.FC<{
                 </p>
                 <button
                   onClick={() => onNavigate('habits')}
-                  className="coss-btn-primary h-7 px-3 rounded-lg text-[11px] font-semibold"
+                  className="neu-action px-3.5 py-1.5 rounded-xl text-[11px] font-semibold"
                 >
                   Add Habit
                 </button>
@@ -307,22 +307,20 @@ export const DashboardModule: React.FC<{
                 <button
                   key={habit.id}
                   onClick={() => toggleHabitToday(habit.id)}
-                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-left transition-all ${
-                    habit.completedToday
-                      ? 'coss-well opacity-85'
-                      : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.03]'
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${
+                    habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`w-4.5 h-4.5 w-[18px] h-[18px] rounded-[5px] flex items-center justify-center flex-shrink-0 transition-colors ${
+                      className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
                         habit.completedToday
                           ? 'bg-zeqon-accent text-white'
-                          : 'coss-input text-transparent'
+                          : 'neu-inset text-transparent'
                       }`}
                     >
                       {habit.completedToday && (
-                        <GlossIcon name="check" size={11} strokeWidth={16} />
+                        <GlossIcon name="check" size={13} strokeWidth={15} />
                       )}
                     </span>
                     <div className="min-w-0">
@@ -349,7 +347,7 @@ export const DashboardModule: React.FC<{
           </div>
         </div>
 
-        <div className="lg:col-span-4 coss-card rounded-2xl p-4">
+        <div className="lg:col-span-4 neu-card rounded-2xl p-4">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-serif text-base text-zeqon-ink">
               Life Pillar Balance
@@ -379,10 +377,10 @@ export const DashboardModule: React.FC<{
         </div>
 
         <div className="lg:col-span-3 flex flex-col gap-4">
-          <div className="coss-card rounded-2xl p-4 flex-1 flex flex-col justify-between">
+          <div className="liquid-glass rounded-2xl p-4 flex-1 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-2.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zeqon-warm">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-warm">
                   Priority Gap
                 </span>
                 {topGap && <PillarBadge pillar={topGap.pillar} compact />}
@@ -404,13 +402,13 @@ export const DashboardModule: React.FC<{
             </div>
             <button
               onClick={() => onNavigate('gaps')}
-              className="mt-3 w-full coss-btn h-8 rounded-lg text-xs font-semibold text-zeqon-ink"
+              className="mt-3 w-full neu-btn py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
             >
               Open Gaps Engine
             </button>
           </div>
 
-          <div className="coss-card rounded-2xl p-4">
+          <div className="neu-card rounded-2xl p-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle flex items-center gap-1.5">
                 <GlossIcon

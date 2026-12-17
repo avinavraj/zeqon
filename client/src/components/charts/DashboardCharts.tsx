@@ -42,7 +42,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
   const targetLinePct = Math.min(95, Math.round((dailyTarget / maxXp) * 100));
 
   return (
-    <div className="coss-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
+    <div className="neu-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
       <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
@@ -53,7 +53,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
           </h3>
         </div>
 
-        <div className="coss-well rounded-lg px-2.5 py-1.5 text-right tabular-nums">
+        <div className="neu-inset rounded-xl px-3 py-1.5 text-right tabular-nums">
           <p className="text-[10px] font-semibold text-zeqon-subtle">
             {activeBar.label} • {activeBar.count}/{activeBar.total} habits
           </p>
@@ -70,7 +70,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
           className="absolute left-0 right-0 border-t border-dashed border-black/15 dark:border-white/15 pointer-events-none flex justify-end"
           style={{ bottom: `${Math.max(16, targetLinePct * 0.84 + 22)}px` }}
         >
-          <span className="text-[9px] font-semibold text-zeqon-subtle -mt-3.5 bg-[var(--coss-card)] px-1.5 rounded">
+          <span className="text-[9px] font-semibold text-zeqon-subtle -mt-3.5 bg-zeqon-surface px-1.5 rounded">
             Target {dailyTarget} XP
           </span>
         </div>
@@ -99,7 +99,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
                 {bar.xp}
               </span>
 
-              <div className="w-full max-w-[32px] h-[118px] rounded-lg coss-well p-1 flex items-end overflow-hidden">
+              <div className="w-full max-w-[34px] h-[118px] rounded-xl neu-inset p-1 flex items-end overflow-hidden">
                 <div
                   className="w-full rounded-lg transition-all duration-300"
                   style={{
@@ -230,7 +230,7 @@ export const DistributionPieChart: React.FC<DistributionPieChartProps> = ({
   );
 
   return (
-    <div className="coss-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
+    <div className="neu-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
       <div className="flex items-start justify-between gap-2 mb-3">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
@@ -308,7 +308,7 @@ export const DistributionPieChart: React.FC<DistributionPieChartProps> = ({
                 onBlur={() => setHoveredId(null)}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left transition-all rounded-lg ${
                   isFocused
-                    ? 'coss-well text-zeqon-ink'
+                    ? 'neu-inset text-zeqon-ink'
                     : 'text-zeqon-muted hover:text-zeqon-ink'
                 }`}
               >
