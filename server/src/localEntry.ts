@@ -1,4 +1,4 @@
-import app from './app';
+import app from './zeqonApp';
 
 const PORT = Number(process.env.PORT) || 4000;
 

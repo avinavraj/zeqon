@@ -6,8 +6,8 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc --noEmit && esbuild src/app.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/app.js && esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js",
+    "dev": "tsx watch src/localEntry.ts",
+    "build": "tsc --noEmit && esbuild src/zeqonApp.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/app.js && esbuild src/localEntry.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js",
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js"
   },
