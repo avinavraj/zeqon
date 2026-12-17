@@ -11,8 +11,6 @@ import { DEFAULT_PILLAR_CONFIGS, getDemoState, getInitialState } from '../data/s
 import {
   authApi,
   AuthUser,
-  getGuestModeFlag,
-  setGuestModeFlag,
   SquadInfo,
   workspaceApi,
 } from '../lib/api';
@@ -47,7 +45,7 @@ export interface PersonalBest {
   dateISO: string;
 }
 
-const STORAGE_KEY = 'zeqon_state_v4';
+const STORAGE_KEY = 'zeqon_state_v5';
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   // --- Small Wins & First Steps ---
@@ -416,7 +414,7 @@ export function getRankTitle(xp: number): {
   return { tier, level, nextLevelXp, levelProgressPct };
 }
 
-export type AuthMode = 'loading' | 'authenticated' | 'guest' | 'unauthenticated';
+export type AuthMode = 'loading' | 'authenticated' | 'unauthenticated';
 export type SyncStatus = 'idle' | 'saving' | 'synced' | 'error';
 export type RealtimeStatus = 'idle' | 'connecting' | 'live' | 'error';
 
@@ -500,8 +498,6 @@ interface ZeqonContextValue {
     squadName?: string;
   }) => Promise<void>;
   logoutAccount: () => void;
-  enterGuestMode: () => void;
-  openAuthScreen: () => void;
   joinSquadByCode: (inviteCode: string) => Promise<void>;
   syncNow: () => Promise<void>;
   setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
@@ -511,22 +507,14 @@ interface ZeqonContextValue {
 function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
   const fresh = getInitialState();
   const friends = Array.isArray(parsed.friends)
-    ? parsed.friends.map((f, idx) => ({
-        ...(fresh.friends[idx] ?? fresh.friends[0]),
-        ...f,
-        monthlyXp:
-          typeof f.monthlyXp === 'number'
-            ? f.monthlyXp
-            : fresh.friends[idx]?.monthlyXp ?? 1500,
-        weeklyXp:
-          typeof f.weeklyXp === 'number'
-            ? f.weeklyXp
-            : fresh.friends[idx]?.weeklyXp ?? 600,
-        totalXp:
-          typeof f.totalXp === 'number'
-            ? f.totalXp
-            : fresh.friends[idx]?.totalXp ?? 2500,
-      }))
+    ? parsed.friends
+        .filter((f) => f && typeof f.id === 'string' && !f.id.startsWith('friend-'))
+        .map((f) => ({
+          ...f,
+          monthlyXp: typeof f.monthlyXp === 'number' ? f.monthlyXp : 0,
+          weeklyXp: typeof f.weeklyXp === 'number' ? f.weeklyXp : 0,
+          totalXp: typeof f.totalXp === 'number' ? f.totalXp : 0,
+        }))
     : fresh.friends;
 
   const rolling = getRolling7Days();
@@ -585,6 +573,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const fresh = getInitialState();
     if (typeof window === 'undefined') return fresh;
     try {
+      localStorage.removeItem('zeqon_state_v4');
+      localStorage.removeItem('zeqon_guest_mode');
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         return hydrateWorkspaceState(JSON.parse(saved) as Partial<ZeqonState>);
@@ -596,8 +586,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   });
 
   const [authMode, setAuthMode] = useState<AuthMode>(() => {
-    if (typeof window === 'undefined') return 'guest';
-    if (getGuestModeFlag()) return 'guest';
+    if (typeof window === 'undefined') return 'unauthenticated';
     return 'loading';
   });
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -643,7 +632,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Verify HTTP-only session cookie and hydrate Neon workspace on startup
   useEffect(() => {
-    if (typeof window === 'undefined' || getGuestModeFlag()) return;
+    if (typeof window === 'undefined') return;
     let active = true;
     (async () => {
       try {
@@ -670,10 +659,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           setSquadInfo(null);
           setAuthMode('unauthenticated');
         } else {
-          setGuestModeFlag(true);
-          setAuthMode('guest');
+          setAuthUser(null);
+          setSquadInfo(null);
+          setAuthMode('unauthenticated');
           setSyncStatus('error');
-          notify('Neon backend offline — continuing with local workspace cache');
+          notify('Backend unreachable — start `npm run dev` to connect to Neon');
         }
       }
     })();
@@ -1488,24 +1478,12 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const logoutAccount = () => {
     authApi.logout().catch(() => {});
-    setGuestModeFlag(false);
     setAuthUser(null);
     setSquadInfo(null);
     setSyncStatus('idle');
     setLastSyncedAt(null);
     setAuthMode('unauthenticated');
     notify('Signed out & session revoked');
-  };
-
-  const enterGuestMode = () => {
-    setGuestModeFlag(true);
-    setAuthMode('guest');
-    notify('Local workspace active — progress saved in browser');
-  };
-
-  const openAuthScreen = () => {
-    setGuestModeFlag(false);
-    setAuthMode('unauthenticated');
   };
 
   const joinSquadByCode = async (inviteCode: string) => {
@@ -1575,8 +1553,6 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         loginAccount,
         signupAccount,
         logoutAccount,
-        enterGuestMode,
-        openAuthScreen,
         joinSquadByCode,
         syncNow,
         setRealtimeStatus,

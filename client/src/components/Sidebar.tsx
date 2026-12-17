@@ -44,11 +44,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     currentUserRank,
     detectedGaps,
     updateSettings,
-    authMode,
     authUser,
     syncStatus,
     logoutAccount,
-    openAuthScreen,
   } = useZeqon();
 
   const collapsed = state.settings.compactSidebar;
@@ -312,59 +310,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {state.settings.squadName}
             </span>
             <span className="font-medium text-zeqon-muted flex-shrink-0">
-              {authMode === 'authenticated'
-                ? syncStatus === 'saving'
-                  ? 'Syncing...'
-                  : syncStatus === 'error'
-                  ? 'Sync Err'
-                  : 'Neon Live'
-                : 'Local'}
+              {syncStatus === 'saving'
+                ? 'Syncing...'
+                : syncStatus === 'error'
+                ? 'Sync Err'
+                : 'Neon Live'}
             </span>
           </div>
         )}
 
         <button
-          onClick={() => {
-            if (authMode === 'authenticated') {
-              logoutAccount();
-            } else {
-              openAuthScreen();
-            }
-          }}
+          onClick={logoutAccount}
           className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-ink ${
             collapsed
               ? 'w-11 h-11 mx-auto justify-center'
               : 'w-full py-2 px-3 justify-between'
           }`}
-          title={
-            collapsed
-              ? authMode === 'authenticated'
-                ? 'Sign Out'
-                : 'Sign In / Sync'
-              : undefined
-          }
+          title={collapsed ? 'Sign Out' : undefined}
         >
           <span className="flex items-center gap-2 truncate">
             <GlossIcon
-              name={authMode === 'authenticated' ? 'lock' : 'user'}
+              name="lock"
               size={14}
-              className={
-                authMode === 'authenticated'
-                  ? 'text-zeqon-muted'
-                  : 'text-zeqon-accent'
-              }
+              className="text-zeqon-muted"
             />
             {!collapsed && (
               <span className="truncate">
-                {authMode === 'authenticated'
-                  ? authUser?.displayName || 'Sign Out'
-                  : 'Sign In / Sync'}
+                {authUser?.displayName || 'Sign Out'}
               </span>
             )}
           </span>
           {!collapsed && (
             <span className="text-[10px] uppercase tracking-wider text-zeqon-subtle flex-shrink-0">
-              {authMode === 'authenticated' ? 'Sign Out' : 'Neon'}
+              Sign Out
             </span>
           )}
         </button>

@@ -12,7 +12,6 @@ export const AuthPage: React.FC = () => {
     updateSettings,
     loginAccount,
     signupAccount,
-    enterGuestMode,
   } = useZeqon();
 
   const [tab, setTab] = useState<TabMode>('login');
@@ -265,17 +264,6 @@ export const AuthPage: React.FC = () => {
               )}
             </button>
           </form>
-        </div>
-
-        {/* Quiet Local Mode Action */}
-        <div className="text-center">
-          <button
-            type="button"
-            onClick={enterGuestMode}
-            className="text-xs font-medium text-zeqon-muted hover:text-zeqon-ink transition-colors"
-          >
-            Continue locally without an account &rarr;
-          </button>
         </div>
       </div>
     </div>

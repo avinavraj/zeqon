@@ -75,8 +75,7 @@ export interface WorkspaceResponse {
   state: ZeqonState;
 }
 
-const GUEST_KEY = 'zeqon_guest_mode';
-let memoryCsrfToken: string | null = null;
+const TOKEN_PLACEHOLDER_UNUSED = ''; // HTTP-only session cookies handle auth; no client token storage
 
 function getApiBase(): string {
   const raw =
@@ -87,6 +86,9 @@ function getApiBase(): string {
       : '';
   return raw.replace(/\/+$/, '');
 }
+
+let memoryCsrfToken: string | null = null;
+void TOKEN_PLACEHOLDER_UNUSED;
 
 function readCsrfCookie(): string | null {
   if (typeof document === 'undefined') return null;
@@ -104,28 +106,6 @@ function readCsrfCookie(): string | null {
 
 export function setCsrfToken(token: string | null): void {
   memoryCsrfToken = token;
-}
-
-export function getGuestModeFlag(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return localStorage.getItem(GUEST_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function setGuestModeFlag(enabled: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (enabled) {
-      localStorage.setItem(GUEST_KEY, '1');
-    } else {
-      localStorage.removeItem(GUEST_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
 }
 
 export class ApiError extends Error {
@@ -204,7 +184,6 @@ export const authApi = {
       body: payload,
     });
     setCsrfToken(res.csrfToken);
-    setGuestModeFlag(false);
     return res;
   },
   login: async (payload: { email: string; password: string }) => {
@@ -213,7 +192,6 @@ export const authApi = {
       body: payload,
     });
     setCsrfToken(res.csrfToken);
-    setGuestModeFlag(false);
     return res;
   },
   logout: async () => {

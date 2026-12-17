@@ -46,7 +46,6 @@ export const SettingsModule: React.FC = () => {
     syncStatus,
     lastSyncedAt,
     logoutAccount,
-    openAuthScreen,
     joinSquadByCode,
     syncNow,
     realtimeStatus,
@@ -669,17 +668,15 @@ export const SettingsModule: React.FC = () => {
                 </h2>
               </div>
               <span className="px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-accent">
-                {authMode === 'authenticated'
-                  ? syncStatus === 'saving'
-                    ? 'Syncing...'
-                    : syncStatus === 'error'
-                    ? 'Sync Error'
-                    : 'Connected'
-                  : 'Local Mode'}
+                {syncStatus === 'saving'
+                  ? 'Syncing...'
+                  : syncStatus === 'error'
+                  ? 'Sync Error'
+                  : 'Connected'}
               </span>
             </div>
 
-            {authMode === 'authenticated' && authUser ? (
+            {authUser && (
               <div className="space-y-2.5 text-xs">
                 <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
                   <span className="text-zeqon-muted flex items-center gap-2">
@@ -961,22 +958,6 @@ export const SettingsModule: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <div className="space-y-3 text-xs">
-                <p className="text-zeqon-muted leading-relaxed">
-                  You are currently running in Local Browser Mode. Sign in or
-                  create a free Neon Postgres account to persist habits,
-                  workouts, PRs, and Top-4 Squad standings in the cloud.
-                </p>
-                <button
-                  type="button"
-                  onClick={openAuthScreen}
-                  className="neu-action px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2"
-                >
-                  <GlossIcon name="shield-check" size={14} />
-                  Sign In or Create Neon Account
-                </button>
               </div>
             )}
           </div>

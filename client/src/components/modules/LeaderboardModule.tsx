@@ -13,8 +13,14 @@ const SORT_LABELS: Record<SortMode, string> = {
 };
 
 export const LeaderboardModule: React.FC = () => {
-  const { state, pillarList, squadLeaderboard, currentUserMember, nudgeFriend } =
-    useZeqon();
+  const {
+    state,
+    pillarList,
+    squadLeaderboard,
+    currentUserMember,
+    nudgeFriend,
+    squadInfo,
+  } = useZeqon();
 
   const [sortMode, setSortMode] = useState<SortMode>('monthlyXp');
   const [rivalId, setRivalId] = useState<string>(state.friends[0]?.id ?? '');
@@ -218,7 +224,7 @@ export const LeaderboardModule: React.FC = () => {
         </div>
 
         {/* Compact Head-to-Head */}
-        {selectedRival && (
+        {selectedRival ? (
           <div className="xl:col-span-5 neu-card rounded-2xl p-4 sm:p-5 h-fit">
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="flex items-center gap-2">
@@ -292,6 +298,32 @@ export const LeaderboardModule: React.FC = () => {
                 );
               })}
             </div>
+          </div>
+        ) : (
+          <div className="xl:col-span-5 neu-card rounded-2xl p-5 h-fit space-y-3">
+            <div className="flex items-center gap-2">
+              <GlossIcon
+                name="users"
+                size={15}
+                className="text-zeqon-accent"
+              />
+              <h3 className="font-serif text-lg text-zeqon-ink">
+                Head-to-Head
+              </h3>
+            </div>
+            <p className="text-xs text-zeqon-muted leading-relaxed">
+              No teammates in your squad yet. Share your invite code from{' '}
+              <span className="font-semibold text-zeqon-ink">Settings</span> to
+              add up to 3 squad members and compare pillar scores live.
+            </p>
+            {squadInfo?.inviteCode && (
+              <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+                <span className="text-zeqon-muted">Squad Invite Code</span>
+                <span className="font-mono font-bold tracking-widest text-zeqon-ink">
+                  {squadInfo.inviteCode}
+                </span>
+              </div>
+            )}
           </div>
         )}
       </div>
