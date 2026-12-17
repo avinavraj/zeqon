@@ -4,6 +4,7 @@
     "client": {
       "root": "client",
       "framework": "vite",
+      "installCommand": "npm install",
       "buildCommand": "npm run build",
       "outputDirectory": "dist"
     },
@@ -11,7 +12,7 @@
       "root": "server",
       "framework": "express",
       "entrypoint": "src/app.ts",
-      "buildCommand": "npm run build"
+      "installCommand": "npm install"
     }
   },
   "rewrites": [

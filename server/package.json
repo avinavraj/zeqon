@@ -2,6 +2,9 @@
   "name": "zeqon-server",
   "private": true,
   "version": "0.1.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
@@ -14,7 +17,6 @@
     "@neon/realtime": "^0.2.3",
     "@vercel/functions": "^2.2.13",
     "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "pg": "^8.13.1",
     "ws": "^8.20.0",

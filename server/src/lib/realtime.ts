@@ -14,16 +14,14 @@ interface RealtimeServerModule {
 }
 
 let realtimeModulePromise: Promise<RealtimeServerModule> | null = null;
-let realtimeInstance: RealtimeServerInstance | null = null;
-
-// Load ESM-only @neon/realtime/server dynamically so CommonJS Vercel Functions load cleanly
-const importEsm = new Function('specifier', 'return import(specifier)') as (
-  specifier: string
-) => Promise<RealtimeServerModule>;
+let realtimeInstance: RealtimeInstance | null = null;
+type RealtimeInstance = RealtimeServerInstance;
 
 async function loadRealtimeModule(): Promise<RealtimeServerModule> {
   if (!realtimeModulePromise) {
-    realtimeModulePromise = importEsm('@neon/realtime/server');
+    // Literal module specifier so @vercel/nft statically traces @neon/realtime into /var/task/node_modules
+    // @ts-expect-error -- package.json exports subpath resolved by Node 22+ / bundler at runtime
+    realtimeModulePromise = import('@neon/realtime/server') as Promise<RealtimeServerModule>;
   }
   return realtimeModulePromise;
 }
