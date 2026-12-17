@@ -1,55 +1,20 @@
-import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Component, useCallback, useEffect, useState } from 'react';
 import { AuthPage } from './components/AuthPage';
 import { CommandPalette } from './components/CommandPalette';
 import { NeonRealtimeSync } from './components/NeonRealtimeSync';
 import { GlossIcon } from './components/icons/GlossIcon';
 import { ZeqonLogo } from './components/icons/ZeqonLogo';
 import { Sidebar } from './components/Sidebar';
-import { ModuleSkeleton } from './components/ui/Primitives';
+import { AchievementsModule } from './components/modules/AchievementsModule';
+import { DashboardModule } from './components/modules/DashboardModule';
+import { GapsModule } from './components/modules/GapsModule';
+import { GoalsModule } from './components/modules/GoalsModule';
+import { HabitsModule } from './components/modules/HabitsModule';
+import { LeaderboardModule } from './components/modules/LeaderboardModule';
+import { SettingsModule } from './components/modules/SettingsModule';
+import { WorkoutsModule } from './components/modules/WorkoutsModule';
 import { ZeqonProvider, useZeqon } from './context/ZeqonContext';
 import { ModuleId } from './types/zeqon';
-
-// Code-split each module so initial boot stays fast and lazy transitions animate cleanly
-const DashboardModule = lazy(() =>
-  import('./components/modules/DashboardModule').then((m) => ({
-    default: m.DashboardModule,
-  }))
-);
-const HabitsModule = lazy(() =>
-  import('./components/modules/HabitsModule').then((m) => ({
-    default: m.HabitsModule,
-  }))
-);
-const WorkoutsModule = lazy(() =>
-  import('./components/modules/WorkoutsModule').then((m) => ({
-    default: m.WorkoutsModule,
-  }))
-);
-const GoalsModule = lazy(() =>
-  import('./components/modules/GoalsModule').then((m) => ({
-    default: m.GoalsModule,
-  }))
-);
-const GapsModule = lazy(() =>
-  import('./components/modules/GapsModule').then((m) => ({
-    default: m.GapsModule,
-  }))
-);
-const LeaderboardModule = lazy(() =>
-  import('./components/modules/LeaderboardModule').then((m) => ({
-    default: m.LeaderboardModule,
-  }))
-);
-const AchievementsModule = lazy(() =>
-  import('./components/modules/AchievementsModule').then((m) => ({
-    default: m.AchievementsModule,
-  }))
-);
-const SettingsModule = lazy(() =>
-  import('./components/modules/SettingsModule').then((m) => ({
-    default: m.SettingsModule,
-  }))
-);
 
 interface BoundaryProps {
   resetKey: string;
@@ -179,11 +144,9 @@ const ZeqonShell: React.FC = () => {
 
         <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1220px] w-full mx-auto">
           <ModuleErrorBoundary resetKey={activeModule}>
-            <Suspense fallback={<ModuleSkeleton />}>
-              <div key={activeModule} className="animate-enter">
-                {renderModule()}
-              </div>
-            </Suspense>
+            <div key={activeModule} className="animate-enter">
+              {renderModule()}
+            </div>
           </ModuleErrorBoundary>
         </main>
       </div>
