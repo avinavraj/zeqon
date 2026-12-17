@@ -1,32 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
+import pg, { type Pool, type QueryResult, type QueryResultRow } from 'pg';
 
-const { Pool, Client } = pg;
+const { Pool: PgPool, Client: PgClient } = pg;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.resolve(__dirname, '../../sql/schema.sql');
 
-let pool = null;
+let pool: Pool | null = null;
 let schemaReady = false;
-let schemaPromise = null;
+let schemaPromise: Promise<void> | null = null;
 
-function formatConnectionString(raw) {
+function formatConnectionString(raw: string | undefined): string {
   const url = String(raw || '').trim();
   if (!url) return '';
   if (url.includes('localhost') || url.includes('127.0.0.1')) return url;
-  // Use verify-full for Neon Postgres connections to match pg strict verification cleanly.
   return url.includes('sslmode=require')
     ? url.replace('sslmode=require', 'sslmode=verify-full')
     : url;
 }
 
-export function isDbConfigured() {
+export function isDbConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim());
 }
 
-export function getDbName() {
+export function getDbName(): string {
   const raw = process.env.DATABASE_URL?.trim();
   if (!raw) return 'neondb';
   try {
@@ -38,11 +37,11 @@ export function getDbName() {
   }
 }
 
-export function getPool() {
+export function getPool(): Pool {
   if (!isDbConfigured()) {
-    const err = new Error(
-      'Neon DATABASE_URL is not configured in .env.local or server/.env'
-    );
+    const err = new Error('Database service is not configured.') as Error & {
+      status?: number;
+    };
     err.status = 503;
     throw err;
   }
@@ -51,21 +50,20 @@ export function getPool() {
     const isLocal =
       connectionString.includes('localhost') ||
       connectionString.includes('127.0.0.1');
-    pool = new Pool({
+    pool = new PgPool({
       connectionString,
       ssl: isLocal ? false : undefined,
       max: 10,
       idleTimeoutMillis: 30000,
     });
-    // Prevent unhandled idle socket errors when Neon computes scale to zero.
-    pool.on('error', (err) => {
+    pool.on('error', (err: Error) => {
       console.error('Postgres pool idle error:', err.message);
     });
   }
   return pool;
 }
 
-export async function ensureSchema() {
+export async function ensureSchema(): Promise<void> {
   if (schemaReady) return;
   if (!schemaPromise) {
     schemaPromise = (async () => {
@@ -76,8 +74,7 @@ export async function ensureSchema() {
       const isLocal =
         directUrl.includes('localhost') || directUrl.includes('127.0.0.1');
 
-      // Run DDL migrations on a direct (non-pooled) connection per neon-postgres guidance.
-      const client = new Client({
+      const client = new PgClient({
         connectionString: directUrl,
         ssl: isLocal ? false : undefined,
       });
@@ -96,7 +93,10 @@ export async function ensureSchema() {
   return schemaPromise;
 }
 
-export async function query(text, params = []) {
+export async function query<R extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params: unknown[] = []
+): Promise<QueryResult<R>> {
   await ensureSchema();
-  return getPool().query(text, params);
+  return getPool().query<R>(text, params);
 }

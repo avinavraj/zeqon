@@ -12,9 +12,7 @@ import {
   authApi,
   AuthUser,
   getGuestModeFlag,
-  getStoredToken,
   setGuestModeFlag,
-  setStoredToken,
   SquadInfo,
   workspaceApi,
 } from '../lib/api';
@@ -599,9 +597,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [authMode, setAuthMode] = useState<AuthMode>(() => {
     if (typeof window === 'undefined') return 'guest';
-    if (getStoredToken()) return 'loading';
     if (getGuestModeFlag()) return 'guest';
-    return 'unauthenticated';
+    return 'loading';
   });
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
@@ -644,16 +641,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [state]);
 
-  // Verify stored JWT and hydrate Neon workspace on startup
+  // Verify HTTP-only session cookie and hydrate Neon workspace on startup
   useEffect(() => {
-    const token = getStoredToken();
-    if (!token) return;
+    if (typeof window === 'undefined' || getGuestModeFlag()) return;
     let active = true;
     (async () => {
       try {
         const [me, ws] = await Promise.all([
-          authApi.me(token),
-          workspaceApi.load(token),
+          authApi.me(),
+          workspaceApi.load(),
         ]);
         if (!active) return;
         skipNextSyncRef.current = true;
@@ -669,8 +665,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           err && typeof err === 'object' && 'status' in err
             ? Number((err as { status: number }).status)
             : 0;
-        if (status === 401) {
-          setStoredToken(null);
+        if (status === 401 || status === 403) {
           setAuthUser(null);
           setSquadInfo(null);
           setAuthMode('unauthenticated');
@@ -690,8 +685,6 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   // Debounced sync to Neon Postgres when signed in
   useEffect(() => {
     if (authMode !== 'authenticated') return;
-    const token = getStoredToken();
-    if (!token) return;
 
     if (skipNextSyncRef.current) {
       skipNextSyncRef.current = false;
@@ -701,7 +694,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setSyncStatus('saving');
     const timer = setTimeout(() => {
       workspaceApi
-        .save(state, token)
+        .save(state)
         .then((res) => {
           setSyncStatus('synced');
           setLastSyncedAt(res.syncedAt);
@@ -1460,10 +1453,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const loginAccount = async (payload: { email: string; password: string }) => {
     const res = await authApi.login(payload);
-    setStoredToken(res.token);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
-    const ws = await workspaceApi.load(res.token);
+    const ws = await workspaceApi.load();
     skipNextSyncRef.current = true;
     setSquadInfo(ws.squad ?? res.squad);
     setState(hydrateWorkspaceState(ws.state));
@@ -1482,10 +1474,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     squadName?: string;
   }) => {
     const res = await authApi.signup(payload);
-    setStoredToken(res.token);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
-    const ws = await workspaceApi.load(res.token);
+    const ws = await workspaceApi.load();
     skipNextSyncRef.current = true;
     setSquadInfo(ws.squad ?? res.squad);
     setState(hydrateWorkspaceState(ws.state));
@@ -1496,14 +1487,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const logoutAccount = () => {
-    setStoredToken(null);
+    authApi.logout().catch(() => {});
     setGuestModeFlag(false);
     setAuthUser(null);
     setSquadInfo(null);
     setSyncStatus('idle');
     setLastSyncedAt(null);
     setAuthMode('unauthenticated');
-    notify('Signed out');
+    notify('Signed out & session revoked');
   };
 
   const enterGuestMode = () => {

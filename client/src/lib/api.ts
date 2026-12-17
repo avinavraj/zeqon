@@ -18,7 +18,7 @@ export interface SquadInfo {
 }
 
 export interface AuthResponse {
-  token: string;
+  csrfToken: string;
   user: AuthUser;
   squad: SquadInfo | null;
 }
@@ -75,8 +75,8 @@ export interface WorkspaceResponse {
   state: ZeqonState;
 }
 
-const TOKEN_KEY = 'zeqon_auth_token';
 const GUEST_KEY = 'zeqon_guest_mode';
+let memoryCsrfToken: string | null = null;
 
 function getApiBase(): string {
   const raw =
@@ -88,27 +88,22 @@ function getApiBase(): string {
   return raw.replace(/\/+$/, '');
 }
 
-export function getStoredToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
+function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === 'zeqon_csrf') {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
   }
+  return null;
 }
 
-export function setStoredToken(token: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-      localStorage.removeItem(GUEST_KEY);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
+export function setCsrfToken(token: string | null): void {
+  memoryCsrfToken = token;
 }
 
 export function getGuestModeFlag(): boolean {
@@ -147,23 +142,26 @@ async function request<T>(
   options: {
     method?: string;
     body?: unknown;
-    token?: string | null;
   } = {}
 ): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
 
-  const authToken = options.token !== undefined ? options.token : getStoredToken();
-  if (authToken) {
-    headers.Authorization = `Bearer ${authToken}`;
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const csrf = memoryCsrfToken || readCsrfCookie();
+    if (csrf) {
+      headers['X-CSRF-Token'] = csrf;
+    }
   }
 
   let res: Response;
   try {
     res = await fetch(`${getApiBase()}${path}`, {
-      method: options.method ?? 'GET',
+      method,
       headers,
+      credentials: 'include',
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch {
@@ -192,60 +190,82 @@ async function request<T>(
 }
 
 export const authApi = {
-  health: () => request<HealthResponse>('/api/health', { token: null }),
-  signup: (payload: {
+  health: () => request<HealthResponse>('/api/health'),
+  signup: async (payload: {
     email: string;
     password: string;
     displayName: string;
     handle?: string;
     inviteCode?: string;
     squadName?: string;
-  }) =>
-    request<AuthResponse>('/api/auth/signup', {
+  }) => {
+    const res = await request<AuthResponse>('/api/auth/signup', {
       method: 'POST',
       body: payload,
-      token: null,
-    }),
-  login: (payload: { email: string; password: string }) =>
-    request<AuthResponse>('/api/auth/login', {
+    });
+    setCsrfToken(res.csrfToken);
+    setGuestModeFlag(false);
+    return res;
+  },
+  login: async (payload: { email: string; password: string }) => {
+    const res = await request<AuthResponse>('/api/auth/login', {
       method: 'POST',
       body: payload,
-      token: null,
-    }),
-  me: (token?: string) =>
-    request<{ user: AuthUser; squad: SquadInfo | null }>('/api/auth/me', {
-      token,
-    }),
+    });
+    setCsrfToken(res.csrfToken);
+    setGuestModeFlag(false);
+    return res;
+  },
+  logout: async () => {
+    try {
+      await request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setCsrfToken(null);
+    }
+  },
+  logoutAll: async () => {
+    try {
+      await request<{ ok: boolean }>('/api/auth/logout-all', { method: 'POST' });
+    } finally {
+      setCsrfToken(null);
+    }
+  },
+  me: async () => {
+    const res = await request<{
+      csrfToken: string;
+      user: AuthUser;
+      squad: SquadInfo | null;
+    }>('/api/auth/me');
+    if (res.csrfToken) setCsrfToken(res.csrfToken);
+    return res;
+  },
 };
 
 export const workspaceApi = {
-  load: (token?: string) =>
-    request<WorkspaceResponse>('/api/workspace', { token }),
-  save: (state: ZeqonState, token?: string) =>
+  load: () => request<WorkspaceResponse>('/api/workspace'),
+  save: (state: ZeqonState) =>
     request<{ ok: boolean; syncedAt: string }>('/api/workspace', {
       method: 'PUT',
       body: { state },
-      token,
     }),
-  joinSquad: (inviteCode: string, token?: string) =>
+  joinSquad: (inviteCode: string) =>
     request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/join', {
       method: 'POST',
       body: { inviteCode },
-      token,
     }),
-  nudge: (toUserId: string, token?: string) =>
+  nudge: (toUserId: string) =>
     request<{ ok: boolean; id?: string; txid?: string }>('/api/squad/nudge', {
       method: 'POST',
       body: { toUserId },
-      token,
     }),
 };
 
 export const storageApi = {
-  uploadAvatar: (
-    payload: { filename: string; contentType: string; dataBase64: string },
-    token?: string
-  ) =>
+  uploadAvatar: (payload: {
+    filename: string;
+    contentType: string;
+    dataBase64: string;
+  }) =>
     request<{
       id: string;
       bucket: string;
@@ -255,48 +275,38 @@ export const storageApi = {
     }>('/api/storage/avatar', {
       method: 'POST',
       body: payload,
-      token,
     }),
-  uploadFile: (
-    payload: {
-      filename: string;
-      contentType: string;
-      dataBase64: string;
-      kind?: string;
-    },
-    token?: string
-  ) =>
+  uploadFile: (payload: {
+    filename: string;
+    contentType: string;
+    dataBase64: string;
+    kind?: string;
+  }) =>
     request<{ item: StorageItem }>('/api/storage/upload', {
       method: 'POST',
       body: payload,
-      token,
     }),
-  listFiles: (token?: string) =>
-    request<{ bucket: string; items: StorageItem[] }>('/api/storage/files', {
-      token,
-    }),
-  deleteFile: (id: string, token?: string) =>
+  listFiles: () =>
+    request<{ bucket: string; items: StorageItem[] }>('/api/storage/files'),
+  deleteFile: (id: string) =>
     request<{ ok: boolean; id: string }>(`/api/storage/files/${id}`, {
       method: 'DELETE',
-      token,
     }),
 };
 
 export const realtimeApi = {
-  getNudgesLiveQuery: (token?: string) =>
+  getNudgesLiveQuery: () =>
     request<{
       realtimeUrl: string;
       sealed: SealedLiveQuery<LiveNudgeRow>;
     }>('/api/realtime/nudges/live', {
       method: 'POST',
-      token,
     }),
-  getHabitsLiveQuery: (token?: string) =>
+  getHabitsLiveQuery: () =>
     request<{
       realtimeUrl: string;
       sealed: SealedLiveQuery<LiveHabitRow>;
     }>('/api/realtime/habits/live', {
       method: 'POST',
-      token,
     }),
 };

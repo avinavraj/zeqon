@@ -39,8 +39,8 @@ export const AuthPage: React.FC = () => {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (tab === 'signup' && password.length < 8) {
+      setError('Password must be at least 8 characters (include a letter & number).');
       return;
     }
 
@@ -215,8 +215,12 @@ export const AuthPage: React.FC = () => {
                 }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                minLength={6}
+                placeholder={
+                  tab === 'signup'
+                    ? 'Min 8 chars (letter + number)'
+                    : '••••••••'
+                }
+                minLength={tab === 'signup' ? 8 : 1}
                 required
                 className="w-full neu-inset rounded-xl px-3.5 py-2.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
               />

@@ -1,0 +1,224 @@
+import { z } from 'zod';
+
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{3,80}$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+export function stripControlChars(input: string): string {
+  return input.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+}
+
+const safeText = (min: number, max: number) =>
+  z
+    .string()
+    .transform(stripControlChars)
+    .pipe(z.string().min(min).max(max));
+
+export const passwordPolicySchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters.')
+  .max(128, 'Password must be 128 characters or fewer.')
+  .refine(
+    (val) => /[a-zA-Z]/.test(val) && /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(val),
+    'Password must include at least one letter and one number or symbol.'
+  );
+
+export const signupSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Please enter a valid email.').max(254),
+  password: passwordPolicySchema,
+  displayName: safeText(1, 60),
+  handle: safeText(1, 40).optional(),
+  inviteCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{4,12}$/, 'Invalid invite code format.')
+    .optional(),
+  squadName: safeText(1, 50).optional(),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Invalid email or password.').max(254),
+  password: z.string().min(1).max(128),
+});
+
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+});
+
+export const passwordResetConfirmSchema = z.object({
+  token: z.string().trim().regex(/^[a-f0-9]{64}$/, 'Invalid reset token.'),
+  newPassword: passwordPolicySchema,
+});
+
+const pillarConfigSchema = z.object({
+  label: safeText(1, 40),
+  shortLabel: safeText(1, 8),
+  color: z.string().regex(HEX_COLOR_REGEX).default('#2081f9'),
+  description: safeText(0, 160).default('Custom pillar.'),
+});
+
+const habitSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  title: safeText(1, 100),
+  pillar: z.string().regex(SAFE_ID_REGEX),
+  xp: z.coerce.number().int().min(5).max(200),
+  targetDaysPerWeek: z.coerce.number().int().min(1).max(7).default(6),
+  cue: safeText(0, 60).optional(),
+  completedDates: z
+    .array(z.string().regex(ISO_DATE_REGEX))
+    .max(730)
+    .default([]),
+});
+
+const exerciseSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  name: safeText(1, 80),
+  sets: z.coerce.number().int().min(1).max(100),
+  reps: z.coerce.number().int().min(1).max(2000),
+  weightKg: z.coerce.number().min(0).max(500).optional(),
+  unit: z.enum(['reps', 'sec', 'min', 'kg']).optional(),
+});
+
+const workoutSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  title: safeText(1, 100),
+  category: z.enum(['calisthenics', 'yoga']),
+  pillar: z.string().regex(SAFE_ID_REGEX),
+  dateISO: z.string().regex(ISO_DATE_REGEX),
+  durationMin: z.coerce.number().int().min(1).max(600),
+  intensity: z.enum(['low', 'moderate', 'high', 'peak']).default('high'),
+  xpEarned: z.coerce.number().int().min(5).max(400),
+  exercises: z.array(exerciseSchema).max(40).default([]),
+  notes: safeText(0, 400).optional(),
+});
+
+const milestoneSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  label: safeText(1, 100),
+  done: z.boolean(),
+});
+
+const goalSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  title: safeText(1, 100),
+  pillar: z.string().regex(SAFE_ID_REGEX),
+  targetDate: z.string().regex(ISO_DATE_REGEX),
+  xpReward: z.coerce.number().int().min(10).max(1000),
+  milestones: z.array(milestoneSchema).max(30).default([]),
+  status: z.enum(['active', 'completed']).default('active'),
+});
+
+const benchmarkSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  pillar: z.string().regex(SAFE_ID_REGEX),
+  metric: safeText(1, 100),
+  unit: safeText(1, 20).default('hrs'),
+  current: z.coerce.number().min(0).max(100000),
+  target: z.coerce.number().min(1).max(100000),
+  actionStep: safeText(0, 160).default(''),
+});
+
+const settingsSchema = z.object({
+  displayName: safeText(1, 60).optional(),
+  handle: safeText(1, 40).optional(),
+  squadName: safeText(1, 50).optional(),
+  theme: z.enum(['light', 'dark']).default('dark'),
+  dailyXpTarget: z.coerce.number().int().min(20).max(2000).default(240),
+  primaryPractice: z.enum(['calisthenics', 'yoga', 'both']).default('both'),
+  activePillars: z.array(z.string().regex(SAFE_ID_REGEX)).max(20).default([]),
+  pillarConfigs: z.record(z.string().regex(SAFE_ID_REGEX), pillarConfigSchema).default({}),
+  nudgeNotifications: z.boolean().default(true),
+  compactSidebar: z.boolean().default(false),
+});
+
+export const workspaceSchema = z.object({
+  state: z.object({
+    habits: z.array(habitSchema).max(100).default([]),
+    workouts: z.array(workoutSchema).max(500).default([]),
+    goals: z.array(goalSchema).max(100).default([]),
+    benchmarks: z.array(benchmarkSchema).max(100).default([]),
+    settings: settingsSchema.optional(),
+  }),
+});
+
+export const joinSquadSchema = z.object({
+  inviteCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{4,12}$/, 'Invalid invite code format.'),
+});
+
+export const nudgeSchema = z.object({
+  toUserId: z.string().uuid('Invalid recipient identifier.'),
+});
+
+export const avatarUploadSchema = z.object({
+  filename: safeText(1, 80),
+  contentType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+  dataBase64: z.string().min(1).max(3 * 1024 * 1024),
+});
+
+export const fileUploadSchema = z.object({
+  filename: safeText(1, 80),
+  contentType: z.enum([
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif',
+    'text/plain',
+    'application/json',
+    'application/pdf',
+  ]),
+  dataBase64: z.string().min(1).max(6 * 1024 * 1024),
+  kind: z.enum(['avatar', 'attachment', 'workout-media']).default('attachment'),
+});
+
+export function verifyBufferSignature(buffer: Buffer, contentType: string): boolean {
+  if (buffer.length < 4) return contentType === 'text/plain' || contentType === 'application/json';
+  switch (contentType) {
+    case 'image/png':
+      return (
+        buffer.length >= 8 &&
+        buffer[0] === 0x89 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x4e &&
+        buffer[3] === 0x47 &&
+        buffer[4] === 0x0d &&
+        buffer[5] === 0x0a &&
+        buffer[6] === 0x1a &&
+        buffer[7] === 0x0a
+      );
+    case 'image/jpeg':
+      return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    case 'image/gif':
+      return (
+        buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
+        buffer.subarray(0, 6).toString('ascii') === 'GIF89a'
+      );
+    case 'image/webp':
+      return (
+        buffer.length >= 12 &&
+        buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+      );
+    case 'application/pdf':
+      return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+    case 'application/json': {
+      try {
+        JSON.parse(buffer.toString('utf8'));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    case 'text/plain': {
+      // Reject binary control bytes and raw HTML/script payloads masquerading as text
+      const sample = buffer.toString('utf8');
+      return !/[\u0000-\u0008\u000E-\u001F]/.test(sample);
+    }
+    default:
+      return false;
+  }
+}

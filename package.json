@@ -2,11 +2,12 @@
   "name": "zeqon",
   "version": "0.1.0",
   "private": true,
-  "description": "Zeqon — Holistic self-transformation SaaS (Phase 1 interactive frontend + Phase 2 Express/Supabase scaffold)",
+  "description": "Zeqon — Holistic self-transformation SaaS powered by Neon (Postgres, Object Storage, Realtime)",
   "scripts": {
     "dev": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
-    "build": "npm --prefix client run build",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run build",
     "preview": "npm --prefix client run preview"
   },
   "dependencies": {

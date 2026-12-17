@@ -1,12 +1,13 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { ensureSchema, getPool, query } from '../lib/db.js';
-import { requireAuth } from '../middleware/requireAuth.js';
+import { joinSquadSchema, nudgeSchema, workspaceSchema } from '../lib/validation.js';
+import { requireAuth } from '../middleware/security.js';
 
 export const apiRouter = Router();
 
 apiRouter.use(requireAuth);
 
-function todayISO() {
+function todayISO(): string {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -14,13 +15,13 @@ function todayISO() {
   return `${y}-${m}-${d}`;
 }
 
-function monthKeyNow() {
+function monthKeyNow(): string {
   return todayISO().slice(0, 7);
 }
 
-function rolling7Keys() {
+function rolling7Keys(): string[] {
   const now = new Date();
-  const keys = [];
+  const keys: string[] = [];
   for (let offset = 6; offset >= 0; offset--) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
     const y = d.getFullYear();
@@ -31,7 +32,7 @@ function rolling7Keys() {
   return keys;
 }
 
-function computeStreak(dates) {
+function computeStreak(dates: string[]): number {
   if (!dates.length) return 0;
   const set = new Set(dates);
   const now = new Date();
@@ -50,8 +51,8 @@ function computeStreak(dates) {
   return streak;
 }
 
-async function buildSquadFriends(currentUserId) {
-  const sqRes = await query(
+async function buildSquadFriends(currentUserId: string) {
+  const sqRes = await query<{ id: string; name: string; invite_code: string }>(
     `SELECT s.id, s.name, s.invite_code
      FROM squads s
      JOIN squad_members sm ON sm.squad_id = s.id
@@ -62,10 +63,14 @@ async function buildSquadFriends(currentUserId) {
   const squad = sqRes.rows[0] || null;
   if (!squad) return { squad: null, friends: [] };
 
-  const membersRes = await query(
+  const membersRes = await query<{
+    id: string;
+    display_name: string;
+    handle: string;
+  }>(
     `SELECT u.id, u.display_name, u.handle
      FROM users u
-     JOIN squad_members sm ON sm.user_id = u.id
+     JOIN squad_members sm ON sm.squad_id = u.id
      WHERE sm.squad_id = $1 AND u.id <> $2
      ORDER BY sm.joined_at ASC
      LIMIT 3`,
@@ -78,27 +83,31 @@ async function buildSquadFriends(currentUserId) {
 
   for (const [idx, m] of membersRes.rows.entries()) {
     const [habRes, logRes, woRes, goalRes] = await Promise.all([
-      query('SELECT id, title, xp, pillar FROM habits WHERE user_id = $1', [
-        m.id,
-      ]),
-      query(
+      query<{ id: string; title: string; xp: number; pillar: string }>(
+        'SELECT id, title, xp, pillar FROM habits WHERE user_id = $1',
+        [m.id]
+      ),
+      query<{ habit_id: string; dt: string }>(
         `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
          FROM habit_logs WHERE user_id = $1`,
         [m.id]
       ),
-      query(
+      query<{ title: string; xp_earned: number; dt: string }>(
         `SELECT title, xp_earned, TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt
          FROM workouts WHERE user_id = $1 ORDER BY date_iso DESC`,
         [m.id]
       ),
-      query(
-        'SELECT xp_reward, status, milestones FROM goals WHERE user_id = $1',
-        [m.id]
-      ),
+      query<{
+        xp_reward: number;
+        status: string;
+        milestones: Array<{ done?: boolean }>;
+      }>('SELECT xp_reward, status, milestones FROM goals WHERE user_id = $1', [
+        m.id,
+      ]),
     ]);
 
     const habitMap = new Map(habRes.rows.map((h) => [h.id, h]));
-    const allDates = [];
+    const allDates: string[] = [];
     let habitTotalXp = 0;
     let habitMonthXp = 0;
     let habitWeekXp = 0;
@@ -189,35 +198,80 @@ async function buildSquadFriends(currentUserId) {
   };
 }
 
-apiRouter.get('/workspace', async (req, res) => {
+apiRouter.get('/workspace', async (req: Request, res: Response) => {
   try {
-    const uid = req.user.id;
+    const uid = req.user!.id;
     const [uRes, setRes, habRes, logRes, woRes, goalRes, benchRes, squadData] =
       await Promise.all([
-        query('SELECT display_name, handle FROM users WHERE id = $1', [uid]),
-        query('SELECT * FROM user_settings WHERE user_id = $1', [uid]),
-        query(
+        query<{ display_name: string; handle: string }>(
+          'SELECT display_name, handle FROM users WHERE id = $1',
+          [uid]
+        ),
+        query<{
+          theme: string;
+          daily_xp_target: number;
+          primary_practice: string;
+          active_pillars: string[];
+          pillar_configs: Record<string, unknown>;
+          nudge_notifications: boolean;
+          compact_sidebar: boolean;
+        }>('SELECT * FROM user_settings WHERE user_id = $1', [uid]),
+        query<{
+          id: string;
+          title: string;
+          pillar: string;
+          xp: number;
+          target_days_per_week: number;
+          cue: string | null;
+        }>(
           'SELECT id, title, pillar, xp, target_days_per_week, cue FROM habits WHERE user_id = $1 ORDER BY created_at DESC',
           [uid]
         ),
-        query(
+        query<{ habit_id: string; dt: string }>(
           `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
            FROM habit_logs WHERE user_id = $1`,
           [uid]
         ),
-        query(
+        query<{
+          id: string;
+          title: string;
+          category: string;
+          pillar: string;
+          date_iso: string;
+          duration_min: number;
+          intensity: string;
+          xp_earned: number;
+          exercises: unknown[];
+          notes: string | null;
+        }>(
           `SELECT id, title, category, pillar, TO_CHAR(date_iso, 'YYYY-MM-DD') AS date_iso,
                   duration_min, intensity, xp_earned, exercises, notes
            FROM workouts WHERE user_id = $1 ORDER BY date_iso DESC, created_at DESC`,
           [uid]
         ),
-        query(
+        query<{
+          id: string;
+          title: string;
+          pillar: string;
+          target_date: string;
+          xp_reward: number;
+          milestones: unknown[];
+          status: string;
+        }>(
           `SELECT id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_date,
                   xp_reward, milestones, status
            FROM goals WHERE user_id = $1 ORDER BY created_at DESC`,
           [uid]
         ),
-        query(
+        query<{
+          id: string;
+          pillar: string;
+          metric: string;
+          unit: string;
+          current_value: number;
+          target_value: number;
+          action_step: string;
+        }>(
           `SELECT id, pillar, metric, unit, current_value, target_value, action_step
            FROM benchmarks WHERE user_id = $1 ORDER BY created_at DESC`,
           [uid]
@@ -227,7 +281,7 @@ apiRouter.get('/workspace', async (req, res) => {
 
     const userRow = uRes.rows[0];
     const setRow = setRes.rows[0];
-    const logsByHabit = new Map();
+    const logsByHabit = new Map<string, string[]>();
     for (const l of logRes.rows) {
       const arr = logsByHabit.get(l.habit_id) ?? [];
       arr.push(l.dt);
@@ -286,7 +340,7 @@ apiRouter.get('/workspace', async (req, res) => {
       actionStep: b.action_step,
     }));
 
-    return res.json({
+    res.json({
       squad: squadData.squad,
       state: {
         baseXp: 0,
@@ -300,8 +354,8 @@ apiRouter.get('/workspace', async (req, res) => {
         benchmarks,
         friends: squadData.friends,
         settings: {
-          displayName: userRow?.display_name ?? req.user.displayName,
-          handle: userRow?.handle ?? req.user.handle,
+          displayName: userRow?.display_name ?? req.user!.displayName,
+          handle: userRow?.handle ?? req.user!.handle,
           squadName: squadData.squad?.name ?? 'Inner Circle 4',
           theme: setRow?.theme ?? 'dark',
           dailyXpTarget: setRow?.daily_xp_target ?? 240,
@@ -322,16 +376,21 @@ apiRouter.get('/workspace', async (req, res) => {
     });
   } catch (err) {
     console.error('Load workspace error:', err);
-    return res.status(500).json({ error: 'Failed to load workspace from Neon.' });
+    res.status(500).json({ error: 'Failed to load workspace.' });
   }
 });
 
-apiRouter.put('/workspace', async (req, res) => {
-  const uid = req.user.id;
-  const { state } = req.body || {};
-  if (!state) {
-    return res.status(400).json({ error: 'Missing workspace state payload.' });
+apiRouter.put('/workspace', async (req: Request, res: Response) => {
+  const uid = req.user!.id;
+  const parsed = workspaceSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid workspace payload.',
+    });
+    return;
   }
+
+  const { state } = parsed.data;
 
   try {
     await ensureSchema();
@@ -340,56 +399,88 @@ apiRouter.put('/workspace', async (req, res) => {
     try {
       await client.query('BEGIN');
 
-      const s = state.settings || {};
-      await client.query(
-        'UPDATE users SET display_name = $1, handle = $2 WHERE id = $3',
-        [s.displayName || req.user.displayName, s.handle || req.user.handle, uid]
-      );
+      // Block cross-tenant ID collisions / IDOR attempts against primary-keyed tables
+      const checks: Array<[string, string[]]> = [
+        ['habits', state.habits.map((h) => h.id)],
+        ['workouts', state.workouts.map((w) => w.id)],
+        ['goals', state.goals.map((g) => g.id)],
+        ['benchmarks', state.benchmarks.map((b) => b.id)],
+      ];
 
-      if (s.squadName) {
+      for (const [table, ids] of checks) {
+        if (ids.length === 0) continue;
+        const foreign = await client.query<{ id: string }>(
+          `SELECT id FROM ${table} WHERE id = ANY($1::text[]) AND user_id <> $2 LIMIT 1`,
+          [ids, uid]
+        );
+        if (foreign.rows.length > 0) {
+          await client.query('ROLLBACK');
+          res.status(403).json({ error: 'Forbidden resource identifier.' });
+          return;
+        }
+      }
+
+      const s = state.settings;
+      if (s?.displayName || s?.handle) {
+        await client.query(
+          'UPDATE users SET display_name = $1, handle = $2 WHERE id = $3',
+          [
+            s.displayName || req.user!.displayName,
+            s.handle || req.user!.handle,
+            uid,
+          ]
+        );
+      }
+
+      // Only the squad owner (role='owner' or created_by) may rename the squad
+      if (s?.squadName) {
         await client.query(
           `UPDATE squads SET name = $1
-           WHERE id IN (SELECT squad_id FROM squad_members WHERE user_id = $2)`,
+           WHERE id IN (
+             SELECT squad_id FROM squad_members WHERE user_id = $2 AND role = 'owner'
+           )
+           OR created_by = $2`,
           [s.squadName, uid]
         );
       }
 
-      await client.query(
-        `INSERT INTO user_settings (
-           user_id, theme, daily_xp_target, primary_practice,
-           active_pillars, pillar_configs, nudge_notifications, compact_sidebar, updated_at
-         ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,NOW())
-         ON CONFLICT (user_id) DO UPDATE SET
-           theme = EXCLUDED.theme,
-           daily_xp_target = EXCLUDED.daily_xp_target,
-           primary_practice = EXCLUDED.primary_practice,
-           active_pillars = EXCLUDED.active_pillars,
-           pillar_configs = EXCLUDED.pillar_configs,
-           nudge_notifications = EXCLUDED.nudge_notifications,
-           compact_sidebar = EXCLUDED.compact_sidebar,
-           updated_at = NOW()`,
-        [
-          uid,
-          s.theme || 'dark',
-          Number(s.dailyXpTarget) || 240,
-          s.primaryPractice || 'both',
-          JSON.stringify(s.activePillars || []),
-          JSON.stringify(s.pillarConfigs || {}),
-          Boolean(s.nudgeNotifications ?? true),
-          Boolean(s.compactSidebar ?? false),
-        ]
-      );
+      if (s) {
+        await client.query(
+          `INSERT INTO user_settings (
+             user_id, theme, daily_xp_target, primary_practice,
+             active_pillars, pillar_configs, nudge_notifications, compact_sidebar, updated_at
+           ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,NOW())
+           ON CONFLICT (user_id) DO UPDATE SET
+             theme = EXCLUDED.theme,
+             daily_xp_target = EXCLUDED.daily_xp_target,
+             primary_practice = EXCLUDED.primary_practice,
+             active_pillars = EXCLUDED.active_pillars,
+             pillar_configs = EXCLUDED.pillar_configs,
+             nudge_notifications = EXCLUDED.nudge_notifications,
+             compact_sidebar = EXCLUDED.compact_sidebar,
+             updated_at = NOW()`,
+          [
+            uid,
+            s.theme,
+            s.dailyXpTarget,
+            s.primaryPractice,
+            JSON.stringify(s.activePillars),
+            JSON.stringify(s.pillarConfigs),
+            s.nudgeNotifications,
+            s.compactSidebar,
+          ]
+        );
+      }
 
-      // Replace user's relational entities atomically
       await client.query('DELETE FROM habit_logs WHERE user_id = $1', [uid]);
       await client.query('DELETE FROM habits WHERE user_id = $1', [uid]);
-      for (const h of state.habits || []) {
+      for (const h of state.habits) {
         await client.query(
           `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue)
            VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [h.id, uid, h.title, h.pillar, h.xp, h.targetDaysPerWeek || 6, h.cue || null]
+          [h.id, uid, h.title, h.pillar, h.xp, h.targetDaysPerWeek, h.cue || null]
         );
-        for (const dt of h.completedDates || []) {
+        for (const dt of h.completedDates) {
           await client.query(
             `INSERT INTO habit_logs (habit_id, user_id, completed_date)
              VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
@@ -399,7 +490,7 @@ apiRouter.put('/workspace', async (req, res) => {
       }
 
       await client.query('DELETE FROM workouts WHERE user_id = $1', [uid]);
-      for (const w of state.workouts || []) {
+      for (const w of state.workouts) {
         await client.query(
           `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)`,
@@ -413,14 +504,14 @@ apiRouter.put('/workspace', async (req, res) => {
             w.durationMin,
             w.intensity,
             w.xpEarned,
-            JSON.stringify(w.exercises || []),
+            JSON.stringify(w.exercises),
             w.notes || null,
           ]
         );
       }
 
       await client.query('DELETE FROM goals WHERE user_id = $1', [uid]);
-      for (const g of state.goals || []) {
+      for (const g of state.goals) {
         await client.query(
           `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status)
            VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`,
@@ -431,14 +522,14 @@ apiRouter.put('/workspace', async (req, res) => {
             g.pillar,
             g.targetDate,
             g.xpReward,
-            JSON.stringify(g.milestones || []),
-            g.status || 'active',
+            JSON.stringify(g.milestones),
+            g.status,
           ]
         );
       }
 
       await client.query('DELETE FROM benchmarks WHERE user_id = $1', [uid]);
-      for (const b of state.benchmarks || []) {
+      for (const b of state.benchmarks) {
         await client.query(
           `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
@@ -450,13 +541,13 @@ apiRouter.put('/workspace', async (req, res) => {
             b.unit,
             b.current,
             b.target,
-            b.actionStep || '',
+            b.actionStep,
           ]
         );
       }
 
       await client.query('COMMIT');
-      return res.json({ ok: true, syncedAt: new Date().toISOString() });
+      res.json({ ok: true, syncedAt: new Date().toISOString() });
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
@@ -465,66 +556,100 @@ apiRouter.put('/workspace', async (req, res) => {
     }
   } catch (err) {
     console.error('Save workspace error:', err);
-    return res.status(500).json({ error: 'Failed to sync workspace to Neon.' });
+    res.status(500).json({ error: 'Failed to sync workspace.' });
   }
 });
 
-apiRouter.post('/squad/join', async (req, res) => {
-  const uid = req.user.id;
-  const code = String(req.body?.inviteCode || '').trim().toUpperCase();
-  if (!code) {
-    return res.status(400).json({ error: 'Invite code is required.' });
+apiRouter.post('/squad/join', async (req: Request, res: Response) => {
+  const uid = req.user!.id;
+  const parsed = joinSquadSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invite code is required.',
+    });
+    return;
   }
 
   try {
-    const sqRes = await query(
+    const sqRes = await query<{ id: string; name: string; invite_code: string }>(
       'SELECT id, name, invite_code FROM squads WHERE invite_code = $1',
-      [code]
+      [parsed.data.inviteCode]
     );
     const targetSquad = sqRes.rows[0];
     if (!targetSquad) {
-      return res.status(404).json({ error: 'Squad invite code not found.' });
+      res.status(404).json({ error: 'Squad invite code not found.' });
+      return;
     }
 
-    const countRes = await query(
+    const countRes = await query<{ cnt: number }>(
       'SELECT COUNT(*)::int AS cnt FROM squad_members WHERE squad_id = $1',
       [targetSquad.id]
     );
     if (countRes.rows[0].cnt >= 4) {
-      return res.status(409).json({ error: 'Squad already has 4 members.' });
+      res.status(409).json({ error: 'Squad already has 4 members.' });
+      return;
     }
 
     await query('DELETE FROM squad_members WHERE user_id = $1', [uid]);
     await query(
-      'INSERT INTO squad_members (squad_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      `INSERT INTO squad_members (squad_id, user_id, role)
+       VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING`,
       [targetSquad.id, uid]
     );
 
     const squadData = await buildSquadFriends(uid);
-    return res.json(squadData);
+    res.json(squadData);
   } catch (err) {
     console.error('Join squad error:', err);
-    return res.status(500).json({ error: 'Failed to join squad.' });
+    res.status(500).json({ error: 'Failed to join squad.' });
   }
 });
 
-apiRouter.post('/squad/nudge', async (req, res) => {
-  const toUserId = req.body?.toUserId;
-  if (!toUserId) return res.status(400).json({ error: 'Missing toUserId' });
+apiRouter.post('/squad/nudge', async (req: Request, res: Response) => {
+  const uid = req.user!.id;
+  const parsed = nudgeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid recipient user ID.' });
+    return;
+  }
+
+  const { toUserId } = parsed.data;
+  if (toUserId === uid) {
+    res.status(400).json({ error: 'Cannot nudge yourself.' });
+    return;
+  }
+
   try {
-    const result = await query(
+    // Enforce authorization: caller and target must share a squad membership
+    const sharedRes = await query<{ shared: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM squad_members a
+         JOIN squad_members b ON a.squad_id = b.squad_id
+         WHERE a.user_id = $1 AND b.user_id = $2
+       ) AS shared`,
+      [uid, toUserId]
+    );
+    if (!sharedRes.rows[0]?.shared) {
+      res.status(403).json({
+        error: 'You can only nudge members of your active squad.',
+      });
+      return;
+    }
+
+    const result = await query<{ id: string; txid: string }>(
       `INSERT INTO squad_nudges (from_user_id, to_user_id)
        VALUES ($1, $2)
        RETURNING id, pg_current_xact_id()::text AS txid`,
-      [req.user.id, toUserId]
+      [uid, toUserId]
     );
-    return res.json({
+    res.json({
       ok: true,
       id: result.rows[0]?.id,
       txid: result.rows[0]?.txid,
     });
   } catch (err) {
     console.error('Nudge error:', err);
-    return res.status(500).json({ error: 'Failed to send nudge' });
+    res.status(500).json({ error: 'Failed to send nudge' });
   }
 });

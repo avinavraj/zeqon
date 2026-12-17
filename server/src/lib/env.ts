@@ -7,7 +7,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverDir = path.resolve(__dirname, '../..');
 const rootDir = path.resolve(serverDir, '..');
 
-// Load Neon CLI env (.env.local / .env at root or server/) without overwriting explicit env vars.
 const candidates = [
   path.join(rootDir, '.env.local'),
   path.join(rootDir, '.env'),
