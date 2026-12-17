@@ -10,16 +10,16 @@ import {
   revokeSessionById,
   setAuthCookies,
   verifyPassword,
-} from '../lib/auth.js';
-import { ensureSchema, getPool, isDbConfigured, query } from '../lib/db.js';
-import { getFilesClient, isStorageConfigured } from '../lib/storage.js';
+} from '../lib/auth';
+import { ensureSchema, getPool, isDbConfigured, query } from '../lib/db';
+import { getPresignedUrl, isStorageConfigured } from '../lib/storage';
 import {
   loginSchema,
   passwordResetConfirmSchema,
   passwordResetRequestSchema,
   signupSchema,
-} from '../lib/validation.js';
-import { createRateLimiter, requireAuth } from '../middleware/security.js';
+} from '../lib/validation';
+import { createRateLimiter, requireAuth } from '../middleware/security';
 
 export const authRouter = Router();
 
@@ -87,7 +87,7 @@ function normalizeHandle(raw: string | undefined, fallbackName: string): string 
 async function resolveAvatarUrl(avatarKey: string | null): Promise<string | null> {
   if (!avatarKey || !isStorageConfigured()) return null;
   try {
-    return await getFilesClient().url(avatarKey, { expiresIn: 3600 });
+    return await getPresignedUrl(avatarKey, 3600);
   } catch {
     return null;
   }

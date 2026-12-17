@@ -1,7 +1,32 @@
-import { createRealtime, rawSql, type RealtimeDirectServer, type RawSqlQuery } from '@neon/realtime/server';
-import { getDbName } from './db.js';
+import { getDbName } from './db';
 
-let realtimeInstance: RealtimeDirectServer<RawSqlQuery<unknown>> | null = null;
+interface RealtimeServerInstance {
+  seal(input: { query: unknown }): Promise<unknown>;
+}
+
+interface RealtimeServerModule {
+  createRealtime(options: {
+    secret: string;
+    db: string;
+    url?: string;
+  }): RealtimeServerInstance;
+  rawSql(sql: string, params?: unknown[]): unknown;
+}
+
+let realtimeModulePromise: Promise<RealtimeServerModule> | null = null;
+let realtimeInstance: RealtimeServerInstance | null = null;
+
+// Load ESM-only @neon/realtime/server dynamically so CommonJS Vercel Functions load cleanly
+const importEsm = new Function('specifier', 'return import(specifier)') as (
+  specifier: string
+) => Promise<RealtimeServerModule>;
+
+async function loadRealtimeModule(): Promise<RealtimeServerModule> {
+  if (!realtimeModulePromise) {
+    realtimeModulePromise = importEsm('@neon/realtime/server');
+  }
+  return realtimeModulePromise;
+}
 
 export function isRealtimeConfigured(): boolean {
   return Boolean(
@@ -12,7 +37,7 @@ export function isRealtimeConfigured(): boolean {
   );
 }
 
-export function getRealtime(): RealtimeDirectServer<RawSqlQuery<unknown>> {
+export async function getRealtime(): Promise<RealtimeServerInstance> {
   if (!isRealtimeConfigured()) {
     const err = new Error('Realtime service is not configured.') as Error & {
       status?: number;
@@ -20,8 +45,9 @@ export function getRealtime(): RealtimeDirectServer<RawSqlQuery<unknown>> {
     err.status = 503;
     throw err;
   }
+  const mod = await loadRealtimeModule();
   if (!realtimeInstance) {
-    realtimeInstance = createRealtime({
+    realtimeInstance = mod.createRealtime({
       secret: process.env.NEON_REALTIME_SECRET!.trim(),
       db: getDbName(),
       url: process.env.NEON_REALTIME_URL!.trim(),
@@ -30,8 +56,10 @@ export function getRealtime(): RealtimeDirectServer<RawSqlQuery<unknown>> {
   return realtimeInstance;
 }
 
-export function userNudgesQuery(userId: string) {
-  return rawSql(
+export async function sealUserNudgesQuery(userId: string): Promise<unknown> {
+  const mod = await loadRealtimeModule();
+  const realtime = await getRealtime();
+  const query = mod.rawSql(
     `SELECT id, from_user_id, to_user_id, created_at
      FROM squad_nudges
      WHERE to_user_id = $1::uuid
@@ -39,14 +67,18 @@ export function userNudgesQuery(userId: string) {
      LIMIT 20`,
     [userId]
   );
+  return realtime.seal({ query });
 }
 
-export function userHabitsQuery(userId: string) {
-  return rawSql(
+export async function sealUserHabitsQuery(userId: string): Promise<unknown> {
+  const mod = await loadRealtimeModule();
+  const realtime = await getRealtime();
+  const query = mod.rawSql(
     `SELECT id, title, pillar, xp, target_days_per_week
      FROM habits
      WHERE user_id = $1::uuid
      ORDER BY created_at DESC`,
     [userId]
   );
+  return realtime.seal({ query });
 }

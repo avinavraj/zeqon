@@ -1,18 +1,18 @@
-import './lib/env.js';
+import './lib/env';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
-import { isDbConfigured, query } from './lib/db.js';
-import { isRealtimeConfigured } from './lib/realtime.js';
-import { getStorageBucketName, isStorageConfigured } from './lib/storage.js';
+import { isDbConfigured, query } from './lib/db';
+import { isRealtimeConfigured } from './lib/realtime';
+import { getStorageBucketName, isStorageConfigured } from './lib/storage';
 import {
   createRateLimiter,
   getAllowedOrigins,
   securityHeaders,
-} from './middleware/security.js';
-import { authRouter } from './routes/auth.js';
-import { apiRouter } from './routes/api.js';
-import { storageRouter } from './routes/storage.js';
-import { realtimeRouter } from './routes/realtime.js';
+} from './middleware/security';
+import { authRouter } from './routes/auth';
+import { apiRouter } from './routes/api';
+import { storageRouter } from './routes/storage';
+import { realtimeRouter } from './routes/realtime';
 
 export const app = express();
 

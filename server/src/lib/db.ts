@@ -1,12 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { attachDatabasePool } from '@vercel/functions';
 import pg, { type Pool, type QueryResult, type QueryResultRow } from 'pg';
 
 const { Pool: PgPool, Client: PgClient } = pg;
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_CANDIDATES = [
   path.resolve(__dirname, '../../sql/schema.sql'),
   path.resolve(__dirname, '../sql/schema.sql'),

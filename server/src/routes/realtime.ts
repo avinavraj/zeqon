@@ -1,12 +1,11 @@
 import { Router, type Request, type Response } from 'express';
-import { ensureSchema } from '../lib/db.js';
+import { ensureSchema } from '../lib/db';
 import {
-  getRealtime,
   isRealtimeConfigured,
-  userHabitsQuery,
-  userNudgesQuery,
-} from '../lib/realtime.js';
-import { requireAuth } from '../middleware/security.js';
+  sealUserHabitsQuery,
+  sealUserNudgesQuery,
+} from '../lib/realtime';
+import { requireAuth } from '../middleware/security';
 
 export const realtimeRouter = Router();
 
@@ -21,10 +20,7 @@ realtimeRouter.post('/nudges/live', async (req: Request, res: Response) => {
   }
   try {
     await ensureSchema();
-    const realtime = getRealtime();
-    const sealed = await realtime.seal({
-      query: userNudgesQuery(req.user!.id),
-    });
+    const sealed = await sealUserNudgesQuery(req.user!.id);
     res.json({
       realtimeUrl: process.env.NEON_REALTIME_URL,
       sealed,
@@ -44,10 +40,7 @@ realtimeRouter.post('/habits/live', async (req: Request, res: Response) => {
   }
   try {
     await ensureSchema();
-    const realtime = getRealtime();
-    const sealed = await realtime.seal({
-      query: userHabitsQuery(req.user!.id),
-    });
+    const sealed = await sealUserHabitsQuery(req.user!.id);
     res.json({
       realtimeUrl: process.env.NEON_REALTIME_URL,
       sealed,

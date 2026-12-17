@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
-import { query } from './db.js';
+import { query } from './db';
 
 export const SESSION_COOKIE_NAME = 'zeqon_session';
 export const CSRF_COOKIE_NAME = 'zeqon_csrf';

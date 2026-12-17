@@ -5,8 +5,8 @@ import {
   parseCookies,
   safeEqualStrings,
   SESSION_COOKIE_NAME,
-} from '../lib/auth.js';
-import { isDbConfigured, query } from '../lib/db.js';
+} from '../lib/auth';
+import { isDbConfigured, query } from '../lib/db';
 
 export interface AuthenticatedUser {
   id: string;

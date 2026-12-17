@@ -1,17 +1,19 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { query } from '../lib/db.js';
+import { query } from '../lib/db';
 import {
-  getFilesClient,
+  deleteObject,
+  getPresignedUrl,
   getStorageBucketName,
   isStorageConfigured,
-} from '../lib/storage.js';
+  uploadObject,
+} from '../lib/storage';
 import {
   avatarUploadSchema,
   fileUploadSchema,
   verifyBufferSignature,
-} from '../lib/validation.js';
-import { createRateLimiter, requireAuth } from '../middleware/security.js';
+} from '../lib/validation';
+import { createRateLimiter, requireAuth } from '../middleware/security';
 
 export const storageRouter = Router();
 
@@ -80,14 +82,13 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
   }
 
   try {
-    const files = getFilesClient();
     const bucket = getStorageBucketName();
     const uid = req.user!.id;
     const objectKey = `avatars/${uid}/${crypto.randomUUID()}.${ext}`;
     const safeName = sanitizeFilename(filename, ext);
 
-    await files.upload(objectKey, buffer, { contentType });
-    const url = await files.url(objectKey, { expiresIn: 3600 });
+    await uploadObject(objectKey, buffer, contentType);
+    const url = await getPresignedUrl(objectKey, 3600);
     const uploadId = `media-${crypto.randomUUID()}`;
 
     await query(
@@ -144,14 +145,13 @@ storageRouter.post('/upload', uploadLimiter, async (req: Request, res: Response)
   }
 
   try {
-    const files = getFilesClient();
     const bucket = getStorageBucketName();
     const uid = req.user!.id;
     const safeName = sanitizeFilename(filename, ext);
     const objectKey = `users/${uid}/${crypto.randomUUID()}-${safeName}`;
 
-    await files.upload(objectKey, buffer, { contentType });
-    const url = await files.url(objectKey, { expiresIn: 3600 });
+    await uploadObject(objectKey, buffer, contentType);
+    const url = await getPresignedUrl(objectKey, 3600);
     const uploadId = `media-${crypto.randomUUID()}`;
 
     await query(
@@ -186,7 +186,6 @@ storageRouter.get('/files', async (req: Request, res: Response) => {
   }
 
   try {
-    const files = getFilesClient();
     const rows = await query<{
       id: string;
       bucket: string;
@@ -215,7 +214,7 @@ storageRouter.get('/files', async (req: Request, res: Response) => {
         byteSize: r.byte_size,
         kind: r.kind,
         createdAt: r.created_at,
-        url: await files.url(r.object_key, { expiresIn: 3600 }),
+        url: await getPresignedUrl(r.object_key, 3600),
       }))
     );
 
@@ -253,8 +252,7 @@ storageRouter.delete('/files/:id', async (req: Request, res: Response) => {
       return;
     }
 
-    const files = getFilesClient();
-    await files.delete(row.object_key);
+    await deleteObject(row.object_key);
     await query('DELETE FROM media_uploads WHERE id = $1 AND user_id = $2', [
       row.id,
       uid,

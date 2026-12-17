@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
-import { ensureSchema, getPool, query } from '../lib/db.js';
-import { joinSquadSchema, nudgeSchema, workspaceSchema } from '../lib/validation.js';
-import { requireAuth } from '../middleware/security.js';
+import { ensureSchema, getPool, query } from '../lib/db';
+import { joinSquadSchema, nudgeSchema, workspaceSchema } from '../lib/validation';
+import { requireAuth } from '../middleware/security';
 
 export const apiRouter = Router();
 

@@ -1,9 +1,14 @@
-import { Files } from 'files-sdk';
-import { neon } from 'files-sdk/neon';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 const DEFAULT_BUCKET = process.env.NEON_STORAGE_BUCKET || 'uploads';
 
-let filesClient: InstanceType<typeof Files> | null = null;
+let s3Client: S3Client | null = null;
 
 export function isStorageConfigured(): boolean {
   return Boolean(
@@ -18,7 +23,7 @@ export function getStorageBucketName(): string {
   return DEFAULT_BUCKET;
 }
 
-export function getFilesClient(): InstanceType<typeof Files> {
+export function getS3Client(): S3Client {
   if (!isStorageConfigured()) {
     const err = new Error('Object storage service is not configured.') as Error & {
       status?: number;
@@ -26,10 +31,57 @@ export function getFilesClient(): InstanceType<typeof Files> {
     err.status = 503;
     throw err;
   }
-  if (!filesClient) {
-    filesClient = new Files({
-      adapter: neon({ bucket: DEFAULT_BUCKET }),
+  if (!s3Client) {
+    s3Client = new S3Client({
+      region: process.env.AWS_REGION!.trim(),
+      endpoint: process.env.AWS_ENDPOINT_URL_S3!.trim(),
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID!.trim(),
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!.trim(),
+      },
     });
   }
-  return filesClient;
+  return s3Client;
+}
+
+export async function uploadObject(
+  key: string,
+  body: Buffer,
+  contentType: string
+): Promise<void> {
+  const s3 = getS3Client();
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: DEFAULT_BUCKET,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    })
+  );
+}
+
+export async function getPresignedUrl(
+  key: string,
+  expiresIn = 3600
+): Promise<string> {
+  const s3 = getS3Client();
+  return getSignedUrl(
+    s3,
+    new GetObjectCommand({
+      Bucket: DEFAULT_BUCKET,
+      Key: key,
+    }),
+    { expiresIn }
+  );
+}
+
+export async function deleteObject(key: string): Promise<void> {
+  const s3 = getS3Client();
+  await s3.send(
+    new DeleteObjectCommand({
+      Bucket: DEFAULT_BUCKET,
+      Key: key,
+    })
+  );
 }
