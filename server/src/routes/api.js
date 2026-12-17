@@ -1,0 +1,530 @@
+import { Router } from 'express';
+import { ensureSchema, getPool, query } from '../lib/db.js';
+import { requireAuth } from '../middleware/requireAuth.js';
+
+export const apiRouter = Router();
+
+apiRouter.use(requireAuth);
+
+function todayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function monthKeyNow() {
+  return todayISO().slice(0, 7);
+}
+
+function rolling7Keys() {
+  const now = new Date();
+  const keys = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    keys.push(`${y}-${m}-${day}`);
+  }
+  return keys;
+}
+
+function computeStreak(dates) {
+  if (!dates.length) return 0;
+  const set = new Set(dates);
+  const now = new Date();
+  const tKey = todayISO();
+  const start = set.has(tKey) ? 0 : 1;
+  let streak = 0;
+  for (let i = start; i < 3650; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(d.getDate()).padStart(2, '0')}`;
+    if (set.has(k)) streak++;
+    else break;
+  }
+  return streak;
+}
+
+async function buildSquadFriends(currentUserId) {
+  const sqRes = await query(
+    `SELECT s.id, s.name, s.invite_code
+     FROM squads s
+     JOIN squad_members sm ON sm.squad_id = s.id
+     WHERE sm.user_id = $1
+     LIMIT 1`,
+    [currentUserId]
+  );
+  const squad = sqRes.rows[0] || null;
+  if (!squad) return { squad: null, friends: [] };
+
+  const membersRes = await query(
+    `SELECT u.id, u.display_name, u.handle
+     FROM users u
+     JOIN squad_members sm ON sm.user_id = u.id
+     WHERE sm.squad_id = $1 AND u.id <> $2
+     ORDER BY sm.joined_at ASC
+     LIMIT 3`,
+    [squad.id, currentUserId]
+  );
+
+  const monthPrefix = monthKeyNow();
+  const weekKeys = new Set(rolling7Keys());
+  const friends = [];
+
+  for (const [idx, m] of membersRes.rows.entries()) {
+    const [habRes, logRes, woRes, goalRes] = await Promise.all([
+      query('SELECT id, title, xp, pillar FROM habits WHERE user_id = $1', [
+        m.id,
+      ]),
+      query(
+        `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+         FROM habit_logs WHERE user_id = $1`,
+        [m.id]
+      ),
+      query(
+        `SELECT title, xp_earned, TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt
+         FROM workouts WHERE user_id = $1 ORDER BY date_iso DESC`,
+        [m.id]
+      ),
+      query(
+        'SELECT xp_reward, status, milestones FROM goals WHERE user_id = $1',
+        [m.id]
+      ),
+    ]);
+
+    const habitMap = new Map(habRes.rows.map((h) => [h.id, h]));
+    const allDates = [];
+    let habitTotalXp = 0;
+    let habitMonthXp = 0;
+    let habitWeekXp = 0;
+    let weekChecks = 0;
+
+    for (const row of logRes.rows) {
+      const h = habitMap.get(row.habit_id);
+      if (!h) continue;
+      allDates.push(row.dt);
+      habitTotalXp += h.xp;
+      if (row.dt.startsWith(monthPrefix)) habitMonthXp += h.xp;
+      if (weekKeys.has(row.dt)) {
+        habitWeekXp += h.xp;
+        weekChecks++;
+      }
+    }
+
+    const workoutTotalXp = woRes.rows.reduce((s, w) => s + w.xp_earned, 0);
+    const workoutMonthXp = woRes.rows
+      .filter((w) => w.dt.startsWith(monthPrefix))
+      .reduce((s, w) => s + w.xp_earned, 0);
+    const workoutWeekXp = woRes.rows
+      .filter((w) => weekKeys.has(w.dt))
+      .reduce((s, w) => s + w.xp_earned, 0);
+
+    const goalXp = goalRes.rows.reduce((s, g) => {
+      const ms = Array.isArray(g.milestones) ? g.milestones : [];
+      const msDone = ms.filter((x) => x.done).length * 25;
+      return s + msDone + (g.status === 'completed' ? g.xp_reward : 0);
+    }, 0);
+
+    const totalXp = habitTotalXp + workoutTotalXp + goalXp;
+    const monthlyXp = habitMonthXp + workoutMonthXp + goalXp;
+    const weeklyXp = habitWeekXp + workoutWeekXp;
+    const habitRatePct =
+      habRes.rows.length > 0
+        ? Math.min(
+            100,
+            Math.round((weekChecks / (habRes.rows.length * 7)) * 100)
+          )
+        : 0;
+
+    const initials = m.display_name
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('')
+      .slice(0, 2);
+
+    const colors = ['#2081f9', '#f99820', '#09264a'];
+    const lastWo = woRes.rows[0];
+    friends.push({
+      id: m.id,
+      name: m.display_name,
+      handle: m.handle,
+      avatarInitials: initials || 'ZQ',
+      accentColor: colors[idx % colors.length],
+      isCurrentUser: false,
+      totalXp,
+      monthlyXp,
+      weeklyXp,
+      streakDays: computeStreak(allDates),
+      workoutsThisWeek: woRes.rows.filter((w) => weekKeys.has(w.dt)).length,
+      habitRatePct,
+      lastAction: lastWo
+        ? `Logged "${lastWo.title}" (+${lastWo.xp_earned} XP)`
+        : totalXp > 0
+        ? `Active in ${squad.name}`
+        : 'Ready to start logging',
+      pillarScores: {
+        physical: habitRatePct,
+        mental: habitRatePct,
+        business: habitRatePct,
+        skill: habitRatePct,
+        discipline: habitRatePct,
+        productivity: habitRatePct,
+      },
+    });
+  }
+
+  return {
+    squad: {
+      id: squad.id,
+      name: squad.name,
+      inviteCode: squad.invite_code,
+    },
+    friends,
+  };
+}
+
+apiRouter.get('/workspace', async (req, res) => {
+  try {
+    const uid = req.user.id;
+    const [uRes, setRes, habRes, logRes, woRes, goalRes, benchRes, squadData] =
+      await Promise.all([
+        query('SELECT display_name, handle FROM users WHERE id = $1', [uid]),
+        query('SELECT * FROM user_settings WHERE user_id = $1', [uid]),
+        query(
+          'SELECT id, title, pillar, xp, target_days_per_week, cue FROM habits WHERE user_id = $1 ORDER BY created_at DESC',
+          [uid]
+        ),
+        query(
+          `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+           FROM habit_logs WHERE user_id = $1`,
+          [uid]
+        ),
+        query(
+          `SELECT id, title, category, pillar, TO_CHAR(date_iso, 'YYYY-MM-DD') AS date_iso,
+                  duration_min, intensity, xp_earned, exercises, notes
+           FROM workouts WHERE user_id = $1 ORDER BY date_iso DESC, created_at DESC`,
+          [uid]
+        ),
+        query(
+          `SELECT id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_date,
+                  xp_reward, milestones, status
+           FROM goals WHERE user_id = $1 ORDER BY created_at DESC`,
+          [uid]
+        ),
+        query(
+          `SELECT id, pillar, metric, unit, current_value, target_value, action_step
+           FROM benchmarks WHERE user_id = $1 ORDER BY created_at DESC`,
+          [uid]
+        ),
+        buildSquadFriends(uid),
+      ]);
+
+    const userRow = uRes.rows[0];
+    const setRow = setRes.rows[0];
+    const logsByHabit = new Map();
+    for (const l of logRes.rows) {
+      const arr = logsByHabit.get(l.habit_id) ?? [];
+      arr.push(l.dt);
+      logsByHabit.set(l.habit_id, arr);
+    }
+
+    const r7 = rolling7Keys();
+    const tKey = todayISO();
+
+    const habits = habRes.rows.map((h) => {
+      const dates = (logsByHabit.get(h.id) ?? []).sort();
+      return {
+        id: h.id,
+        title: h.title,
+        pillar: h.pillar,
+        xp: h.xp,
+        targetDaysPerWeek: h.target_days_per_week,
+        cue: h.cue || undefined,
+        completedDates: dates,
+        completedToday: dates.includes(tKey),
+        history7d: r7.map((k) => dates.includes(k)),
+        streak: computeStreak(dates),
+      };
+    });
+
+    const workouts = woRes.rows.map((w) => ({
+      id: w.id,
+      title: w.title,
+      category: w.category,
+      pillar: w.pillar,
+      dateISO: w.date_iso,
+      durationMin: w.duration_min,
+      intensity: w.intensity,
+      xpEarned: w.xp_earned,
+      exercises: Array.isArray(w.exercises) ? w.exercises : [],
+      notes: w.notes || undefined,
+    }));
+
+    const goals = goalRes.rows.map((g) => ({
+      id: g.id,
+      title: g.title,
+      pillar: g.pillar,
+      targetDate: g.target_date,
+      xpReward: g.xp_reward,
+      milestones: Array.isArray(g.milestones) ? g.milestones : [],
+      status: g.status,
+    }));
+
+    const benchmarks = benchRes.rows.map((b) => ({
+      id: b.id,
+      pillar: b.pillar,
+      metric: b.metric,
+      unit: b.unit,
+      current: b.current_value,
+      target: b.target_value,
+      actionStep: b.action_step,
+    }));
+
+    return res.json({
+      squad: squadData.squad,
+      state: {
+        baseXp: 0,
+        baseMonthlyXp: 0,
+        baseWeeklyXp: 0,
+        baseStreak: 0,
+        nudgedFriendIds: [],
+        habits,
+        workouts,
+        goals,
+        benchmarks,
+        friends: squadData.friends,
+        settings: {
+          displayName: userRow?.display_name ?? req.user.displayName,
+          handle: userRow?.handle ?? req.user.handle,
+          squadName: squadData.squad?.name ?? 'Inner Circle 4',
+          theme: setRow?.theme ?? 'dark',
+          dailyXpTarget: setRow?.daily_xp_target ?? 240,
+          primaryPractice: setRow?.primary_practice ?? 'both',
+          activePillars: setRow?.active_pillars ?? [
+            'physical',
+            'mental',
+            'business',
+            'skill',
+            'discipline',
+            'productivity',
+          ],
+          pillarConfigs: setRow?.pillar_configs ?? {},
+          nudgeNotifications: setRow?.nudge_notifications ?? true,
+          compactSidebar: setRow?.compact_sidebar ?? false,
+        },
+      },
+    });
+  } catch (err) {
+    console.error('Load workspace error:', err);
+    return res.status(500).json({ error: 'Failed to load workspace from Neon.' });
+  }
+});
+
+apiRouter.put('/workspace', async (req, res) => {
+  const uid = req.user.id;
+  const { state } = req.body || {};
+  if (!state) {
+    return res.status(400).json({ error: 'Missing workspace state payload.' });
+  }
+
+  try {
+    await ensureSchema();
+    const client = await getPool().connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const s = state.settings || {};
+      await client.query(
+        'UPDATE users SET display_name = $1, handle = $2 WHERE id = $3',
+        [s.displayName || req.user.displayName, s.handle || req.user.handle, uid]
+      );
+
+      if (s.squadName) {
+        await client.query(
+          `UPDATE squads SET name = $1
+           WHERE id IN (SELECT squad_id FROM squad_members WHERE user_id = $2)`,
+          [s.squadName, uid]
+        );
+      }
+
+      await client.query(
+        `INSERT INTO user_settings (
+           user_id, theme, daily_xp_target, primary_practice,
+           active_pillars, pillar_configs, nudge_notifications, compact_sidebar, updated_at
+         ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,NOW())
+         ON CONFLICT (user_id) DO UPDATE SET
+           theme = EXCLUDED.theme,
+           daily_xp_target = EXCLUDED.daily_xp_target,
+           primary_practice = EXCLUDED.primary_practice,
+           active_pillars = EXCLUDED.active_pillars,
+           pillar_configs = EXCLUDED.pillar_configs,
+           nudge_notifications = EXCLUDED.nudge_notifications,
+           compact_sidebar = EXCLUDED.compact_sidebar,
+           updated_at = NOW()`,
+        [
+          uid,
+          s.theme || 'dark',
+          Number(s.dailyXpTarget) || 240,
+          s.primaryPractice || 'both',
+          JSON.stringify(s.activePillars || []),
+          JSON.stringify(s.pillarConfigs || {}),
+          Boolean(s.nudgeNotifications ?? true),
+          Boolean(s.compactSidebar ?? false),
+        ]
+      );
+
+      // Replace user's relational entities atomically
+      await client.query('DELETE FROM habit_logs WHERE user_id = $1', [uid]);
+      await client.query('DELETE FROM habits WHERE user_id = $1', [uid]);
+      for (const h of state.habits || []) {
+        await client.query(
+          `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [h.id, uid, h.title, h.pillar, h.xp, h.targetDaysPerWeek || 6, h.cue || null]
+        );
+        for (const dt of h.completedDates || []) {
+          await client.query(
+            `INSERT INTO habit_logs (habit_id, user_id, completed_date)
+             VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+            [h.id, uid, dt]
+          );
+        }
+      }
+
+      await client.query('DELETE FROM workouts WHERE user_id = $1', [uid]);
+      for (const w of state.workouts || []) {
+        await client.query(
+          `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)`,
+          [
+            w.id,
+            uid,
+            w.title,
+            w.category,
+            w.pillar,
+            w.dateISO,
+            w.durationMin,
+            w.intensity,
+            w.xpEarned,
+            JSON.stringify(w.exercises || []),
+            w.notes || null,
+          ]
+        );
+      }
+
+      await client.query('DELETE FROM goals WHERE user_id = $1', [uid]);
+      for (const g of state.goals || []) {
+        await client.query(
+          `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`,
+          [
+            g.id,
+            uid,
+            g.title,
+            g.pillar,
+            g.targetDate,
+            g.xpReward,
+            JSON.stringify(g.milestones || []),
+            g.status || 'active',
+          ]
+        );
+      }
+
+      await client.query('DELETE FROM benchmarks WHERE user_id = $1', [uid]);
+      for (const b of state.benchmarks || []) {
+        await client.query(
+          `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [
+            b.id,
+            uid,
+            b.pillar,
+            b.metric,
+            b.unit,
+            b.current,
+            b.target,
+            b.actionStep || '',
+          ]
+        );
+      }
+
+      await client.query('COMMIT');
+      return res.json({ ok: true, syncedAt: new Date().toISOString() });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error('Save workspace error:', err);
+    return res.status(500).json({ error: 'Failed to sync workspace to Neon.' });
+  }
+});
+
+apiRouter.post('/squad/join', async (req, res) => {
+  const uid = req.user.id;
+  const code = String(req.body?.inviteCode || '').trim().toUpperCase();
+  if (!code) {
+    return res.status(400).json({ error: 'Invite code is required.' });
+  }
+
+  try {
+    const sqRes = await query(
+      'SELECT id, name, invite_code FROM squads WHERE invite_code = $1',
+      [code]
+    );
+    const targetSquad = sqRes.rows[0];
+    if (!targetSquad) {
+      return res.status(404).json({ error: 'Squad invite code not found.' });
+    }
+
+    const countRes = await query(
+      'SELECT COUNT(*)::int AS cnt FROM squad_members WHERE squad_id = $1',
+      [targetSquad.id]
+    );
+    if (countRes.rows[0].cnt >= 4) {
+      return res.status(409).json({ error: 'Squad already has 4 members.' });
+    }
+
+    await query('DELETE FROM squad_members WHERE user_id = $1', [uid]);
+    await query(
+      'INSERT INTO squad_members (squad_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [targetSquad.id, uid]
+    );
+
+    const squadData = await buildSquadFriends(uid);
+    return res.json(squadData);
+  } catch (err) {
+    console.error('Join squad error:', err);
+    return res.status(500).json({ error: 'Failed to join squad.' });
+  }
+});
+
+apiRouter.post('/squad/nudge', async (req, res) => {
+  const toUserId = req.body?.toUserId;
+  if (!toUserId) return res.status(400).json({ error: 'Missing toUserId' });
+  try {
+    const result = await query(
+      `INSERT INTO squad_nudges (from_user_id, to_user_id)
+       VALUES ($1, $2)
+       RETURNING id, pg_current_xact_id()::text AS txid`,
+      [req.user.id, toUserId]
+    );
+    return res.json({
+      ok: true,
+      id: result.rows[0]?.id,
+      txid: result.rows[0]?.txid,
+    });
+  } catch (err) {
+    console.error('Nudge error:', err);
+    return res.status(500).json({ error: 'Failed to send nudge' });
+  }
+});

@@ -1,9 +1,13 @@
+import './lib/env.js';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
-import { moduleRouter } from './routes/modules.js';
-
-dotenv.config();
+import { isDbConfigured, query } from './lib/db.js';
+import { isRealtimeConfigured } from './lib/realtime.js';
+import { getStorageBucketName, isStorageConfigured } from './lib/storage.js';
+import { authRouter } from './routes/auth.js';
+import { apiRouter } from './routes/api.js';
+import { storageRouter } from './routes/storage.js';
+import { realtimeRouter } from './routes/realtime.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -14,22 +18,43 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: '6mb' }));
 
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
+  let dbReachable = false;
+  if (isDbConfigured()) {
+    try {
+      await query('SELECT 1');
+      dbReachable = true;
+    } catch {
+      dbReachable = false;
+    }
+  }
   res.json({
     ok: true,
     service: 'zeqon-api',
-    phase: 1,
+    branch: process.env.NEON_BRANCH || null,
     database: {
-      provider: 'supabase',
-      connected: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY),
+      provider: 'neon-postgres',
+      configured: isDbConfigured(),
+      connected: dbReachable,
+    },
+    objectStorage: {
+      configured: isStorageConfigured(),
+      bucket: getStorageBucketName(),
+    },
+    realtime: {
+      configured: isRealtimeConfigured(),
+      url: isRealtimeConfigured() ? process.env.NEON_REALTIME_URL : null,
     },
     timestamp: new Date().toISOString(),
   });
 });
 
-app.use('/api', moduleRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/storage', storageRouter);
+app.use('/api/realtime', realtimeRouter);
+app.use('/api', apiRouter);
 
 app.listen(PORT, () => {
   console.log(`Zeqon API listening on http://localhost:${PORT}`);

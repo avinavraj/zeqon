@@ -1,9 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
 import { DEFAULT_PILLAR_CONFIGS } from '../../data/seedData';
+import { storageApi, StorageItem } from '../../lib/api';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader } from '../ui/Primitives';
+
+function readFileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf('base64,');
+      resolve(idx >= 0 ? result.slice(idx + 7) : result);
+    };
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.readAsDataURL(file);
+  });
+}
 
 const PILLAR_SWATCHES = [
   '#2081f9',
@@ -26,12 +40,48 @@ export const SettingsModule: React.FC = () => {
     deleteHabit,
     clearAllData,
     resetDemoData,
+    authMode,
+    authUser,
+    squadInfo,
+    syncStatus,
+    lastSyncedAt,
+    logoutAccount,
+    openAuthScreen,
+    joinSquadByCode,
+    syncNow,
+    realtimeStatus,
+    liveNudgeCount,
+    setAvatarUrl,
   } = useZeqon();
 
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [newPillarName, setNewPillarName] = useState('');
   const [newPillarTag, setNewPillarTag] = useState('');
   const [newPillarColor, setNewPillarColor] = useState('#2081f9');
+  const [squadInviteInput, setSquadInviteInput] = useState('');
+  const [joiningSquad, setJoiningSquad] = useState(false);
+  const [squadError, setSquadError] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [storageFiles, setStorageFiles] = useState<StorageItem[]>([]);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (authMode !== 'authenticated') {
+      setStorageFiles([]);
+      return;
+    }
+    let active = true;
+    storageApi
+      .listFiles()
+      .then((res) => {
+        if (active) setStorageFiles(res.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authMode, authUser?.id]);
 
   const handleAddPillar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -605,9 +655,9 @@ export const SettingsModule: React.FC = () => {
             </form>
           </div>
 
-          {/* Phase 2 Supabase Readiness */}
-          <div className="liquid-glass rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Neon Postgres & Squad Sync */}
+          <div className="liquid-glass rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <GlossIcon
                   name="database"
@@ -615,74 +665,320 @@ export const SettingsModule: React.FC = () => {
                   className="text-zeqon-accent"
                 />
                 <h2 className="font-serif text-lg text-zeqon-ink">
-                  Phase 2: Supabase Sync
+                  Neon Postgres &amp; Squad Sync
                 </h2>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full neu-inset text-zeqon-muted text-[10px] font-bold uppercase">
-                Scaffold Ready
+              <span className="px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-accent">
+                {authMode === 'authenticated'
+                  ? syncStatus === 'saving'
+                    ? 'Syncing...'
+                    : syncStatus === 'error'
+                    ? 'Sync Error'
+                    : 'Connected'
+                  : 'Local Mode'}
               </span>
             </div>
 
-            <p className="text-xs text-zeqon-muted leading-relaxed">
-              Phase 1 runs locally in your browser. Phase 2 wires Supabase Auth,
-              Postgres tables, Row-Level Security, and live 4-friend sync.
-            </p>
+            {authMode === 'authenticated' && authUser ? (
+              <div className="space-y-2.5 text-xs">
+                <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-zeqon-muted flex items-center gap-2">
+                    <GlossIcon
+                      name="shield-check"
+                      size={14}
+                      className="text-zeqon-accent"
+                    />
+                    Account
+                  </span>
+                  <span className="font-semibold text-zeqon-ink truncate">
+                    {authUser.email} ({authUser.handle})
+                  </span>
+                </div>
 
-            <div className="space-y-2 pt-1 text-xs">
-              <div className="neu-inset rounded-xl px-3.5 py-2 flex items-center justify-between">
-                <span className="text-zeqon-muted flex items-center gap-2">
-                  <GlossIcon
-                    name="shield-check"
-                    size={14}
-                    className="text-zeqon-accent"
+                {squadInfo && (
+                  <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-zeqon-muted block text-[11px]">
+                        Squad Invite Code ({squadInfo.name})
+                      </span>
+                      <span className="font-mono font-bold tracking-widest text-sm text-zeqon-ink">
+                        {squadInfo.inviteCode}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(squadInfo.inviteCode);
+                        setCopiedCode(true);
+                        setTimeout(() => setCopiedCode(false), 1800);
+                      }}
+                      className="neu-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-ink"
+                    >
+                      {copiedCode ? 'Copied' : 'Copy Code'}
+                    </button>
+                  </div>
+                )}
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!squadInviteInput.trim()) return;
+                    setJoiningSquad(true);
+                    setSquadError(null);
+                    try {
+                      await joinSquadByCode(squadInviteInput.trim().toUpperCase());
+                      setSquadInviteInput('');
+                    } catch (err) {
+                      setSquadError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Could not join squad'
+                      );
+                    } finally {
+                      setJoiningSquad(false);
+                    }
+                  }}
+                  className="flex items-center gap-2 pt-0.5"
+                >
+                  <input
+                    type="text"
+                    value={squadInviteInput}
+                    onChange={(e) =>
+                      setSquadInviteInput(e.target.value.toUpperCase())
+                    }
+                    placeholder="Join another squad via invite code..."
+                    className="flex-1 neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal placeholder:text-zeqon-subtle outline-none"
                   />
-                  Supabase Auth & RLS
-                </span>
-                <span className="font-semibold text-zeqon-ink">Phase 2</span>
-              </div>
-              <div className="neu-inset rounded-xl px-3.5 py-2 flex items-center justify-between">
-                <span className="text-zeqon-muted">Express API Scaffold</span>
-                <span className="font-semibold text-zeqon-ink">
-                  server/src/index.js
-                </span>
-              </div>
-            </div>
+                  <button
+                    type="submit"
+                    disabled={joiningSquad}
+                    className="neu-btn px-3.5 py-2 rounded-xl text-[11px] font-semibold text-zeqon-ink disabled:opacity-60"
+                  >
+                    {joiningSquad ? 'Joining...' : 'Join'}
+                  </button>
+                </form>
 
-            {/* Inline Add Custom Pillar */}
-            <form
-              onSubmit={handleAddPillar}
-              className="neu-inset rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2.5"
-            >
-              <input
-                type="color"
-                value={newPillarColor}
-                onChange={(e) => setNewPillarColor(e.target.value)}
-                title="Pick new pillar color"
-                className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer flex-shrink-0"
-              />
-              <input
-                type="text"
-                value={newPillarName}
-                onChange={(e) => setNewPillarName(e.target.value)}
-                placeholder="New pillar name (e.g. Creativity)"
-                className="flex-1 min-w-[150px] bg-transparent text-xs text-zeqon-ink outline-none px-1.5"
-              />
-              <input
-                type="text"
-                maxLength={5}
-                value={newPillarTag}
-                onChange={(e) => setNewPillarTag(e.target.value.toUpperCase())}
-                placeholder="TAG"
-                className="w-16 neu-card rounded-lg px-2 py-1 text-[10px] font-bold text-center text-zeqon-muted uppercase outline-none"
-              />
-              <button
-                type="submit"
-                className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 flex-shrink-0"
-              >
-                <GlossIcon name="plus" size={12} />
-                Add Pillar
-              </button>
-            </form>
+                {squadError && (
+                  <p className="text-[11px] font-medium text-red-500">
+                    {squadError}
+                  </p>
+                )}
+
+                {/* Realtime Live Status */}
+                <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-zeqon-muted flex items-center gap-2">
+                    <GlossIcon
+                      name="activity"
+                      size={14}
+                      className={
+                        realtimeStatus === 'live'
+                          ? 'text-zeqon-accent'
+                          : 'text-zeqon-muted'
+                      }
+                    />
+                    Neon Realtime
+                  </span>
+                  <span className="font-semibold text-zeqon-ink">
+                    {realtimeStatus === 'live'
+                      ? `Live (${liveNudgeCount} nudges)`
+                      : realtimeStatus === 'connecting'
+                      ? 'Connecting...'
+                      : realtimeStatus === 'error'
+                      ? 'Disconnected'
+                      : 'Idle'}
+                  </span>
+                </div>
+
+                {/* Object Storage Avatar & Uploads */}
+                <div className="neu-inset rounded-xl p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {authUser.avatarUrl ? (
+                        <img
+                          src={authUser.avatarUrl}
+                          alt={authUser.displayName}
+                          className="w-8 h-8 rounded-xl object-cover border border-zeqon-border flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-xl neu-card flex items-center justify-center text-[11px] font-bold text-zeqon-ink flex-shrink-0">
+                          {authUser.displayName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-zeqon-ink truncate">
+                          Object Storage (uploads)
+                        </p>
+                        <p className="text-[10px] text-zeqon-subtle">
+                          Private bucket with presigned URLs
+                        </p>
+                      </div>
+                    </div>
+
+                    <label className="neu-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-ink cursor-pointer flex-shrink-0">
+                      {uploadingMedia ? 'Uploading...' : 'Set Avatar'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        disabled={uploadingMedia}
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setUploadingMedia(true);
+                          setStorageError(null);
+                          try {
+                            const dataBase64 = await readFileBase64(file);
+                            const res = await storageApi.uploadAvatar({
+                              filename: file.name,
+                              contentType: file.type || 'image/png',
+                              dataBase64,
+                            });
+                            setAvatarUrl(res.url);
+                            const list = await storageApi.listFiles();
+                            setStorageFiles(list.items);
+                          } catch (err) {
+                            setStorageError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Upload failed'
+                            );
+                          } finally {
+                            setUploadingMedia(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-zeqon-border/50">
+                    <span className="text-[10px] text-zeqon-subtle">
+                      {storageFiles.length} stored object
+                      {storageFiles.length === 1 ? '' : 's'}
+                    </span>
+                    <label className="text-[11px] font-semibold text-zeqon-accent cursor-pointer hover:underline">
+                      + Upload attachment
+                      <input
+                        type="file"
+                        disabled={uploadingMedia}
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setUploadingMedia(true);
+                          setStorageError(null);
+                          try {
+                            const dataBase64 = await readFileBase64(file);
+                            const res = await storageApi.uploadFile({
+                              filename: file.name,
+                              contentType:
+                                file.type || 'application/octet-stream',
+                              dataBase64,
+                              kind: 'attachment',
+                            });
+                            setStorageFiles((prev) => [res.item, ...prev]);
+                          } catch (err) {
+                            setStorageError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Upload failed'
+                            );
+                          } finally {
+                            setUploadingMedia(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {storageError && (
+                    <p className="text-[11px] text-red-500 font-medium">
+                      {storageError}
+                    </p>
+                  )}
+
+                  {storageFiles.length > 0 && (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                      {storageFiles.slice(0, 5).map((item) => (
+                        <div
+                          key={item.id}
+                          className="neu-card rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="truncate font-medium text-zeqon-ink hover:text-zeqon-accent"
+                          >
+                            {item.filename}
+                          </a>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await storageApi.deleteFile(item.id);
+                                setStorageFiles((prev) =>
+                                  prev.filter((f) => f.id !== item.id)
+                                );
+                              } catch {
+                                setStorageError('Failed to delete file');
+                              }
+                            }}
+                            className="text-zeqon-subtle hover:text-red-500 flex-shrink-0"
+                            title="Delete object"
+                          >
+                            <GlossIcon name="trash" size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-zeqon-subtle">
+                    {lastSyncedAt
+                      ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}`
+                      : 'Auto-sync active on changes'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => syncNow()}
+                      className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink flex items-center gap-1.5"
+                    >
+                      <GlossIcon name="refresh" size={12} />
+                      Sync Now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={logoutAccount}
+                      className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-warm flex items-center gap-1.5"
+                    >
+                      <GlossIcon name="lock" size={12} />
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <p className="text-zeqon-muted leading-relaxed">
+                  You are currently running in Local Browser Mode. Sign in or
+                  create a free Neon Postgres account to persist habits,
+                  workouts, PRs, and Top-4 Squad standings in the cloud.
+                </p>
+                <button
+                  type="button"
+                  onClick={openAuthScreen}
+                  className="neu-action px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2"
+                >
+                  <GlossIcon name="shield-check" size={14} />
+                  Sign In or Create Neon Account
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

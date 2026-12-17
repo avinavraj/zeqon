@@ -1,5 +1,7 @@
 import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
+import { AuthPage } from './components/AuthPage';
 import { CommandPalette } from './components/CommandPalette';
+import { NeonRealtimeSync } from './components/NeonRealtimeSync';
 import { GlossIcon } from './components/icons/GlossIcon';
 import { ZeqonLogo } from './components/icons/ZeqonLogo';
 import { Sidebar } from './components/Sidebar';
@@ -212,9 +214,56 @@ const ZeqonShell: React.FC = () => {
 export function App() {
   return (
     <ZeqonProvider>
-      <ZeqonShell />
+      <AppGate />
     </ZeqonProvider>
   );
 }
+
+const AppGate: React.FC = () => {
+  const { authMode, toastMessage, dismissToast } = useZeqon();
+
+  if (authMode === 'loading') {
+    return (
+      <div className="min-h-screen bg-zeqon-bg text-zeqon-ink flex flex-col items-center justify-center gap-4">
+        <div className="w-14 h-14 rounded-2xl neu-card flex items-center justify-center animate-pulse">
+          <ZeqonLogo size={26} className="text-zeqon-ink" />
+        </div>
+        <p className="text-xs font-medium text-zeqon-muted">
+          Syncing your Zeqon workspace with Neon Postgres...
+        </p>
+      </div>
+    );
+  }
+
+  if (authMode === 'unauthenticated') {
+    return (
+      <>
+        <AuthPage />
+        {toastMessage && (
+          <div className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm shadow-2xl animate-enter">
+            <span className="w-7 h-7 rounded-xl neu-inset text-zeqon-accent flex items-center justify-center flex-shrink-0">
+              <GlossIcon name="sparkles" size={16} />
+            </span>
+            <p className="text-xs font-semibold text-zeqon-ink">{toastMessage}</p>
+            <button
+              onClick={dismissToast}
+              className="text-zeqon-subtle hover:text-zeqon-ink"
+              aria-label="Dismiss notification"
+            >
+              <GlossIcon name="close" size={14} />
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <NeonRealtimeSync />
+      <ZeqonShell />
+    </>
+  );
+};
 
 export default App;

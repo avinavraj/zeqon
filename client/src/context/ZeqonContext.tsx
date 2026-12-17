@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -7,6 +8,16 @@ import React, {
   useState,
 } from 'react';
 import { DEFAULT_PILLAR_CONFIGS, getDemoState, getInitialState } from '../data/seedData';
+import {
+  authApi,
+  AuthUser,
+  getGuestModeFlag,
+  getStoredToken,
+  setGuestModeFlag,
+  setStoredToken,
+  SquadInfo,
+  workspaceApi,
+} from '../lib/api';
 import {
   AchievementDef,
   DetectedGap,
@@ -407,8 +418,19 @@ export function getRankTitle(xp: number): {
   return { tier, level, nextLevelXp, levelProgressPct };
 }
 
+export type AuthMode = 'loading' | 'authenticated' | 'guest' | 'unauthenticated';
+export type SyncStatus = 'idle' | 'saving' | 'synced' | 'error';
+export type RealtimeStatus = 'idle' | 'connecting' | 'live' | 'error';
+
 interface ZeqonContextValue {
   state: ZeqonState;
+  authMode: AuthMode;
+  authUser: AuthUser | null;
+  squadInfo: SquadInfo | null;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  realtimeStatus: RealtimeStatus;
+  liveNudgeCount: number;
   pillars: Record<LifePillar, PillarMeta>;
   pillarList: PillarMeta[];
   userTotalXp: number;
@@ -470,6 +492,90 @@ interface ZeqonContextValue {
   deletePillar: (id: LifePillar) => void;
   clearAllData: () => void;
   resetDemoData: () => void;
+  loginAccount: (payload: { email: string; password: string }) => Promise<void>;
+  signupAccount: (payload: {
+    email: string;
+    password: string;
+    displayName: string;
+    handle?: string;
+    inviteCode?: string;
+    squadName?: string;
+  }) => Promise<void>;
+  logoutAccount: () => void;
+  enterGuestMode: () => void;
+  openAuthScreen: () => void;
+  joinSquadByCode: (inviteCode: string) => Promise<void>;
+  syncNow: () => Promise<void>;
+  setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
+  setAvatarUrl: (avatarUrl: string | null) => void;
+}
+
+function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
+  const fresh = getInitialState();
+  const friends = Array.isArray(parsed.friends)
+    ? parsed.friends.map((f, idx) => ({
+        ...(fresh.friends[idx] ?? fresh.friends[0]),
+        ...f,
+        monthlyXp:
+          typeof f.monthlyXp === 'number'
+            ? f.monthlyXp
+            : fresh.friends[idx]?.monthlyXp ?? 1500,
+        weeklyXp:
+          typeof f.weeklyXp === 'number'
+            ? f.weeklyXp
+            : fresh.friends[idx]?.weeklyXp ?? 600,
+        totalXp:
+          typeof f.totalXp === 'number'
+            ? f.totalXp
+            : fresh.friends[idx]?.totalXp ?? 2500,
+      }))
+    : fresh.friends;
+
+  const rolling = getRolling7Days();
+  const todayKey = toDateKey();
+  const hydratedHabits = Array.isArray(parsed.habits)
+    ? parsed.habits.map((h) => {
+        const completedDates = Array.isArray(h.completedDates)
+          ? h.completedDates
+          : Array.isArray(h.history7d)
+          ? rolling.filter((_, i) => h.history7d[i]).map((d) => d.key)
+          : [];
+        return {
+          ...h,
+          completedDates,
+          completedToday: completedDates.includes(todayKey),
+          history7d: rolling.map((d) => completedDates.includes(d.key)),
+          streak: Math.max(h.streak ?? 0, computeStreakFromDates(completedDates)),
+        };
+      })
+    : fresh.habits;
+
+  return {
+    ...fresh,
+    ...parsed,
+    habits: hydratedHabits,
+    baseXp: typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
+    baseMonthlyXp:
+      typeof parsed.baseMonthlyXp === 'number'
+        ? parsed.baseMonthlyXp
+        : fresh.baseMonthlyXp,
+    baseWeeklyXp:
+      typeof parsed.baseWeeklyXp === 'number'
+        ? parsed.baseWeeklyXp
+        : fresh.baseWeeklyXp,
+    baseStreak:
+      typeof parsed.baseStreak === 'number' ? parsed.baseStreak : fresh.baseStreak,
+    friends,
+    settings: {
+      ...fresh.settings,
+      ...(parsed.settings ?? {}),
+      pillarConfigs:
+        parsed.settings?.pillarConfigs &&
+        Object.keys(parsed.settings.pillarConfigs).length > 0
+          ? parsed.settings.pillarConfigs
+          : DEFAULT_PILLAR_CONFIGS,
+    },
+  };
 }
 
 const ZeqonContext = createContext<ZeqonContextValue | null>(null);
@@ -479,82 +585,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [state, setState] = useState<ZeqonState>(() => {
     const fresh = getInitialState();
+    if (typeof window === 'undefined') return fresh;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as Partial<ZeqonState>;
-        const friends = Array.isArray(parsed.friends)
-          ? parsed.friends.map((f, idx) => ({
-              ...(fresh.friends[idx] ?? fresh.friends[0]),
-              ...f,
-              monthlyXp:
-                typeof f.monthlyXp === 'number'
-                  ? f.monthlyXp
-                  : fresh.friends[idx]?.monthlyXp ?? 1500,
-              weeklyXp:
-                typeof f.weeklyXp === 'number'
-                  ? f.weeklyXp
-                  : fresh.friends[idx]?.weeklyXp ?? 600,
-              totalXp:
-                typeof f.totalXp === 'number'
-                  ? f.totalXp
-                  : fresh.friends[idx]?.totalXp ?? 2500,
-            }))
-          : fresh.friends;
-
-        const rolling = getRolling7Days();
-        const hydratedHabits = Array.isArray(parsed.habits)
-          ? parsed.habits.map((h) => {
-              const completedDates = Array.isArray(h.completedDates)
-                ? h.completedDates
-                : Array.isArray(h.history7d)
-                ? rolling
-                    .filter((_, i) => h.history7d[i])
-                    .map((d) => d.key)
-                : [];
-              const todayKey = toDateKey();
-              return {
-                ...h,
-                completedDates,
-                completedToday: completedDates.includes(todayKey),
-                history7d: rolling.map((d) => completedDates.includes(d.key)),
-                streak: Math.max(
-                  h.streak ?? 0,
-                  computeStreakFromDates(completedDates)
-                ),
-              };
-            })
-          : fresh.habits;
-
-        return {
-          ...fresh,
-          ...parsed,
-          habits: hydratedHabits,
-          baseXp:
-            typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
-          baseMonthlyXp:
-            typeof parsed.baseMonthlyXp === 'number'
-              ? parsed.baseMonthlyXp
-              : fresh.baseMonthlyXp,
-          baseWeeklyXp:
-            typeof parsed.baseWeeklyXp === 'number'
-              ? parsed.baseWeeklyXp
-              : fresh.baseWeeklyXp,
-          baseStreak:
-            typeof parsed.baseStreak === 'number'
-              ? parsed.baseStreak
-              : fresh.baseStreak,
-          friends,
-          settings: {
-            ...fresh.settings,
-            ...(parsed.settings ?? {}),
-            pillarConfigs:
-              parsed.settings?.pillarConfigs &&
-              Object.keys(parsed.settings.pillarConfigs).length > 0
-                ? parsed.settings.pillarConfigs
-                : DEFAULT_PILLAR_CONFIGS,
-          },
-        };
+        return hydrateWorkspaceState(JSON.parse(saved) as Partial<ZeqonState>);
       }
     } catch {
       // ignore corrupted storage
@@ -562,11 +597,38 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     return fresh;
   });
 
+  const [authMode, setAuthMode] = useState<AuthMode>(() => {
+    if (typeof window === 'undefined') return 'guest';
+    if (getStoredToken()) return 'loading';
+    if (getGuestModeFlag()) return 'guest';
+    return 'unauthenticated';
+  });
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatusState] =
+    useState<RealtimeStatus>('idle');
+  const [liveNudgeCount, setLiveNudgeCount] = useState<number>(0);
+  const skipNextSyncRef = useRef(false);
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const notify = (msg: string) => {
     setToastMessage(msg);
   };
+
+  const setRealtimeStatus = useCallback(
+    (status: RealtimeStatus, nudgeCount: number) => {
+      setRealtimeStatusState(status);
+      setLiveNudgeCount(nudgeCount);
+    },
+    []
+  );
+
+  const setAvatarUrl = useCallback((avatarUrl: string | null) => {
+    setAuthUser((prev) => (prev ? { ...prev, avatarUrl } : prev));
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -581,6 +643,76 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       // ignore quota errors
     }
   }, [state]);
+
+  // Verify stored JWT and hydrate Neon workspace on startup
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return;
+    let active = true;
+    (async () => {
+      try {
+        const [me, ws] = await Promise.all([
+          authApi.me(token),
+          workspaceApi.load(token),
+        ]);
+        if (!active) return;
+        skipNextSyncRef.current = true;
+        setAuthUser(me.user);
+        setSquadInfo(ws.squad ?? me.squad);
+        setState(hydrateWorkspaceState(ws.state));
+        setAuthMode('authenticated');
+        setSyncStatus('synced');
+        setLastSyncedAt(new Date().toISOString());
+      } catch (err) {
+        if (!active) return;
+        const status =
+          err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status: number }).status)
+            : 0;
+        if (status === 401) {
+          setStoredToken(null);
+          setAuthUser(null);
+          setSquadInfo(null);
+          setAuthMode('unauthenticated');
+        } else {
+          setGuestModeFlag(true);
+          setAuthMode('guest');
+          setSyncStatus('error');
+          notify('Neon backend offline — continuing with local workspace cache');
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Debounced sync to Neon Postgres when signed in
+  useEffect(() => {
+    if (authMode !== 'authenticated') return;
+    const token = getStoredToken();
+    if (!token) return;
+
+    if (skipNextSyncRef.current) {
+      skipNextSyncRef.current = false;
+      return;
+    }
+
+    setSyncStatus('saving');
+    const timer = setTimeout(() => {
+      workspaceApi
+        .save(state, token)
+        .then((res) => {
+          setSyncStatus('synced');
+          setLastSyncedAt(res.syncedAt);
+        })
+        .catch(() => {
+          setSyncStatus('error');
+        });
+    }, 900);
+
+    return () => clearTimeout(timer);
+  }, [state, authMode]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1198,6 +1330,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         ? prev.nudgedFriendIds
         : [...prev.nudgedFriendIds, friendId],
     }));
+    if (authMode === 'authenticated' && !friendId.startsWith('friend-')) {
+      workspaceApi.nudge(friendId).catch(() => {});
+    }
     notify(`Sent competitive nudge to ${friend.name}!`);
   };
 
@@ -1323,10 +1458,104 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify('Sample demo data loaded');
   };
 
+  const loginAccount = async (payload: { email: string; password: string }) => {
+    const res = await authApi.login(payload);
+    setStoredToken(res.token);
+    setAuthUser(res.user);
+    setSquadInfo(res.squad);
+    const ws = await workspaceApi.load(res.token);
+    skipNextSyncRef.current = true;
+    setSquadInfo(ws.squad ?? res.squad);
+    setState(hydrateWorkspaceState(ws.state));
+    setAuthMode('authenticated');
+    setSyncStatus('synced');
+    setLastSyncedAt(new Date().toISOString());
+    notify(`Welcome back, ${res.user.displayName}!`);
+  };
+
+  const signupAccount = async (payload: {
+    email: string;
+    password: string;
+    displayName: string;
+    handle?: string;
+    inviteCode?: string;
+    squadName?: string;
+  }) => {
+    const res = await authApi.signup(payload);
+    setStoredToken(res.token);
+    setAuthUser(res.user);
+    setSquadInfo(res.squad);
+    const ws = await workspaceApi.load(res.token);
+    skipNextSyncRef.current = true;
+    setSquadInfo(ws.squad ?? res.squad);
+    setState(hydrateWorkspaceState(ws.state));
+    setAuthMode('authenticated');
+    setSyncStatus('synced');
+    setLastSyncedAt(new Date().toISOString());
+    notify(`Account created — synced to Neon Postgres!`);
+  };
+
+  const logoutAccount = () => {
+    setStoredToken(null);
+    setGuestModeFlag(false);
+    setAuthUser(null);
+    setSquadInfo(null);
+    setSyncStatus('idle');
+    setLastSyncedAt(null);
+    setAuthMode('unauthenticated');
+    notify('Signed out');
+  };
+
+  const enterGuestMode = () => {
+    setGuestModeFlag(true);
+    setAuthMode('guest');
+    notify('Local workspace active — progress saved in browser');
+  };
+
+  const openAuthScreen = () => {
+    setGuestModeFlag(false);
+    setAuthMode('unauthenticated');
+  };
+
+  const joinSquadByCode = async (inviteCode: string) => {
+    const res = await workspaceApi.joinSquad(inviteCode);
+    setSquadInfo(res.squad);
+    setState((prev) => ({
+      ...prev,
+      friends: res.friends,
+      settings: {
+        ...prev.settings,
+        squadName: res.squad.name,
+      },
+    }));
+    notify(`Joined squad "${res.squad.name}"`);
+  };
+
+  const syncNow = async () => {
+    if (authMode !== 'authenticated') return;
+    setSyncStatus('saving');
+    try {
+      const res = await workspaceApi.save(state);
+      setSyncStatus('synced');
+      setLastSyncedAt(res.syncedAt);
+      notify('Workspace synced to Neon Postgres');
+    } catch {
+      setSyncStatus('error');
+      notify('Sync failed — check Neon server connection');
+    }
+  };
+
   return (
     <ZeqonContext.Provider
       value={{
         state,
+        authMode,
+        authUser,
+        squadInfo,
+        syncStatus,
+        lastSyncedAt,
+        realtimeStatus,
+        liveNudgeCount,
         ...derived,
         toastMessage,
         dismissToast: () => setToastMessage(null),
@@ -1352,6 +1581,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         deletePillar,
         clearAllData,
         resetDemoData,
+        loginAccount,
+        signupAccount,
+        logoutAccount,
+        enterGuestMode,
+        openAuthScreen,
+        joinSquadByCode,
+        syncNow,
+        setRealtimeStatus,
+        setAvatarUrl,
       }}
     >
       {children}

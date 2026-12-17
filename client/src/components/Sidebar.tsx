@@ -44,6 +44,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     currentUserRank,
     detectedGaps,
     updateSettings,
+    authMode,
+    authUser,
+    syncStatus,
+    logoutAccount,
+    openAuthScreen,
   } = useZeqon();
 
   const collapsed = state.settings.compactSidebar;
@@ -132,16 +137,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* User Status Capsule */}
         {!collapsed ? (
           <div className="neu-inset rounded-2xl p-3 mb-4">
-            <div className="flex items-center justify-between mb-2">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-zeqon-ink truncate">
-                  {state.settings.displayName}
-                </p>
-                <p className="text-[11px] font-medium text-zeqon-muted">
-                  Lvl {rank.level} • {rank.tier}
-                </p>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {authUser?.avatarUrl && (
+                  <img
+                    src={authUser.avatarUrl}
+                    alt={state.settings.displayName}
+                    className="w-7 h-7 rounded-xl object-cover flex-shrink-0 border border-zeqon-border"
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-zeqon-ink truncate">
+                    {state.settings.displayName}
+                  </p>
+                  <p className="text-[11px] font-medium text-zeqon-muted">
+                    Lvl {rank.level} • {rank.tier}
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-1 px-2 py-0.5 rounded-full neu-inset text-[11px] font-semibold text-zeqon-warm tabular-nums">
+              <div className="flex items-center gap-1 px-2 py-0.5 rounded-full neu-inset text-[11px] font-semibold text-zeqon-warm tabular-nums flex-shrink-0">
                 <GlossIcon name="sparkles" size={12} />
                 {userStreak}d
               </div>
@@ -298,10 +312,62 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {state.settings.squadName}
             </span>
             <span className="font-medium text-zeqon-muted flex-shrink-0">
-              4 Active
+              {authMode === 'authenticated'
+                ? syncStatus === 'saving'
+                  ? 'Syncing...'
+                  : syncStatus === 'error'
+                  ? 'Sync Err'
+                  : 'Neon Live'
+                : 'Local'}
             </span>
           </div>
         )}
+
+        <button
+          onClick={() => {
+            if (authMode === 'authenticated') {
+              logoutAccount();
+            } else {
+              openAuthScreen();
+            }
+          }}
+          className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-ink ${
+            collapsed
+              ? 'w-11 h-11 mx-auto justify-center'
+              : 'w-full py-2 px-3 justify-between'
+          }`}
+          title={
+            collapsed
+              ? authMode === 'authenticated'
+                ? 'Sign Out'
+                : 'Sign In / Sync'
+              : undefined
+          }
+        >
+          <span className="flex items-center gap-2 truncate">
+            <GlossIcon
+              name={authMode === 'authenticated' ? 'lock' : 'user'}
+              size={14}
+              className={
+                authMode === 'authenticated'
+                  ? 'text-zeqon-muted'
+                  : 'text-zeqon-accent'
+              }
+            />
+            {!collapsed && (
+              <span className="truncate">
+                {authMode === 'authenticated'
+                  ? authUser?.displayName || 'Sign Out'
+                  : 'Sign In / Sync'}
+              </span>
+            )}
+          </span>
+          {!collapsed && (
+            <span className="text-[10px] uppercase tracking-wider text-zeqon-subtle flex-shrink-0">
+              {authMode === 'authenticated' ? 'Sign Out' : 'Neon'}
+            </span>
+          )}
+        </button>
       </div>
     </div>
   );
