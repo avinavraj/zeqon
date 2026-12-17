@@ -26,19 +26,9 @@ export interface AuthResponse {
 export interface HealthResponse {
   ok: boolean;
   service: string;
-  branch?: string | null;
   database: {
-    provider: 'neon-postgres';
     configured: boolean;
     connected: boolean;
-  };
-  objectStorage?: {
-    configured: boolean;
-    bucket: string;
-  };
-  realtime?: {
-    configured: boolean;
-    url: string | null;
   };
   timestamp: string;
 }

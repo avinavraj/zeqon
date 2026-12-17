@@ -227,12 +227,12 @@ const AppGate: React.FC = () => {
 
   if (authMode === 'loading') {
     return (
-      <div className="min-h-screen bg-zeqon-bg text-zeqon-ink flex flex-col items-center justify-center gap-4">
+      <div className="min-h-screen bg-zeqon-base text-zeqon-ink flex flex-col items-center justify-center gap-4">
         <div className="w-14 h-14 rounded-2xl neu-card flex items-center justify-center animate-pulse">
           <ZeqonLogo size={26} className="text-zeqon-ink" />
         </div>
         <p className="text-xs font-medium text-zeqon-muted">
-          Syncing your Zeqon workspace with Neon Postgres...
+          Loading your Zeqon workspace...
         </p>
       </div>
     );

@@ -2,8 +2,6 @@ import './lib/env';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { isDbConfigured, query } from './lib/db';
-import { isRealtimeConfigured } from './lib/realtime';
-import { getStorageBucketName, isStorageConfigured } from './lib/storage';
 import {
   createRateLimiter,
   getAllowedOrigins,
@@ -62,19 +60,9 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   res.json({
     ok: true,
     service: 'zeqon-api',
-    branch: process.env.NEON_BRANCH || null,
     database: {
-      provider: 'neon-postgres',
       configured: isDbConfigured(),
       connected: dbReachable,
-    },
-    objectStorage: {
-      configured: isStorageConfigured(),
-      bucket: getStorageBucketName(),
-    },
-    realtime: {
-      configured: isRealtimeConfigured(),
-      url: isRealtimeConfigured() ? process.env.NEON_REALTIME_URL : null,
     },
     timestamp: new Date().toISOString(),
   });

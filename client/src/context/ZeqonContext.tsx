@@ -668,8 +668,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             window.location.hostname === '127.0.0.1';
           notify(
             isLocalHost
-              ? 'Backend unreachable — start `npm run dev` to connect to Neon'
-              : 'API service temporarily unavailable. Please try again shortly.'
+              ? 'Local server offline — run `npm run dev`'
+              : 'Service temporarily unavailable. Please try again shortly.'
           );
         }
       }
@@ -1493,7 +1493,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setAuthMode('authenticated');
     setSyncStatus('synced');
     setLastSyncedAt(new Date().toISOString());
-    notify(`Account created — synced to Neon Postgres!`);
+    notify('Account created — welcome to Zeqon!');
   };
 
   const logoutAccount = () => {
@@ -1527,10 +1527,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       const res = await workspaceApi.save(state);
       setSyncStatus('synced');
       setLastSyncedAt(res.syncedAt);
-      notify('Workspace synced to Neon Postgres');
+      notify('Workspace synced');
     } catch {
       setSyncStatus('error');
-      notify('Sync failed — check Neon server connection');
+      notify('Sync failed — check your connection');
     }
   };
 

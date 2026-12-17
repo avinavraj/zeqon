@@ -654,7 +654,7 @@ export const SettingsModule: React.FC = () => {
             </form>
           </div>
 
-          {/* Neon Postgres & Squad Sync */}
+          {/* Account & Squad Sync */}
           <div className="liquid-glass rounded-2xl p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -664,7 +664,7 @@ export const SettingsModule: React.FC = () => {
                   className="text-zeqon-accent"
                 />
                 <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
-                  Neon Postgres &amp; Squad Sync
+                  Account &amp; Squad Sync
                 </h2>
               </div>
               <span className="px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-accent">
@@ -773,7 +773,7 @@ export const SettingsModule: React.FC = () => {
                           : 'text-zeqon-muted'
                       }
                     />
-                    Neon Realtime
+                    Live Sync
                   </span>
                   <span className="font-semibold text-zeqon-ink">
                     {realtimeStatus === 'live'
@@ -786,7 +786,7 @@ export const SettingsModule: React.FC = () => {
                   </span>
                 </div>
 
-                {/* Object Storage Avatar & Uploads */}
+                {/* Avatar & Media Uploads */}
                 <div className="neu-inset rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -803,10 +803,10 @@ export const SettingsModule: React.FC = () => {
                       )}
                       <div className="min-w-0">
                         <p className="font-semibold text-zeqon-ink truncate">
-                          Object Storage (uploads)
+                          Profile Avatar &amp; Media
                         </p>
                         <p className="text-[10px] text-zeqon-subtle">
-                          Private bucket with presigned URLs
+                          Private media vault
                         </p>
                       </div>
                     </div>
