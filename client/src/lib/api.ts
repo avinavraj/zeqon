@@ -221,6 +221,12 @@ export const workspaceApi = {
       method: 'POST',
       body: { inviteCode },
     }),
+
+  createSquad: (name: string) =>
+    request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/create', {
+      method: 'POST',
+      body: { name },
+    }),
   nudge: (toUserId: string) =>
     request<{ ok: boolean; id?: string; txid?: string }>('/api/squad/nudge', {
       method: 'POST',

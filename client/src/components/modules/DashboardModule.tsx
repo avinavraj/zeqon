@@ -15,7 +15,6 @@ export const DashboardModule: React.FC<{
   const {
     state,
     pillars,
-    pillarList,
     userTotalXp,
     todayXpEarned,
     userStreak,
@@ -23,10 +22,19 @@ export const DashboardModule: React.FC<{
     currentUserRank,
     detectedGaps,
     pillarScores,
+    squadInfo,
+    joinSquadByCode,
+    createSquad,
     toggleHabitToday,
   } = useZeqon();
 
   const [pinnedPillar, setPinnedPillar] = useState<LifePillar | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [squadPanel, setSquadPanel] = useState<'create' | 'join' | null>(null);
+  const [squadInput, setSquadInput] = useState('');
+  const [squadBusy, setSquadBusy] = useState(false);
+  const [squadErr, setSquadErr] = useState('');
+
   const rank = getRankTitle(userTotalXp);
   const protocolHabits = pinnedPillar
     ? state.habits.filter((h) => h.pillar === pinnedPillar)
@@ -39,6 +47,42 @@ export const DashboardModule: React.FC<{
   const leader = squadLeaderboard[0];
   const xpToFirst = Math.max(0, leader.totalXp - userTotalXp);
   const topGap = detectedGaps[0];
+  const openSlots = Math.max(0, 4 - squadLeaderboard.length);
+  const activeGoals = state.goals.filter((g) => g.status !== 'completed');
+  const displayGoals = (activeGoals.length > 0 ? activeGoals : state.goals).slice(0, 3);
+  const latestWorkout = state.workouts[0] ?? null;
+
+  const handleCopyInvite = async () => {
+    if (!squadInfo?.inviteCode || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(squadInfo.inviteCode);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 1800);
+    } catch {
+      // Clipboard blocked in restricted browser contexts
+    }
+  };
+
+  const handleSquadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = squadInput.trim();
+    if (!val || !squadPanel) return;
+    setSquadErr('');
+    setSquadBusy(true);
+    try {
+      if (squadPanel === 'create') {
+        await createSquad(val);
+      } else {
+        await joinSquadByCode(val.toUpperCase());
+      }
+      setSquadInput('');
+      setSquadPanel(null);
+    } catch (err) {
+      setSquadErr(err instanceof Error ? err.message : 'Could not update squad.');
+    } finally {
+      setSquadBusy(false);
+    }
+  };
 
   return (
     <div>
@@ -110,79 +154,204 @@ export const DashboardModule: React.FC<{
         </div>
 
         {/* Squad Ladder */}
-        <div className="xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="flex items-center gap-2">
-              <GlossIcon name="trophy" size={15} className="text-zeqon-muted" />
-              <h3 className="text-sm font-semibold text-zeqon-ink">
-                Squad Ladder
-              </h3>
-            </div>
-            <button
-              onClick={() => onNavigate('leaderboard')}
-              className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent flex items-center gap-1"
-            >
-              Full Board <GlossIcon name="arrow-right" size={13} />
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            {squadLeaderboard.map((member, index) => {
-              const isMe = member.isCurrentUser;
-              return (
-                <div
-                  key={member.id}
-                  className={`flex items-center justify-between px-3 py-2 rounded-xl transition-colors duration-75 ${
-                    isMe ? 'neu-highlight' : 'neu-inset'
+        <div className="xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between gap-2.5">
+          <div>
+            <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <GlossIcon name="trophy" size={15} className="text-zeqon-muted flex-shrink-0" />
+                <h3 className="text-sm font-semibold text-zeqon-ink truncate">
+                  {squadInfo?.name || 'Squad Ladder'}
+                </h3>
+              </div>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSquadErr('');
+                    setSquadInput('');
+                    setSquadPanel((prev) => (prev ? null : 'create'));
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold transition-colors duration-75 ${
+                    squadPanel
+                      ? 'neu-inset text-zeqon-accent'
+                      : 'neu-btn text-zeqon-ink'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${
-                        isMe
-                          ? 'bg-white/20 text-white'
-                          : index === 0
-                          ? 'text-zeqon-warm'
-                          : 'text-zeqon-subtle'
-                      }`}
-                    >
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p
-                          className={`text-xs font-semibold truncate ${
-                            isMe ? 'text-white' : 'text-zeqon-ink'
-                          }`}
-                        >
-                          {member.name}
-                        </p>
-                        {isMe && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-white text-[9px] font-bold uppercase tracking-wider">
-                            You
-                          </span>
-                        )}
-                      </div>
-                      <p
-                        className={`text-[10px] tabular-nums ${
-                          isMe ? 'text-white/75' : 'text-zeqon-subtle'
-                        }`}
-                      >
-                        {member.streakDays}d streak
-                      </p>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-xs font-bold tabular-nums ${
-                      isMe ? 'text-white' : 'text-zeqon-ink'
+                  {squadPanel ? 'Close' : '+ Squad'}
+                </button>
+                <button
+                  onClick={() => onNavigate('leaderboard')}
+                  className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent flex items-center gap-1"
+                >
+                  Board <GlossIcon name="arrow-right" size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              {squadLeaderboard.map((member, index) => {
+                const isMe = member.isCurrentUser;
+                return (
+                  <div
+                    key={member.id}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl transition-colors duration-75 ${
+                      isMe ? 'neu-highlight' : 'neu-inset'
                     }`}
                   >
-                    {member.totalXp.toLocaleString()} XP
-                  </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${
+                          isMe
+                            ? 'bg-white/20 text-white'
+                            : index === 0
+                            ? 'text-zeqon-warm'
+                            : 'text-zeqon-subtle'
+                        }`}
+                      >
+                        {index + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p
+                            className={`text-xs font-semibold truncate ${
+                              isMe ? 'text-white' : 'text-zeqon-ink'
+                            }`}
+                          >
+                            {member.name}
+                          </p>
+                          {isMe && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-white text-[9px] font-bold uppercase tracking-wider">
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className={`text-[10px] tabular-nums ${
+                            isMe ? 'text-white/75' : 'text-zeqon-subtle'
+                          }`}
+                        >
+                          {member.streakDays}d streak
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-bold tabular-nums ${
+                        isMe ? 'text-white' : 'text-zeqon-ink'
+                      }`}
+                    >
+                      {member.totalXp.toLocaleString()} XP
+                    </span>
+                  </div>
+                );
+              })}
+
+              {openSlots > 0 && !squadPanel && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-black/15 dark:border-white/15 bg-black/[0.015] dark:bg-white/[0.015]">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-zeqon-ink">
+                      {openSlots} open {openSlots === 1 ? 'slot' : 'slots'} in squad
+                    </p>
+                    <p className="text-[10px] text-zeqon-subtle">
+                      Invite up to 3 teammates or join theirs
+                    </p>
+                  </div>
+                  {squadInfo?.inviteCode ? (
+                    <button
+                      type="button"
+                      onClick={handleCopyInvite}
+                      className="neu-btn px-2.5 py-1 rounded-lg text-[10.5px] font-mono font-bold tracking-wider text-zeqon-accent flex-shrink-0"
+                      title="Copy invite code"
+                    >
+                      {copiedInvite ? 'Copied!' : squadInfo.inviteCode}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setSquadPanel('create')}
+                      className="neu-action px-2.5 py-1 rounded-lg text-[10.5px] font-semibold flex-shrink-0"
+                    >
+                      Create
+                    </button>
+                  )}
                 </div>
-              );
-            })}
+              )}
+            </div>
           </div>
+
+          {squadPanel && (
+            <form
+              onSubmit={handleSquadSubmit}
+              className="neu-inset rounded-xl p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <div className="flex gap-1">
+                  {(['create', 'join'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setSquadPanel(mode);
+                        setSquadInput('');
+                        setSquadErr('');
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold capitalize ${
+                        squadPanel === mode
+                          ? 'neu-card text-zeqon-accent'
+                          : 'text-zeqon-muted'
+                      }`}
+                    >
+                      {mode === 'create' ? 'Create Squad' : 'Join Code'}
+                    </button>
+                  ))}
+                </div>
+                {squadInfo?.inviteCode && (
+                  <button
+                    type="button"
+                    onClick={handleCopyInvite}
+                    className="text-[10px] font-mono font-semibold text-zeqon-muted hover:text-zeqon-accent"
+                  >
+                    {copiedInvite ? 'Copied!' : `Code: ${squadInfo.inviteCode}`}
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={squadInput}
+                  onChange={(e) =>
+                    setSquadInput(
+                      squadPanel === 'join'
+                        ? e.target.value.toUpperCase()
+                        : e.target.value
+                    )
+                  }
+                  placeholder={
+                    squadPanel === 'create'
+                      ? 'New squad name (e.g. Dawn Crew)'
+                      : '8-char invite code'
+                  }
+                  maxLength={squadPanel === 'join' ? 12 : 50}
+                  className="flex-1 min-w-0 bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-1 focus:ring-zeqon-accent/40"
+                />
+                <button
+                  type="submit"
+                  disabled={squadBusy || !squadInput.trim()}
+                  className="neu-action px-3 py-1.5 rounded-lg text-[11px] font-semibold disabled:opacity-50"
+                >
+                  {squadBusy
+                    ? '...'
+                    : squadPanel === 'create'
+                    ? 'Create'
+                    : 'Join'}
+                </button>
+              </div>
+              {squadErr && (
+                <p className="text-[10.5px] text-zeqon-warm font-medium">
+                  {squadErr}
+                </p>
+              )}
+            </form>
+          )}
         </div>
       </div>
 
@@ -347,32 +516,70 @@ export const DashboardModule: React.FC<{
           </div>
         </div>
 
-        <div className="lg:col-span-4 neu-card rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
-              Life Pillar Balance
-            </h3>
-            <span className="text-[10.5px] font-semibold text-zeqon-subtle">
-              Live Index
-            </span>
-          </div>
-          <div className="space-y-2.5">
-            {pillarList.filter((p) =>
-              state.settings.activePillars.includes(p.id)
-            ).map((pillar) => {
-              const score = pillarScores[pillar.id] ?? 0;
-              return (
-                <div key={pillar.id}>
-                  <div className="flex justify-between text-xs font-medium mb-1">
-                    <span className="text-zeqon-ink">{pillar.label}</span>
-                    <span className="font-semibold text-zeqon-muted tabular-nums">
-                      {score}%
-                    </span>
-                  </div>
-                  <ProgressTrack percent={score} height="sm" />
-                </div>
-              );
-            })}
+        <div className="lg:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <GlossIcon name="compass" size={15} className="text-zeqon-muted" />
+                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
+                  Active Goals
+                </h3>
+              </div>
+              <button
+                onClick={() => onNavigate('goals')}
+                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
+              >
+                All Goals ({state.goals.length})
+              </button>
+            </div>
+
+            {displayGoals.length === 0 ? (
+              <div className="neu-inset rounded-xl p-4 text-center space-y-2">
+                <p className="text-xs text-zeqon-muted">
+                  No milestones underway yet. Lock a clear target with checkpoints.
+                </p>
+                <button
+                  onClick={() => onNavigate('goals')}
+                  className="neu-action px-3.5 py-1.5 rounded-xl text-[11px] font-semibold"
+                >
+                  Create Goal
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {displayGoals.map((goal) => {
+                  const doneMs = goal.milestones.filter((m) => m.done).length;
+                  const totalMs = Math.max(1, goal.milestones.length);
+                  const pct = Math.round((doneMs / totalMs) * 100);
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      onClick={() => onNavigate('goals')}
+                      className="w-full text-left neu-inset rounded-xl px-3 py-2.5 hover:opacity-95 transition-opacity duration-75"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-xs font-semibold text-zeqon-ink truncate">
+                          {goal.title}
+                        </span>
+                        <PillarBadge pillar={goal.pillar} compact />
+                      </div>
+                      <ProgressTrack
+                        percent={pct}
+                        color="var(--accent-primary)"
+                        height="sm"
+                      />
+                      <div className="flex items-center justify-between text-[10px] text-zeqon-subtle mt-1.5 tabular-nums">
+                        <span>
+                          {doneMs}/{goal.milestones.length} milestones
+                        </span>
+                        <span>+{goal.xpReward} XP</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -412,37 +619,41 @@ export const DashboardModule: React.FC<{
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle flex items-center gap-1.5">
                 <GlossIcon
-                  name="compass"
+                  name="activity"
                   size={14}
                   className="text-zeqon-muted"
                 />
-                Next Goal
+                Latest Practice
               </span>
               <button
-                onClick={() => onNavigate('goals')}
+                onClick={() => onNavigate('workouts')}
                 className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
               >
-                All
+                Log
               </button>
             </div>
-            {state.goals[0] ? (
-              <>
-                <p className="text-xs font-semibold text-zeqon-ink mb-2">
-                  {state.goals[0].title}
+            {latestWorkout ? (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-zeqon-ink truncate">
+                  {latestWorkout.title}
                 </p>
-                <ProgressTrack
-                  percent={Math.round(
-                    (state.goals[0].milestones.filter((m) => m.done).length /
-                      Math.max(1, state.goals[0].milestones.length)) *
-                      100
-                  )}
-                  height="sm"
-                />
-              </>
+                <p className="text-[10.5px] text-zeqon-muted capitalize tabular-nums">
+                  {latestWorkout.category} • {latestWorkout.durationMin} min • +
+                  {latestWorkout.xpEarned} XP
+                </p>
+              </div>
             ) : (
-              <p className="text-xs text-zeqon-muted">
-                No active goal yet. Set a target in Goals.
-              </p>
+              <div className="space-y-2">
+                <p className="text-xs text-zeqon-muted">
+                  No Yoga or Calisthenics session logged yet.
+                </p>
+                <button
+                  onClick={() => onNavigate('workouts')}
+                  className="w-full neu-btn py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink"
+                >
+                  Log First Session
+                </button>
+              </div>
             )}
           </div>
         </div>

@@ -499,6 +499,7 @@ interface ZeqonContextValue {
   }) => Promise<void>;
   logoutAccount: () => void;
   joinSquadByCode: (inviteCode: string) => Promise<void>;
+  createSquad: (name: string) => Promise<void>;
   syncNow: () => Promise<void>;
   setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
   setAvatarUrl: (avatarUrl: string | null) => void;
@@ -1520,6 +1521,20 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify(`Joined squad "${res.squad.name}"`);
   };
 
+  const createSquad = async (name: string) => {
+    const res = await workspaceApi.createSquad(name);
+    setSquadInfo(res.squad);
+    setState((prev) => ({
+      ...prev,
+      friends: res.friends,
+      settings: {
+        ...prev.settings,
+        squadName: res.squad.name,
+      },
+    }));
+    notify(`Created squad "${res.squad.name}" (${res.squad.inviteCode})`);
+  };
+
   const syncNow = async () => {
     if (authMode !== 'authenticated') return;
     setSyncStatus('saving');
@@ -1574,6 +1589,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         signupAccount,
         logoutAccount,
         joinSquadByCode,
+        createSquad,
         syncNow,
         setRealtimeStatus,
         setAvatarUrl,

@@ -1,6 +1,12 @@
+import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { ensureSchema, getPool, query } from '../lib/db';
-import { joinSquadSchema, nudgeSchema, workspaceSchema } from '../lib/validation';
+import {
+  createSquadSchema,
+  joinSquadSchema,
+  nudgeSchema,
+  workspaceSchema,
+} from '../lib/validation';
 import { requireAuth } from '../middleware/security';
 
 export const apiRouter = Router();
@@ -70,7 +76,7 @@ async function buildSquadFriends(currentUserId: string) {
   }>(
     `SELECT u.id, u.display_name, u.handle
      FROM users u
-     JOIN squad_members sm ON sm.squad_id = u.id
+     JOIN squad_members sm ON sm.user_id = u.id
      WHERE sm.squad_id = $1 AND u.id <> $2
      ORDER BY sm.joined_at ASC
      LIMIT 3`,
@@ -602,6 +608,63 @@ apiRouter.post('/squad/join', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Join squad error:', err);
     res.status(500).json({ error: 'Failed to join squad.' });
+  }
+});
+
+apiRouter.post('/squad/create', async (req: Request, res: Response) => {
+  const uid = req.user!.id;
+  const parsed = createSquadSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Squad name must be 2-50 characters.',
+    });
+    return;
+  }
+
+  try {
+    const client = await getPool().connect();
+    try {
+      await client.query('BEGIN');
+      let createdSquadId: string | null = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const inviteCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+        const ins = await client.query<{ id: string }>(
+          `INSERT INTO squads (name, invite_code, created_by)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (invite_code) DO NOTHING
+           RETURNING id`,
+          [parsed.data.name, inviteCode, uid]
+        );
+        if (ins.rows[0]?.id) {
+          createdSquadId = ins.rows[0].id;
+          break;
+        }
+      }
+      if (!createdSquadId) {
+        await client.query('ROLLBACK');
+        res.status(500).json({ error: 'Could not allocate squad invite code.' });
+        return;
+      }
+
+      await client.query('DELETE FROM squad_members WHERE user_id = $1', [uid]);
+      await client.query(
+        `INSERT INTO squad_members (squad_id, user_id, role)
+         VALUES ($1, $2, 'owner')`,
+        [createdSquadId, uid]
+      );
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    const squadData = await buildSquadFriends(uid);
+    res.status(201).json(squadData);
+  } catch (err) {
+    console.error('Create squad error:', err);
+    res.status(500).json({ error: 'Failed to create squad.' });
   }
 });
 

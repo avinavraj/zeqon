@@ -159,7 +159,7 @@ const ZeqonShell: React.FC = () => {
 
       {/* Liquid Toast */}
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm shadow-2xl animate-enter">
+        <div className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm animate-enter">
           <span className="w-7 h-7 rounded-xl neu-inset text-zeqon-accent flex items-center justify-center flex-shrink-0">
             <GlossIcon name="sparkles" size={16} />
           </span>

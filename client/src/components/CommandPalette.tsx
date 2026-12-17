@@ -163,41 +163,49 @@ export const CommandPalette: React.FC<{
           ) : (
             items.map((item, idx) => {
               const selected = idx === selectedIdx;
+              const showGroupHeader =
+                idx === 0 || items[idx - 1].group !== item.group;
               return (
-                <button
-                  key={item.id}
-                  ref={(el) => {
-                    itemRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  onMouseEnter={() => {
-                    if (selectedIdx !== idx) setSelectedIdx(idx);
-                  }}
-                  onClick={item.run}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left ${
-                    selected
-                      ? 'bg-black/[0.06] dark:bg-white/[0.09] text-zeqon-ink'
-                      : 'text-zeqon-muted'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <GlossIcon
-                      name={item.icon}
-                      size={15}
-                      className={
-                        item.active || selected ? 'text-zeqon-accent' : ''
-                      }
-                    />
-                    <span className="text-xs font-medium truncate">
-                      {item.label}
-                    </span>
-                  </span>
-                  {item.hint && (
-                    <span className="text-[10px] font-semibold text-zeqon-subtle ml-2 flex-shrink-0">
-                      {item.hint}
-                    </span>
+                <React.Fragment key={item.id}>
+                  {showGroupHeader && (
+                    <div className="px-3 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-zeqon-subtle">
+                      {item.group}
+                    </div>
                   )}
-                </button>
+                  <button
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    onMouseEnter={() => {
+                      if (selectedIdx !== idx) setSelectedIdx(idx);
+                    }}
+                    onClick={item.run}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left ${
+                      selected
+                        ? 'bg-black/[0.06] dark:bg-white/[0.09] text-zeqon-ink'
+                        : 'text-zeqon-muted'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <GlossIcon
+                        name={item.icon}
+                        size={15}
+                        className={
+                          item.active || selected ? 'text-zeqon-accent' : ''
+                        }
+                      />
+                      <span className="text-xs font-medium truncate">
+                        {item.label}
+                      </span>
+                    </span>
+                    {item.hint && (
+                      <span className="text-[10px] font-semibold text-zeqon-subtle ml-2 flex-shrink-0">
+                        {item.hint}
+                      </span>
+                    )}
+                  </button>
+                </React.Fragment>
               );
             })
           )}

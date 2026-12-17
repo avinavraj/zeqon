@@ -28,6 +28,37 @@ const PILLAR_SWATCHES = [
   '#e11d48',
 ];
 
+const GrooveToggle: React.FC<{
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}> = ({ checked, onChange, label }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={label}
+    onClick={() => onChange(!checked)}
+    className={`relative w-12 h-6 rounded-full p-0.5 transition-colors duration-150 flex-shrink-0 ${
+      checked ? 'bg-zeqon-accent/25 neu-inset' : 'neu-inset'
+    }`}
+  >
+    <span
+      className={`block w-5 h-5 rounded-full neu-card flex items-center justify-center transition-transform duration-150 ${
+        checked ? 'translate-x-6' : 'translate-x-0'
+      }`}
+    >
+      <span
+        className={`w-1.5 h-1.5 rounded-full transition-colors duration-150 ${
+          checked
+            ? 'bg-zeqon-accent shadow-[0_0_6px_var(--accent-primary)]'
+            : 'bg-zeqon-subtle/45'
+        }`}
+      />
+    </span>
+  </button>
+);
+
 export const SettingsModule: React.FC = () => {
   const {
     state,
@@ -47,6 +78,7 @@ export const SettingsModule: React.FC = () => {
     lastSyncedAt,
     logoutAccount,
     joinSquadByCode,
+    createSquad,
     syncNow,
     realtimeStatus,
     liveNudgeCount,
@@ -58,7 +90,9 @@ export const SettingsModule: React.FC = () => {
   const [newPillarTag, setNewPillarTag] = useState('');
   const [newPillarColor, setNewPillarColor] = useState('#2081f9');
   const [squadInviteInput, setSquadInviteInput] = useState('');
+  const [newSquadNameInput, setNewSquadNameInput] = useState('');
   const [joiningSquad, setJoiningSquad] = useState(false);
+  const [creatingSquad, setCreatingSquad] = useState(false);
   const [squadError, setSquadError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [storageFiles, setStorageFiles] = useState<StorageItem[]>([]);
@@ -526,6 +560,40 @@ export const SettingsModule: React.FC = () => {
               </div>
             </div>
 
+            <div className="flex items-center justify-between gap-4 pt-3 border-t border-black/5 dark:border-white/5">
+              <div>
+                <p className="text-xs font-semibold text-zeqon-ink">
+                  Compact Sidebar
+                </p>
+                <p className="text-[11px] text-zeqon-muted">
+                  Keep navigation collapsed to icon rail by default.
+                </p>
+              </div>
+              <GrooveToggle
+                checked={state.settings.compactSidebar}
+                onChange={(compactSidebar) => updateSettings({ compactSidebar })}
+                label="Toggle compact sidebar"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-4 pt-3 border-t border-black/5 dark:border-white/5">
+              <div>
+                <p className="text-xs font-semibold text-zeqon-ink">
+                  Squad Nudge Alerts
+                </p>
+                <p className="text-[11px] text-zeqon-muted">
+                  Show live accountability nudges from your squad.
+                </p>
+              </div>
+              <GrooveToggle
+                checked={state.settings.nudgeNotifications}
+                onChange={(nudgeNotifications) =>
+                  updateSettings({ nudgeNotifications })
+                }
+                label="Toggle squad nudge alerts"
+              />
+            </div>
+
             {/* Inline Add Custom Pillar */}
             <form
               onSubmit={handleAddPillar}
@@ -719,6 +787,44 @@ export const SettingsModule: React.FC = () => {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    if (!newSquadNameInput.trim()) return;
+                    setCreatingSquad(true);
+                    setSquadError(null);
+                    try {
+                      await createSquad(newSquadNameInput.trim());
+                      setNewSquadNameInput('');
+                    } catch (err) {
+                      setSquadError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Could not create squad'
+                      );
+                    } finally {
+                      setCreatingSquad(false);
+                    }
+                  }}
+                  className="flex items-center gap-2 pt-0.5"
+                >
+                  <input
+                    type="text"
+                    value={newSquadNameInput}
+                    onChange={(e) => setNewSquadNameInput(e.target.value)}
+                    maxLength={50}
+                    placeholder="Create a new squad (e.g. Morning Vanguard)..."
+                    className="flex-1 neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink placeholder:text-zeqon-subtle outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={creatingSquad || !newSquadNameInput.trim()}
+                    className="neu-action px-3.5 py-2 rounded-xl text-[11px] font-semibold disabled:opacity-60"
+                  >
+                    {creatingSquad ? 'Creating...' : 'Create'}
+                  </button>
+                </form>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
                     if (!squadInviteInput.trim()) return;
                     setJoiningSquad(true);
                     setSquadError(null);
@@ -748,7 +854,7 @@ export const SettingsModule: React.FC = () => {
                   />
                   <button
                     type="submit"
-                    disabled={joiningSquad}
+                    disabled={joiningSquad || !squadInviteInput.trim()}
                     className="neu-btn px-3.5 py-2 rounded-xl text-[11px] font-semibold text-zeqon-ink disabled:opacity-60"
                   >
                     {joiningSquad ? 'Joining...' : 'Join'}
