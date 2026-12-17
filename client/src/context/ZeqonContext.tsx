@@ -3,43 +3,189 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import { getInitialState, PILLARS } from '../data/seedData';
+import { DEFAULT_PILLAR_CONFIGS, getDemoState, getInitialState } from '../data/seedData';
 import {
   AchievementDef,
   DetectedGap,
+  ExerciseEntry,
   Goal,
   Habit,
   LifePillar,
+  PillarConfig,
+  PillarMeta,
   SelfGapBenchmark,
   SquadMember,
   UserSettings,
   WorkoutSession,
   ZeqonState,
 } from '../types/zeqon';
+import {
+  computeStreakFromDates,
+  getRolling7Days,
+  toDateKey,
+  toMonthKey,
+} from '../utils/dateUtils';
 
-const STORAGE_KEY = 'zeqon_state_v3';
+export interface PersonalBest {
+  key: string;
+  name: string;
+  bestAmount: number;
+  unit: ExerciseEntry['unit'];
+  category: WorkoutSession['category'];
+  dateISO: string;
+}
+
+const STORAGE_KEY = 'zeqon_state_v4';
 
 export const ACHIEVEMENTS: AchievementDef[] = [
+  // --- Small Wins & First Steps ---
+  {
+    id: 'ach-day-one',
+    title: 'Day One Signal',
+    description: 'Check off your very first daily habit today.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 25,
+    check: ({ habits }) => {
+      const done = habits.filter((h) => h.completedToday).length;
+      return { unlocked: done >= 1, progress: Math.min(done, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-first-practice',
+    title: 'First Practice',
+    description: 'Log your first Calisthenics or Yoga session.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 35,
+    check: ({ workouts }) => ({
+      unlocked: workouts.length >= 1,
+      progress: Math.min(workouts.length, 1),
+      max: 1,
+    }),
+  },
+  {
+    id: 'ach-target-locked',
+    title: 'Target Locked',
+    description: 'Define at least 1 active transformation goal.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 30,
+    check: ({ goals }) => ({
+      unlocked: goals.length >= 1,
+      progress: Math.min(goals.length, 1),
+      max: 1,
+    }),
+  },
+  {
+    id: 'ach-self-audit',
+    title: 'Honest Mirror',
+    description: 'Set up at least 1 Current vs. Target Self benchmark in Gaps.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 30,
+    check: ({ benchmarks }) => ({
+      unlocked: benchmarks.length >= 1,
+      progress: Math.min(benchmarks.length, 1),
+      max: 1,
+    }),
+  },
+  {
+    id: 'ach-first-milestone',
+    title: 'Brick by Brick',
+    description: 'Complete your first goal milestone.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 40,
+    check: ({ goals }) => {
+      const done = goals.reduce(
+        (s, g) => s + g.milestones.filter((m) => m.done).length,
+        0
+      );
+      return { unlocked: done >= 1, progress: Math.min(done, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-halfway-today',
+    title: 'Halfway Clean',
+    description: 'Complete at least 50% of your habits for today.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 45,
+    check: ({ habits }) => {
+      const total = habits.length;
+      const done = habits.filter((h) => h.completedToday).length;
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      return { unlocked: total > 0 && pct >= 50, progress: Math.min(pct, 50), max: 50 };
+    },
+  },
+  {
+    id: 'ach-streak-3',
+    title: '3-Day Momentum',
+    description: 'Hold a 3-day consistency streak.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 50,
+    check: ({ userStreak }) => ({
+      unlocked: userStreak >= 3,
+      progress: Math.min(userStreak, 3),
+      max: 3,
+    }),
+  },
   {
     id: 'ach-spark',
     title: 'First Spark',
     description: 'Complete at least 3 daily habits in a single day.',
+    category: 'small-wins',
     rarity: 'Common',
     xpBonus: 50,
     check: ({ habits }) => {
       const doneToday = habits.filter((h) => h.completedToday).length;
-      return { unlocked: doneToday >= 3, progress: doneToday, max: 3 };
+      return { unlocked: doneToday >= 3, progress: Math.min(doneToday, 3), max: 3 };
     },
+  },
+
+  // --- Habits & Discipline ---
+  {
+    id: 'ach-clean-sweep',
+    title: 'Clean Sweep',
+    description: 'Tick 100% of your daily habits in one day.',
+    category: 'habits',
+    rarity: 'Rare',
+    xpBonus: 110,
+    check: ({ habits }) => {
+      const total = habits.length;
+      const done = habits.filter((h) => h.completedToday).length;
+      return {
+        unlocked: total > 0 && done === total,
+        progress: done,
+        max: Math.max(1, total),
+      };
+    },
+  },
+  {
+    id: 'ach-sheet-architect',
+    title: 'Sheet Architect',
+    description: 'Track 10 or more active habits in your Habit Matrix.',
+    category: 'habits',
+    rarity: 'Rare',
+    xpBonus: 90,
+    check: ({ habits }) => ({
+      unlocked: habits.length >= 10,
+      progress: Math.min(habits.length, 10),
+      max: 10,
+    }),
   },
   {
     id: 'ach-iron-chain',
     title: 'Iron Chain',
     description: 'Maintain a 7+ day overall discipline streak.',
+    category: 'habits',
     rarity: 'Rare',
     xpBonus: 120,
-    pillar: 'discipline',
     check: ({ userStreak }) => ({
       unlocked: userStreak >= 7,
       progress: Math.min(userStreak, 7),
@@ -47,12 +193,64 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     }),
   },
   {
+    id: 'ach-unbreakable-14',
+    title: 'Two-Week Lock',
+    description: 'Push your streak to 14 consecutive days.',
+    category: 'habits',
+    rarity: 'Epic',
+    xpBonus: 220,
+    check: ({ userStreak }) => ({
+      unlocked: userStreak >= 14,
+      progress: Math.min(userStreak, 14),
+      max: 14,
+    }),
+  },
+
+  // --- Body & Flow (Calisthenics & Yoga) ---
+  {
+    id: 'ach-cali-start',
+    title: 'Gravity Check',
+    description: 'Log your first Calisthenics session.',
+    category: 'practice',
+    rarity: 'Common',
+    xpBonus: 40,
+    check: ({ workouts }) => {
+      const n = workouts.filter((w) => w.category === 'calisthenics').length;
+      return { unlocked: n >= 1, progress: Math.min(n, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-yoga-start',
+    title: 'Breath & Mobility',
+    description: 'Log your first Yoga session.',
+    category: 'practice',
+    rarity: 'Common',
+    xpBonus: 40,
+    check: ({ workouts }) => {
+      const n = workouts.filter((w) => w.category === 'yoga').length;
+      return { unlocked: n >= 1, progress: Math.min(n, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-dual-discipline',
+    title: 'Strength & Stillness',
+    description: 'Log at least one Calisthenics and one Yoga session.',
+    category: 'practice',
+    rarity: 'Rare',
+    xpBonus: 100,
+    check: ({ workouts }) => {
+      const hasCali = workouts.some((w) => w.category === 'calisthenics') ? 1 : 0;
+      const hasYoga = workouts.some((w) => w.category === 'yoga') ? 1 : 0;
+      return { unlocked: hasCali + hasYoga === 2, progress: hasCali + hasYoga, max: 2 };
+    },
+  },
+  {
     id: 'ach-iron-temple',
-    title: 'Iron Temple',
+    title: 'Practice Cadence',
     description: 'Log 4 or more training sessions in your logbook.',
+    category: 'practice',
     rarity: 'Rare',
     xpBonus: 140,
-    pillar: 'physical',
     check: ({ workouts }) => ({
       unlocked: workouts.length >= 4,
       progress: Math.min(workouts.length, 4),
@@ -60,12 +258,53 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     }),
   },
   {
+    id: 'ach-180-mins',
+    title: '3-Hour Engine',
+    description: 'Accumulate 180+ total minutes of Yoga & Calisthenics.',
+    category: 'practice',
+    rarity: 'Epic',
+    xpBonus: 180,
+    check: ({ workouts }) => {
+      const mins = workouts.reduce((s, w) => s + w.durationMin, 0);
+      return { unlocked: mins >= 180, progress: Math.min(mins, 180), max: 180 };
+    },
+  },
+
+  // --- Goals & Gap Closure ---
+  {
+    id: 'ach-milestone-5',
+    title: 'Milestone Hunter',
+    description: 'Check off 5 or more goal milestones.',
+    category: 'goals-gaps',
+    rarity: 'Rare',
+    xpBonus: 120,
+    check: ({ goals }) => {
+      const done = goals.reduce(
+        (s, g) => s + g.milestones.filter((m) => m.done).length,
+        0
+      );
+      return { unlocked: done >= 5, progress: Math.min(done, 5), max: 5 };
+    },
+  },
+  {
+    id: 'ach-goal-finisher',
+    title: 'Goal Finisher',
+    description: 'Complete all milestones for at least 1 goal.',
+    category: 'goals-gaps',
+    rarity: 'Epic',
+    xpBonus: 200,
+    check: ({ goals }) => {
+      const completed = goals.filter((g) => g.status === 'completed').length;
+      return { unlocked: completed >= 1, progress: Math.min(completed, 1), max: 1 };
+    },
+  },
+  {
     id: 'ach-gap-closer',
     title: 'Gap Closer',
     description: 'Bring at least 2 Self-Gap benchmarks above 80% target.',
+    category: 'goals-gaps',
     rarity: 'Epic',
     xpBonus: 180,
-    pillar: 'productivity',
     check: ({ benchmarks }) => {
       const above80 = benchmarks.filter(
         (b) => b.target > 0 && b.current / b.target >= 0.8
@@ -74,41 +313,76 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     },
   },
   {
+    id: 'ach-zero-leaks',
+    title: 'Leak-Proof',
+    description: 'Resolve all auto-detected consistency leaks to 0.',
+    category: 'goals-gaps',
+    rarity: 'Apex',
+    xpBonus: 260,
+    check: ({ habits, detectedGapCount }) => {
+      const clean = habits.length > 0 && detectedGapCount === 0;
+      return { unlocked: clean, progress: clean ? 1 : 0, max: 1 };
+    },
+  },
+
+  // --- Squad & Transformation XP ---
+  {
     id: 'ach-polymath',
-    title: 'Six-Pillar Polymath',
-    description: 'Hold active habits or goals across all 6 life pillars.',
+    title: 'Pillar Polymath',
+    description: 'Hold active habits or goals across all of your life pillars.',
+    category: 'squad-xp',
     rarity: 'Epic',
     xpBonus: 200,
-    check: ({ habits, goals }) => {
+    check: ({ habits, goals, pillarCount }) => {
+      const target = Math.max(1, pillarCount);
       const covered = new Set<LifePillar>([
         ...habits.map((h) => h.pillar),
         ...goals.map((g) => g.pillar),
       ]);
-      return { unlocked: covered.size >= 6, progress: covered.size, max: 6 };
+      return {
+        unlocked: covered.size >= target,
+        progress: Math.min(covered.size, target),
+        max: target,
+      };
     },
   },
   {
-    id: 'ach-apex-crown',
-    title: 'Squad #1 Crown',
-    description: 'Overtake all 3 friends to claim #1 on the Zeqon Leaderboard.',
-    rarity: 'Apex',
-    xpBonus: 350,
-    check: ({ squadRank }) => ({
-      unlocked: squadRank === 1,
-      progress: squadRank === 1 ? 1 : 0,
-      max: 1,
+    id: 'ach-daily-quota',
+    title: 'Daily Quota Hit',
+    description: 'Reach 100% of your Daily XP Target.',
+    category: 'squad-xp',
+    rarity: 'Rare',
+    xpBonus: 100,
+    check: ({ todayXp, dailyXpTarget }) => ({
+      unlocked: todayXp >= Math.max(1, dailyXpTarget),
+      progress: Math.min(todayXp, Math.max(1, dailyXpTarget)),
+      max: Math.max(1, dailyXpTarget),
     }),
   },
   {
     id: 'ach-xp-3000',
     title: 'Vanguard 3000',
     description: 'Cross 3,000 lifetime transformation XP.',
+    category: 'squad-xp',
     rarity: 'Apex',
     xpBonus: 250,
     check: ({ userXp }) => ({
       unlocked: userXp >= 3000,
       progress: Math.min(userXp, 3000),
       max: 3000,
+    }),
+  },
+  {
+    id: 'ach-apex-crown',
+    title: 'Squad #1 Crown',
+    description: 'Overtake all 3 friends to claim #1 on the Zeqon Leaderboard.',
+    category: 'squad-xp',
+    rarity: 'Apex',
+    xpBonus: 350,
+    check: ({ squadRank }) => ({
+      unlocked: squadRank === 1,
+      progress: squadRank === 1 ? 1 : 0,
+      max: 1,
     }),
   },
 ];
@@ -135,11 +409,16 @@ export function getRankTitle(xp: number): {
 
 interface ZeqonContextValue {
   state: ZeqonState;
+  pillars: Record<LifePillar, PillarMeta>;
+  pillarList: PillarMeta[];
   userTotalXp: number;
   userMonthlyXp: number;
   userWeeklyXp: number;
   todayXpEarned: number;
   userStreak: number;
+  achievementBonusXp: number;
+  personalBests: PersonalBest[];
+  workoutPrExerciseIds: string[];
   squadLeaderboard: SquadMember[];
   currentUserMember: SquadMember;
   currentUserRank: number;
@@ -155,8 +434,13 @@ interface ZeqonContextValue {
   dismissToast: () => void;
   toggleHabitToday: (id: string) => void;
   toggleHabitDay: (id: string, dayIndex: number) => void;
+  toggleHabitDate: (id: string, dateKey: string) => void;
   checkAllHabitsToday: () => void;
-  addHabit: (habit: Omit<Habit, 'id' | 'streak' | 'completedToday' | 'history7d'>) => void;
+  addHabit: (habit: Omit<Habit, 'id' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'>) => void;
+  updateHabit: (
+    id: string,
+    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'xp' | 'targetDaysPerWeek' | 'cue'>>
+  ) => void;
   deleteHabit: (id: string) => void;
   addWorkout: (workout: Omit<WorkoutSession, 'id' | 'xpEarned'>) => void;
   deleteWorkout: (id: string) => void;
@@ -173,8 +457,18 @@ interface ZeqonContextValue {
   deleteGoal: (goalId: string) => void;
   updateBenchmark: (id: string, current: number, target?: number) => void;
   addBenchmark: (benchmark: Omit<SelfGapBenchmark, 'id'>) => void;
+  deleteBenchmark: (id: string) => void;
   nudgeFriend: (friendId: string) => void;
   updateSettings: (partial: Partial<UserSettings>) => void;
+  updatePillarConfig: (id: LifePillar, patch: Partial<PillarConfig>) => void;
+  addPillar: (cfg: {
+    label: string;
+    shortLabel?: string;
+    color: string;
+    description?: string;
+  }) => void;
+  deletePillar: (id: LifePillar) => void;
+  clearAllData: () => void;
   resetDemoData: () => void;
 }
 
@@ -208,9 +502,34 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             }))
           : fresh.friends;
 
+        const rolling = getRolling7Days();
+        const hydratedHabits = Array.isArray(parsed.habits)
+          ? parsed.habits.map((h) => {
+              const completedDates = Array.isArray(h.completedDates)
+                ? h.completedDates
+                : Array.isArray(h.history7d)
+                ? rolling
+                    .filter((_, i) => h.history7d[i])
+                    .map((d) => d.key)
+                : [];
+              const todayKey = toDateKey();
+              return {
+                ...h,
+                completedDates,
+                completedToday: completedDates.includes(todayKey),
+                history7d: rolling.map((d) => completedDates.includes(d.key)),
+                streak: Math.max(
+                  h.streak ?? 0,
+                  computeStreakFromDates(completedDates)
+                ),
+              };
+            })
+          : fresh.habits;
+
         return {
           ...fresh,
           ...parsed,
+          habits: hydratedHabits,
           baseXp:
             typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
           baseMonthlyXp:
@@ -226,7 +545,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
               ? parsed.baseStreak
               : fresh.baseStreak,
           friends,
-          settings: { ...fresh.settings, ...(parsed.settings ?? {}) },
+          settings: {
+            ...fresh.settings,
+            ...(parsed.settings ?? {}),
+            pillarConfigs:
+              parsed.settings?.pillarConfigs &&
+              Object.keys(parsed.settings.pillarConfigs).length > 0
+                ? parsed.settings.pillarConfigs
+                : DEFAULT_PILLAR_CONFIGS,
+          },
         };
       }
     } catch {
@@ -265,15 +592,64 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [state.settings.theme]);
 
   const derived = useMemo(() => {
-    const completedHabitsToday = state.habits.filter((h) => h.completedToday);
+    const rawConfigs =
+      state.settings.pillarConfigs &&
+      Object.keys(state.settings.pillarConfigs).length > 0
+        ? state.settings.pillarConfigs
+        : DEFAULT_PILLAR_CONFIGS;
+
+    const pillars = {} as Record<LifePillar, PillarMeta>;
+    Object.keys(rawConfigs).forEach((pid) => {
+      const cfg = rawConfigs[pid];
+      pillars[pid] = {
+        id: pid,
+        label: cfg.label,
+        shortLabel: cfg.shortLabel,
+        color: cfg.color,
+        description: cfg.description,
+        glow: `${cfg.color}26`,
+      };
+    });
+    const pillarList = Object.values(pillars);
+
+    const rolling = getRolling7Days();
+    const todayKey = toDateKey();
+    const monthKey = toMonthKey();
+
+    // Keep habits synced to real calendar dates
+    const syncedHabits = state.habits.map((h) => {
+      const dates = h.completedDates ?? [];
+      const history7d = rolling.map((d) => dates.includes(d.key));
+      const completedToday = dates.includes(todayKey);
+      const calcStreak = computeStreakFromDates(dates);
+      return {
+        ...h,
+        completedDates: dates,
+        history7d,
+        completedToday,
+        streak: dates.length > 0 ? Math.max(calcStreak, h.streak) : 0,
+      };
+    });
+
+    const completedHabitsToday = syncedHabits.filter((h) => h.completedToday);
     const todayHabitXp = completedHabitsToday.reduce((acc, h) => acc + h.xp, 0);
 
-    const todayStr = new Date().toISOString().slice(0, 10);
     const todayWorkoutXp = state.workouts
-      .filter((w) => w.dateISO === todayStr)
+      .filter((w) => w.dateISO === todayKey)
       .reduce((acc, w) => acc + w.xpEarned, 0);
 
     const todayXpEarned = todayHabitXp + todayWorkoutXp;
+
+    // Month-synced habit + workout XP (strictly current calendar YYYY-MM)
+    const monthlyHabitXp = syncedHabits.reduce(
+      (sum, h) =>
+        sum +
+        h.completedDates.filter((d) => d.startsWith(monthKey)).length * h.xp,
+      0
+    );
+    const monthlyWorkoutXp = state.workouts
+      .filter((w) => w.dateISO.startsWith(monthKey))
+      .reduce((sum, w) => sum + w.xpEarned, 0);
 
     const workoutTotalXp = state.workouts.reduce(
       (acc, w) => acc + w.xpEarned,
@@ -287,26 +663,82 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       0
     );
 
-    const userTotalXp =
-      (state.baseXp ?? 2680) + todayHabitXp + workoutTotalXp + completedGoalsXp + milestoneXp - 320;
-    const userMonthlyXp =
-      (state.baseMonthlyXp ?? 1580) + todayHabitXp + workoutTotalXp + completedGoalsXp + milestoneXp - 320;
-    const userWeeklyXp = (state.baseWeeklyXp ?? 610) + todayHabitXp + todayWorkoutXp;
-    const userStreak = state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0);
+    const hasBaseline = state.baseXp > 0;
+    const baseUserXp = Math.max(
+      0,
+      (state.baseXp ?? 0) +
+        todayHabitXp +
+        workoutTotalXp +
+        completedGoalsXp +
+        milestoneXp -
+        (hasBaseline ? 320 : 0)
+    );
+    const baseMonthlyUserXp = Math.max(
+      0,
+      (state.baseMonthlyXp ?? 0) +
+        monthlyHabitXp +
+        monthlyWorkoutXp +
+        completedGoalsXp +
+        milestoneXp -
+        (hasBaseline ? 320 : 0)
+    );
+    const userWeeklyXp =
+      (state.baseWeeklyXp ?? 0) + todayHabitXp + todayWorkoutXp;
+    const userStreak =
+      state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0);
+
+    // Calisthenics & Yoga Personal Bests (chronological scan)
+    const chronoWorkouts = [...state.workouts].sort((a, b) =>
+      a.dateISO.localeCompare(b.dateISO)
+    );
+    const bestMap = new Map<string, PersonalBest>();
+    const prIds: string[] = [];
+    for (const wo of chronoWorkouts) {
+      for (const ex of wo.exercises) {
+        const clean = ex.name.trim();
+        if (!clean || ex.amount <= 0) continue;
+        const mapKey = `${clean.toLowerCase()}::${ex.unit}`;
+        const prevBest = bestMap.get(mapKey);
+        if (!prevBest || ex.amount > prevBest.bestAmount) {
+          if (prevBest) {
+            prIds.push(ex.id);
+          }
+          bestMap.set(mapKey, {
+            key: mapKey,
+            name: clean,
+            bestAmount: ex.amount,
+            unit: ex.unit,
+            category: wo.category,
+            dateISO: wo.dateISO,
+          });
+        }
+      }
+    }
+    const personalBests = Array.from(bestMap.values()).sort(
+      (a, b) => b.bestAmount - a.bestAmount
+    );
 
     // Pillar scores dynamically calculated from habits, benchmarks, workouts, and goals
     const pillarScores = {} as Record<LifePillar, number>;
-    (Object.keys(PILLARS) as LifePillar[]).forEach((pillar) => {
+    pillarList.forEach((pMeta) => {
+      const pillar = pMeta.id;
       const pHabits = state.habits.filter((h) => h.pillar === pillar);
+      const pBench = state.benchmarks.filter((b) => b.pillar === pillar);
+      const pWorkouts = state.workouts.filter((w) => w.pillar === pillar).length;
+
+      if (pHabits.length === 0 && pBench.length === 0 && pWorkouts === 0) {
+        pillarScores[pillar] = 0;
+        return;
+      }
+
       const habitConsistency =
         pHabits.length > 0
           ? pHabits.reduce((sum, h) => {
               const hits = h.history7d.filter(Boolean).length;
               return sum + (hits / 7) * 100;
             }, 0) / pHabits.length
-          : 55;
+          : 0;
 
-      const pBench = state.benchmarks.filter((b) => b.pillar === pillar);
       const benchPct =
         pBench.length > 0
           ? pBench.reduce(
@@ -315,12 +747,17 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             ) / pBench.length
           : habitConsistency;
 
-      const pWorkouts = state.workouts.filter((w) => w.pillar === pillar).length;
-      const bonus = Math.min(12, pWorkouts * 4);
-      pillarScores[pillar] = Math.min(
-        99,
-        Math.round(habitConsistency * 0.5 + benchPct * 0.5 + bonus * 0.4)
-      );
+      const weightDivisor =
+        (pHabits.length > 0 ? 0.5 : 0) + (pBench.length > 0 ? 0.5 : 0);
+      const baseScore =
+        weightDivisor > 0
+          ? ((pHabits.length > 0 ? habitConsistency * 0.5 : 0) +
+              (pBench.length > 0 ? benchPct * 0.5 : 0)) /
+            weightDivisor
+          : 0;
+
+      const bonus = Math.min(20, pWorkouts * 8);
+      pillarScores[pillar] = Math.min(99, Math.round(baseScore + bonus * 0.6));
     });
 
     const habitRatePct =
@@ -342,36 +779,18 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       .join('')
       .slice(0, 2) || 'ZQ';
 
-    const currentUserMember: SquadMember = {
-      id: 'current-user',
-      name: state.settings.displayName,
-      handle: state.settings.handle,
-      avatarInitials: initials,
-      accentColor: '#2081f9',
-      isCurrentUser: true,
-      totalXp: userTotalXp,
-      monthlyXp: userMonthlyXp,
-      weeklyXp: userWeeklyXp,
-      streakDays: userStreak,
-      workoutsThisWeek: state.workouts.length,
-      habitRatePct,
-      lastAction:
-        completedHabitsToday.length > 0
-          ? `Completed "${completedHabitsToday[0].title}" today`
-          : 'Ready to lock in today’s first win',
-      pillarScores,
-    };
-
-    const squadLeaderboard = [currentUserMember, ...state.friends].sort(
-      (a, b) => b.totalXp - a.totalXp
-    );
-    const currentUserRank =
-      squadLeaderboard.findIndex((m) => m.isCurrentUser) + 1;
+    const preliminaryRank =
+      [
+        { isCurrentUser: true, totalXp: baseUserXp },
+        ...state.friends.map((f) => ({ isCurrentUser: false, totalXp: f.totalXp })),
+      ]
+        .sort((a, b) => b.totalXp - a.totalXp)
+        .findIndex((m) => m.isCurrentUser) + 1;
 
     // Auto-detected Consistency Leaks (Gaps Engine 2)
     const detectedGaps: DetectedGap[] = [];
 
-    state.habits.forEach((h) => {
+    syncedHabits.forEach((h) => {
       const hits = h.history7d.filter(Boolean).length;
       if (hits < Math.max(3, h.targetDaysPerWeek - 2)) {
         detectedGaps.push({
@@ -425,25 +844,86 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
 
+    // Pass 1: Evaluate achievements & sum earned Achievement Bonus XP
+    const pass1 = ACHIEVEMENTS.map((def) => {
+      const res = def.check({
+        habits: syncedHabits,
+        workouts: state.workouts,
+        goals: state.goals,
+        benchmarks: state.benchmarks,
+        userStreak,
+        userXp: baseUserXp,
+        todayXp: todayXpEarned,
+        dailyXpTarget: state.settings.dailyXpTarget,
+        detectedGapCount: detectedGaps.length,
+        squadRank: preliminaryRank,
+        pillarCount: pillarList.length,
+      });
+      return { def, ...res };
+    });
+
+    const achievementBonusXp = pass1
+      .filter((a) => a.unlocked)
+      .reduce((sum, a) => sum + a.def.xpBonus, 0);
+
+    const userTotalXp = baseUserXp + achievementBonusXp;
+    const userMonthlyXp = baseMonthlyUserXp + achievementBonusXp;
+
+    const currentUserMember: SquadMember = {
+      id: 'current-user',
+      name: state.settings.displayName,
+      handle: state.settings.handle,
+      avatarInitials: initials,
+      accentColor: '#2081f9',
+      isCurrentUser: true,
+      totalXp: userTotalXp,
+      monthlyXp: userMonthlyXp,
+      weeklyXp: userWeeklyXp,
+      streakDays: userStreak,
+      workoutsThisWeek: state.workouts.length,
+      habitRatePct,
+      lastAction:
+        completedHabitsToday.length > 0
+          ? `Completed "${completedHabitsToday[0].title}" today`
+          : 'Ready to lock in today’s first win',
+      pillarScores,
+    };
+
+    const squadLeaderboard = [currentUserMember, ...state.friends]
+      .sort((a, b) => b.totalXp - a.totalXp)
+      .slice(0, 4);
+    const currentUserRank =
+      squadLeaderboard.findIndex((m) => m.isCurrentUser) + 1;
+
+    // Pass 2: Re-evaluate rank/XP dependent achievements with credited bonus XP
     const achievementStatuses = ACHIEVEMENTS.map((def) => {
       const res = def.check({
-        habits: state.habits,
+        habits: syncedHabits,
         workouts: state.workouts,
         goals: state.goals,
         benchmarks: state.benchmarks,
         userStreak,
         userXp: userTotalXp,
+        todayXp: todayXpEarned,
+        dailyXpTarget: state.settings.dailyXpTarget,
+        detectedGapCount: detectedGaps.length,
         squadRank: currentUserRank,
+        pillarCount: pillarList.length,
       });
       return { def, ...res };
     });
 
     return {
+      pillars,
+      pillarList,
       userTotalXp,
       userMonthlyXp,
       userWeeklyXp,
       todayXpEarned,
       userStreak,
+      achievementBonusXp,
+      personalBests,
+      workoutPrExerciseIds: prIds,
       squadLeaderboard,
       currentUserMember,
       currentUserRank,
@@ -453,40 +933,69 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [state]);
 
+  // Toast whenever a new achievement unlocks after initial mount
+  const prevUnlockedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const unlockedNow = new Set(
+      derived.achievementStatuses.filter((a) => a.unlocked).map((a) => a.def.id)
+    );
+    if (prevUnlockedRef.current === null) {
+      prevUnlockedRef.current = unlockedNow;
+      return;
+    }
+    const newlyUnlocked = derived.achievementStatuses.find(
+      (a) => a.unlocked && !prevUnlockedRef.current?.has(a.def.id)
+    );
+    prevUnlockedRef.current = unlockedNow;
+    if (newlyUnlocked) {
+      notify(
+        `Trophy Unlocked: ${newlyUnlocked.def.title} (+${newlyUnlocked.def.xpBonus} XP)`
+      );
+    }
+  }, [derived.achievementStatuses]);
+
   const toggleHabitToday = (id: string) => {
-    toggleHabitDay(id, 6);
+    toggleHabitDate(id, toDateKey());
   };
 
   const toggleHabitDay = (id: string, dayIndex: number) => {
+    const rolling = getRolling7Days();
+    const day = rolling[dayIndex];
+    if (day) {
+      toggleHabitDate(id, day.key);
+    }
+  };
+
+  const toggleHabitDate = (id: string, dateKey: string) => {
+    const todayKey = toDateKey();
     setState((prev) => {
       const target = prev.habits.find((h) => h.id === id);
-      if (!target || dayIndex < 0 || dayIndex >= target.history7d.length) {
-        return prev;
-      }
-      const nextVal = !target.history7d[dayIndex];
-      if (dayIndex === target.history7d.length - 1) {
+      if (!target) return prev;
+      const existing = target.completedDates ?? [];
+      const wasDone = existing.includes(dateKey);
+      const nextDates = wasDone
+        ? existing.filter((d) => d !== dateKey)
+        : [...existing, dateKey].sort();
+
+      if (dateKey === todayKey) {
         notify(
-          nextVal
+          !wasDone
             ? `+${target.xp} XP • "${target.title}" checked`
             : `Unchecked "${target.title}"`
         );
       }
+
+      const rolling = getRolling7Days();
       return {
         ...prev,
         habits: prev.habits.map((h) => {
           if (h.id !== id) return h;
-          const updatedHistory = [...h.history7d];
-          updatedHistory[dayIndex] = nextVal;
-          const isToday = dayIndex === updatedHistory.length - 1;
           return {
             ...h,
-            completedToday: isToday ? nextVal : h.completedToday,
-            streak: isToday
-              ? nextVal
-                ? h.streak + 1
-                : Math.max(0, h.streak - 1)
-              : h.streak,
-            history7d: updatedHistory,
+            completedDates: nextDates,
+            completedToday: nextDates.includes(todayKey),
+            history7d: rolling.map((d) => nextDates.includes(d.key)),
+            streak: computeStreakFromDates(nextDates),
           };
         }),
       };
@@ -494,21 +1003,26 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const checkAllHabitsToday = () => {
+    const todayKey = toDateKey();
+    const rolling = getRolling7Days();
     setState((prev) => {
-      const pending = prev.habits.filter((h) => !h.completedToday).length;
+      const pending = prev.habits.filter(
+        (h) => !(h.completedDates ?? []).includes(todayKey)
+      ).length;
       if (pending === 0) return prev;
       notify(`Locked ${pending} remaining habits for today!`);
       return {
         ...prev,
         habits: prev.habits.map((h) => {
-          if (h.completedToday) return h;
-          const updatedHistory = [...h.history7d];
-          updatedHistory[updatedHistory.length - 1] = true;
+          const existing = h.completedDates ?? [];
+          if (existing.includes(todayKey)) return h;
+          const nextDates = [...existing, todayKey].sort();
           return {
             ...h,
+            completedDates: nextDates,
             completedToday: true,
-            streak: h.streak + 1,
-            history7d: updatedHistory,
+            history7d: rolling.map((d) => nextDates.includes(d.key)),
+            streak: computeStreakFromDates(nextDates),
           };
         }),
       };
@@ -516,20 +1030,39 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const addHabit = (
-    habit: Omit<Habit, 'id' | 'streak' | 'completedToday' | 'history7d'>
+    habit: Omit<
+      Habit,
+      'id' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'
+    >
   ) => {
     const newHabit: Habit = {
       ...habit,
       id: `hab-${Date.now()}`,
       streak: 0,
       completedToday: false,
+      completedDates: [],
       history7d: [false, false, false, false, false, false, false],
     };
     setState((prev) => ({
       ...prev,
       habits: [newHabit, ...prev.habits],
     }));
-    notify(`Habit "${habit.title}" added to ${PILLARS[habit.pillar].label}`);
+    notify(
+      `Habit "${habit.title}" added to ${
+        derived.pillars[habit.pillar]?.label ?? 'your tracker'
+      }`
+    );
+  };
+
+  const updateHabit = (
+    id: string,
+    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'xp' | 'targetDaysPerWeek' | 'cue'>>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, ...patch } : h)),
+    }));
+    notify('Habit updated');
   };
 
   const deleteHabit = (id: string) => {
@@ -646,7 +1179,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         ...prev.benchmarks,
       ],
     }));
-    notify(`Added gap benchmark: "${benchmark.metric}"`);
+    notify(`Added gap target: "${benchmark.metric}"`);
+  };
+
+  const deleteBenchmark = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      benchmarks: prev.benchmarks.filter((b) => b.id !== id),
+    }));
   };
 
   const nudgeFriend = (friendId: string) => {
@@ -668,10 +1208,119 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     }));
   };
 
+  const updatePillarConfig = (id: LifePillar, patch: Partial<PillarConfig>) => {
+    setState((prev) => {
+      if (!prev.settings.pillarConfigs[id]) return prev;
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          pillarConfigs: {
+            ...prev.settings.pillarConfigs,
+            [id]: {
+              ...prev.settings.pillarConfigs[id],
+              ...patch,
+            },
+          },
+        },
+      };
+    });
+  };
+
+  const addPillar = (cfg: {
+    label: string;
+    shortLabel?: string;
+    color: string;
+    description?: string;
+  }) => {
+    const cleanLabel = cfg.label.trim();
+    if (!cleanLabel) return;
+    const baseSlug =
+      cleanLabel
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'pillar';
+    const id = `${baseSlug}-${Date.now().toString(36)}`;
+    const shortLabel = (
+      cfg.shortLabel?.trim() || cleanLabel.slice(0, 4)
+    ).toUpperCase();
+
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        activePillars: [...prev.settings.activePillars, id],
+        pillarConfigs: {
+          ...prev.settings.pillarConfigs,
+          [id]: {
+            label: cleanLabel,
+            shortLabel,
+            color: cfg.color || '#2081f9',
+            description: cfg.description?.trim() || 'Custom life pillar.',
+          },
+        },
+      },
+    }));
+    notify(`Added pillar "${cleanLabel}"`);
+  };
+
+  const deletePillar = (id: LifePillar) => {
+    setState((prev) => {
+      const keys = Object.keys(prev.settings.pillarConfigs);
+      if (keys.length <= 1) return prev;
+      const nextConfigs = { ...prev.settings.pillarConfigs };
+      const removedLabel = nextConfigs[id]?.label ?? id;
+      delete nextConfigs[id];
+      const remainingKeys = Object.keys(nextConfigs);
+      const fallback = remainingKeys[0];
+      const nextActive = prev.settings.activePillars.filter((p) => p !== id);
+
+      notify(`Deleted pillar "${removedLabel}"`);
+      return {
+        ...prev,
+        habits: prev.habits.map((h) =>
+          h.pillar === id ? { ...h, pillar: fallback } : h
+        ),
+        workouts: prev.workouts.map((w) =>
+          w.pillar === id ? { ...w, pillar: fallback } : w
+        ),
+        goals: prev.goals.map((g) =>
+          g.pillar === id ? { ...g, pillar: fallback } : g
+        ),
+        benchmarks: prev.benchmarks.map((b) =>
+          b.pillar === id ? { ...b, pillar: fallback } : b
+        ),
+        settings: {
+          ...prev.settings,
+          pillarConfigs: nextConfigs,
+          activePillars: nextActive.length > 0 ? nextActive : [fallback],
+        },
+      };
+    });
+  };
+
+  const clearAllData = () => {
+    const cleanFriends = getInitialState().friends;
+    setState((prev) => ({
+      ...prev,
+      habits: [],
+      workouts: [],
+      goals: [],
+      benchmarks: [],
+      friends: cleanFriends,
+      baseXp: 0,
+      baseMonthlyXp: 0,
+      baseWeeklyXp: 0,
+      baseStreak: 0,
+      nudgedFriendIds: [],
+    }));
+    notify('All personal data cleared — starting fresh at 0 XP');
+  };
+
   const resetDemoData = () => {
-    const fresh = getInitialState();
-    setState(fresh);
-    notify('Zeqon workspace reset to fresh squad baseline');
+    const demo = getDemoState();
+    setState(demo);
+    notify('Sample demo data loaded');
   };
 
   return (
@@ -683,8 +1332,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         dismissToast: () => setToastMessage(null),
         toggleHabitToday,
         toggleHabitDay,
+        toggleHabitDate,
         checkAllHabitsToday,
         addHabit,
+        updateHabit,
         deleteHabit,
         addWorkout,
         deleteWorkout,
@@ -693,8 +1344,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         deleteGoal,
         updateBenchmark,
         addBenchmark,
+        deleteBenchmark,
         nudgeFriend,
         updateSettings,
+        updatePillarConfig,
+        addPillar,
+        deletePillar,
+        clearAllData,
         resetDemoData,
       }}
     >

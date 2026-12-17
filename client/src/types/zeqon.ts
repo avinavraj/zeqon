@@ -8,13 +8,7 @@ export type ModuleId =
   | 'workouts'
   | 'settings';
 
-export type LifePillar =
-  | 'physical'
-  | 'mental'
-  | 'business'
-  | 'skill'
-  | 'discipline'
-  | 'productivity';
+export type LifePillar = string;
 
 export interface PillarMeta {
   id: LifePillar;
@@ -33,7 +27,9 @@ export interface Habit {
   streak: number;
   targetDaysPerWeek: number;
   completedToday: boolean;
-  /** 7 booleans from Mon -> Sun (last slot represents today) */
+  /** Real YYYY-MM-DD completion dates synced to calendar month & year */
+  completedDates: string[];
+  /** Derived 7-day rolling window ending today (kept in sync with completedDates) */
   history7d: boolean[];
   cue?: string;
 }
@@ -115,10 +111,18 @@ export interface SquadMember {
   pillarScores: Record<LifePillar, number>;
 }
 
+export type AchievementCategory =
+  | 'small-wins'
+  | 'habits'
+  | 'practice'
+  | 'goals-gaps'
+  | 'squad-xp';
+
 export interface AchievementDef {
   id: string;
   title: string;
   description: string;
+  category: AchievementCategory;
   rarity: 'Common' | 'Rare' | 'Epic' | 'Apex';
   xpBonus: number;
   pillar?: LifePillar;
@@ -129,8 +133,19 @@ export interface AchievementDef {
     benchmarks: SelfGapBenchmark[];
     userStreak: number;
     userXp: number;
+    todayXp: number;
+    dailyXpTarget: number;
+    detectedGapCount: number;
     squadRank: number;
+    pillarCount: number;
   }) => { unlocked: boolean; progress: number; max: number };
+}
+
+export interface PillarConfig {
+  label: string;
+  shortLabel: string;
+  color: string;
+  description: string;
 }
 
 export interface UserSettings {
@@ -141,6 +156,7 @@ export interface UserSettings {
   dailyXpTarget: number;
   primaryPractice: 'both' | 'calisthenics' | 'yoga';
   activePillars: LifePillar[];
+  pillarConfigs: Record<LifePillar, PillarConfig>;
   nudgeNotifications: boolean;
   compactSidebar: boolean;
 }

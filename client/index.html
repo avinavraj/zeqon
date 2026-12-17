@@ -4,56 +4,56 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zeqon — Self-Transformation Operating System</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <!-- Bree Serif (Serif) via Google Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bree+Serif&display=swap" rel="stylesheet" />
-  <!-- SF Pro / SFNS Pro (Sans-serif) webfont fallback alongside native Apple SF Pro -->
-  <link href="https://fonts.cdnfonts.com/css/sf-pro-display" rel="stylesheet" />
-  <style>
-    .zeqon-boot {
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-      background: #eef2f6;
-      color: #09264a;
-      font-family: 'Bree Serif', Georgia, serif;
-    }
-
-    .zeqon-boot-bar {
-      width: 120px;
-      height: 4px;
-      border-radius: 999px;
-      background: rgba(9, 38, 74, 0.14);
-      overflow: hidden;
-      position: relative;
-    }
-
-    .zeqon-boot-bar::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      width: 45%;
-      border-radius: 999px;
-      background: #2081f9;
-      animation: zeqonBootSlide 0.9s ease-in-out infinite;
-    }
-
-    @keyframes zeqonBootSlide {
-      0% {
-        transform: translateX(-100%);
+  <title>Zeqon</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Bree Serif (Serif) via Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bree+Serif&display=swap" rel="stylesheet" />
+    <!-- SF Pro / SFNS Pro (Sans-serif) webfont fallback alongside native Apple SF Pro -->
+    <link href="https://fonts.cdnfonts.com/css/sf-pro-display" rel="stylesheet" />
+    <style>
+      .zeqon-boot {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #eef2f6;
+        color: #09264a;
+        font-family: 'Bree Serif', Georgia, serif;
       }
 
-      100% {
-        transform: translateX(240%);
+      .zeqon-boot-bar {
+        width: 120px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(9, 38, 74, 0.14);
+        overflow: hidden;
+        position: relative;
       }
-    }
-  </style>
+
+      .zeqon-boot-bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 999px;
+        background: #2081f9;
+        animation: zeqonBootSlide 0.9s ease-in-out infinite;
+      }
+
+      @keyframes zeqonBootSlide {
+        0% {
+          transform: translateX(-100%);
+        }
+
+        100% {
+          transform: translateX(240%);
+        }
+      }
+    </style>
 </head>
 
 <body>

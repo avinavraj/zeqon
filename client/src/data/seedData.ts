@@ -1,73 +1,82 @@
-import { LifePillar, PillarMeta, ZeqonState } from '../types/zeqon';
+import { LifePillar, PillarConfig, PillarMeta, ZeqonState } from '../types/zeqon';
+import { toDateKey } from '../utils/dateUtils';
 
-/**
- * All 6 life pillars mapped across Zeqon's 2 complementary accents:
- * Primary: Electric Azure (#2081f9) | Complementary: Amber (#f99820)
- */
-export const PILLARS: Record<LifePillar, PillarMeta> = {
+function daysAgoKey(n: number): string {
+  const now = new Date();
+  return toDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+}
+
+function makeDates(flags: boolean[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < flags.length; i++) {
+    if (flags[i]) {
+      out.push(daysAgoKey(flags.length - 1 - i));
+    }
+  }
+  return out;
+}
+
+export const DEFAULT_PILLAR_CONFIGS: Record<LifePillar, PillarConfig> = {
   physical: {
-    id: 'physical',
     label: 'Physical',
     shortLabel: 'PHYS',
-    color: 'var(--accent-primary)',
-    glow: 'rgba(61, 90, 108, 0.14)',
-    description: 'Strength, conditioning, sleep, nutrition & energy.',
+    color: '#2081f9',
+    description: 'Strength, calisthenics, yoga, sleep & energy.',
   },
   mental: {
-    id: 'mental',
     label: 'Mental',
     shortLabel: 'MIND',
-    color: 'var(--accent-secondary)',
-    glow: 'rgba(176, 125, 98, 0.14)',
+    color: '#63a7fc',
     description: 'Clarity, mindfulness, stress resilience & focus.',
   },
   business: {
-    id: 'business',
     label: 'Business & Career',
     shortLabel: 'BIZ',
-    color: 'var(--accent-primary)',
-    glow: 'rgba(61, 90, 108, 0.14)',
+    color: '#f99820',
     description: 'Revenue craft, leverage, leadership & career velocity.',
   },
   skill: {
-    id: 'skill',
     label: 'Skill Mastery',
     shortLabel: 'SKIL',
-    color: 'var(--accent-secondary)',
-    glow: 'rgba(176, 125, 98, 0.14)',
+    color: '#7b8796',
     description: 'Deliberate practice, craft depth & learning hours.',
   },
   discipline: {
-    id: 'discipline',
     label: 'Discipline',
     shortLabel: 'DISC',
-    color: 'var(--accent-secondary)',
-    glow: 'rgba(176, 125, 98, 0.14)',
+    color: '#2081f9',
     description: 'Non-negotiables, morning protocol & impulse control.',
   },
   productivity: {
-    id: 'productivity',
     label: 'Productivity',
     shortLabel: 'PROD',
-    color: 'var(--accent-primary)',
-    glow: 'rgba(61, 90, 108, 0.14)',
+    color: '#64748b',
     description: 'Deep work blocks, zero-distraction output & execution.',
   },
+};
+
+export const PILLARS: Record<LifePillar, PillarMeta> = {
+  physical: { id: 'physical', ...DEFAULT_PILLAR_CONFIGS.physical, glow: 'rgba(32, 129, 249, 0.14)' },
+  mental: { id: 'mental', ...DEFAULT_PILLAR_CONFIGS.mental, glow: 'rgba(99, 167, 252, 0.14)' },
+  business: { id: 'business', ...DEFAULT_PILLAR_CONFIGS.business, glow: 'rgba(249, 152, 32, 0.14)' },
+  skill: { id: 'skill', ...DEFAULT_PILLAR_CONFIGS.skill, glow: 'rgba(123, 135, 150, 0.14)' },
+  discipline: { id: 'discipline', ...DEFAULT_PILLAR_CONFIGS.discipline, glow: 'rgba(32, 129, 249, 0.14)' },
+  productivity: { id: 'productivity', ...DEFAULT_PILLAR_CONFIGS.productivity, glow: 'rgba(100, 116, 139, 0.14)' },
 };
 
 export const PILLAR_LIST: PillarMeta[] = Object.values(PILLARS);
 
 export const getInitialState = (): ZeqonState => ({
-  baseXp: 2680,
-  baseMonthlyXp: 1580,
-  baseWeeklyXp: 610,
-  baseStreak: 9,
+  baseXp: 0,
+  baseMonthlyXp: 0,
+  baseWeeklyXp: 0,
+  baseStreak: 0,
   nudgedFriendIds: [],
   settings: {
     displayName: 'Avinav',
     handle: '@avinav',
     squadName: 'Inner Circle 4',
-    theme: 'light',
+    theme: 'dark',
     dailyXpTarget: 240,
     primaryPractice: 'both',
     activePillars: [
@@ -78,6 +87,109 @@ export const getInitialState = (): ZeqonState => ({
       'discipline',
       'productivity',
     ],
+    pillarConfigs: DEFAULT_PILLAR_CONFIGS,
+    nudgeNotifications: true,
+    compactSidebar: false,
+  },
+  habits: [],
+  workouts: [],
+  goals: [],
+  benchmarks: [],
+  friends: [
+    {
+      id: 'friend-1',
+      name: 'Rohan Mehta',
+      handle: '@rohan.v',
+      avatarInitials: 'RM',
+      accentColor: '#2081f9',
+      isCurrentUser: false,
+      totalXp: 0,
+      monthlyXp: 0,
+      weeklyXp: 0,
+      streakDays: 0,
+      workoutsThisWeek: 0,
+      habitRatePct: 0,
+      lastAction: 'Waiting for Phase 2 squad sync',
+      pillarScores: {
+        physical: 0,
+        mental: 0,
+        business: 0,
+        skill: 0,
+        discipline: 0,
+        productivity: 0,
+      },
+    },
+    {
+      id: 'friend-2',
+      name: 'Kabir Nair',
+      handle: '@kabir_k',
+      avatarInitials: 'KN',
+      accentColor: '#f99820',
+      isCurrentUser: false,
+      totalXp: 0,
+      monthlyXp: 0,
+      weeklyXp: 0,
+      streakDays: 0,
+      workoutsThisWeek: 0,
+      habitRatePct: 0,
+      lastAction: 'Waiting for Phase 2 squad sync',
+      pillarScores: {
+        physical: 0,
+        mental: 0,
+        business: 0,
+        skill: 0,
+        discipline: 0,
+        productivity: 0,
+      },
+    },
+    {
+      id: 'friend-3',
+      name: 'Vikram Rao',
+      handle: '@vikram.fit',
+      avatarInitials: 'VR',
+      accentColor: '#09264a',
+      isCurrentUser: false,
+      totalXp: 0,
+      monthlyXp: 0,
+      weeklyXp: 0,
+      streakDays: 0,
+      workoutsThisWeek: 0,
+      habitRatePct: 0,
+      lastAction: 'Waiting for Phase 2 squad sync',
+      pillarScores: {
+        physical: 0,
+        mental: 0,
+        business: 0,
+        skill: 0,
+        discipline: 0,
+        productivity: 0,
+      },
+    },
+  ],
+});
+
+export const getDemoState = (): ZeqonState => ({
+  baseXp: 2680,
+  baseMonthlyXp: 1580,
+  baseWeeklyXp: 610,
+  baseStreak: 9,
+  nudgedFriendIds: [],
+  settings: {
+    displayName: 'Avinav',
+    handle: '@avinav',
+    squadName: 'Inner Circle 4',
+    theme: 'dark',
+    dailyXpTarget: 240,
+    primaryPractice: 'both',
+    activePillars: [
+      'physical',
+      'mental',
+      'business',
+      'skill',
+      'discipline',
+      'productivity',
+    ],
+    pillarConfigs: DEFAULT_PILLAR_CONFIGS,
     nudgeNotifications: true,
     compactSidebar: false,
   },
@@ -90,6 +202,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 11,
       targetDaysPerWeek: 6,
       completedToday: true,
+      completedDates: makeDates([true, true, true, true, false, true, true]),
       history7d: [true, true, true, true, false, true, true],
       cue: '07:00 AM',
     },
@@ -101,6 +214,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 9,
       targetDaysPerWeek: 7,
       completedToday: true,
+      completedDates: makeDates([true, true, true, true, true, true, true]),
       history7d: [true, true, true, true, true, true, true],
       cue: 'On wake',
     },
@@ -112,6 +226,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 6,
       targetDaysPerWeek: 7,
       completedToday: false,
+      completedDates: makeDates([true, true, false, true, true, true, false]),
       history7d: [true, true, false, true, true, true, false],
       cue: 'All day',
     },
@@ -123,6 +238,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 5,
       targetDaysPerWeek: 6,
       completedToday: true,
+      completedDates: makeDates([true, false, true, true, true, true, true]),
       history7d: [true, false, true, true, true, true, true],
       cue: 'Evening',
     },
@@ -134,6 +250,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 4,
       targetDaysPerWeek: 5,
       completedToday: false,
+      completedDates: makeDates([false, true, true, false, true, true, false]),
       history7d: [false, true, true, false, true, true, false],
       cue: '16:00 PM',
     },
@@ -145,6 +262,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 2,
       targetDaysPerWeek: 5,
       completedToday: false,
+      completedDates: makeDates([false, false, true, false, false, true, false]),
       history7d: [false, false, true, false, false, true, false],
       cue: 'Before 14:00',
     },
@@ -156,6 +274,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 7,
       targetDaysPerWeek: 7,
       completedToday: false,
+      completedDates: makeDates([true, true, true, true, true, true, false]),
       history7d: [true, true, true, true, true, true, false],
       cue: '21:30 PM',
     },
@@ -167,6 +286,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 7,
       targetDaysPerWeek: 7,
       completedToday: false,
+      completedDates: makeDates([true, true, true, true, true, true, false]),
       history7d: [true, true, true, true, true, true, false],
       cue: '22:15 PM',
     },
@@ -178,6 +298,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 8,
       targetDaysPerWeek: 7,
       completedToday: true,
+      completedDates: makeDates([true, true, true, true, true, true, true]),
       history7d: [true, true, true, true, true, true, true],
       cue: '06:30–12:00',
     },
@@ -189,6 +310,7 @@ export const getInitialState = (): ZeqonState => ({
       streak: 5,
       targetDaysPerWeek: 6,
       completedToday: false,
+      completedDates: makeDates([true, true, false, true, true, true, false]),
       history7d: [true, true, false, true, true, true, false],
       cue: '19:00 PM',
     },

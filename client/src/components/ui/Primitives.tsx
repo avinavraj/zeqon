@@ -1,12 +1,14 @@
 import React from 'react';
-import { PILLARS } from '../../data/seedData';
+import { useZeqon } from '../../context/ZeqonContext';
 import { LifePillar } from '../../types/zeqon';
 
 export const PillarBadge: React.FC<{
   pillar: LifePillar;
   compact?: boolean;
 }> = ({ pillar, compact = false }) => {
-  const meta = PILLARS[pillar];
+  const { pillars, pillarList } = useZeqon();
+  const meta = pillars[pillar] ?? pillarList[0];
+  if (!meta) return null;
   return (
     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium tracking-wide neu-inset text-zeqon-muted">
       <span

@@ -1,4 +1,5 @@
-import React, { Component, Suspense, lazy, useState } from 'react';
+import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
+import { CommandPalette } from './components/CommandPalette';
 import { GlossIcon } from './components/icons/GlossIcon';
 import { ZeqonLogo } from './components/icons/ZeqonLogo';
 import { Sidebar } from './components/Sidebar';
@@ -107,7 +108,19 @@ class ModuleErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 const ZeqonShell: React.FC = () => {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const { toastMessage, dismissToast } = useZeqon();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const renderModule = () => {
     switch (activeModule) {
@@ -120,7 +133,7 @@ const ZeqonShell: React.FC = () => {
       case 'goals':
         return <GoalsModule />;
       case 'gaps':
-        return <GapsModule />;
+        return <GapsModule onNavigate={setActiveModule} />;
       case 'leaderboard':
         return <LeaderboardModule />;
       case 'achievements':
@@ -135,6 +148,7 @@ const ZeqonShell: React.FC = () => {
       <Sidebar
         activeModule={activeModule}
         onSelect={setActiveModule}
+        onOpenPalette={() => setPaletteOpen(true)}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
@@ -168,6 +182,12 @@ const ZeqonShell: React.FC = () => {
           </ModuleErrorBoundary>
         </main>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={setActiveModule}
+      />
 
       {/* Liquid Toast */}
       {toastMessage && (

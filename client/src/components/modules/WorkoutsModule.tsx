@@ -5,7 +5,15 @@ import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge } from '../ui/Primitives';
 
 export const WorkoutsModule: React.FC = () => {
-  const { state, addWorkout, deleteWorkout } = useZeqon();
+  const {
+    state,
+    pillars,
+    pillarList,
+    personalBests,
+    workoutPrExerciseIds,
+    addWorkout,
+    deleteWorkout,
+  } = useZeqon();
 
   const [categoryFilter, setCategoryFilter] = useState<
     'all' | WorkoutSession['category']
@@ -59,10 +67,11 @@ export const WorkoutsModule: React.FC = () => {
         id: `ex-${Date.now()}-${idx}`,
       }));
 
+    const preferred = category === 'yoga' ? 'mental' : 'physical';
     addWorkout({
       title: title.trim(),
       category,
-      pillar: category === 'yoga' ? 'mental' : 'physical',
+      pillar: pillars[preferred] ? preferred : pillarList[0]?.id ?? preferred,
       dateISO: new Date().toISOString().slice(0, 10),
       durationMin: Number(durationMin) || 35,
       intensity,
@@ -130,6 +139,33 @@ export const WorkoutsModule: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {/* Calisthenics & Yoga Personal Bests */}
+      {personalBests.length > 0 && (
+        <div className="neu-card rounded-2xl p-3.5 sm:p-4 mb-4">
+          <div className="flex items-center justify-between mb-2.5">
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+              Personal Bests (PRs)
+            </span>
+            <span className="text-[10.5px] text-zeqon-muted tabular-nums">
+              {personalBests.length} tracked movements
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {personalBests.slice(0, 6).map((pr) => (
+              <div
+                key={pr.key}
+                className="neu-inset rounded-xl px-3 py-1.5 flex items-center gap-2 text-xs"
+              >
+                <span className="font-medium text-zeqon-ink">{pr.name}</span>
+                <span className="font-bold text-zeqon-accent tabular-nums">
+                  {pr.bestAmount} {pr.unit}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         {/* Session Logger Form */}
@@ -324,6 +360,18 @@ export const WorkoutsModule: React.FC = () => {
             </div>
           </div>
 
+          {visibleWorkouts.length === 0 && (
+            <div className="neu-card rounded-2xl p-8 text-center space-y-1.5">
+              <p className="font-serif text-lg text-zeqon-ink">
+                No sessions logged yet
+              </p>
+              <p className="text-xs text-zeqon-muted">
+                Log your first Calisthenics or Yoga session using the panel on
+                the left.
+              </p>
+            </div>
+          )}
+
           {visibleWorkouts.map((wo) => (
             <div
               key={wo.id}
@@ -380,19 +428,32 @@ export const WorkoutsModule: React.FC = () => {
 
               {wo.exercises.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {wo.exercises.map((ex) => (
-                    <div
-                      key={ex.id}
-                      className="neu-inset rounded-xl px-3 py-2 flex items-center justify-between text-xs"
-                    >
-                      <span className="font-semibold text-zeqon-ink truncate pr-2">
-                        {ex.name}
-                      </span>
-                      <span className="text-zeqon-muted font-medium flex-shrink-0 tabular-nums">
-                        {ex.sets}×{ex.amount} {ex.unit}
-                      </span>
-                    </div>
-                  ))}
+                  {wo.exercises.map((ex) => {
+                    const isPr = workoutPrExerciseIds.includes(ex.id);
+                    return (
+                      <div
+                        key={ex.id}
+                        className="neu-inset rounded-xl px-3 py-2 flex items-center justify-between text-xs gap-2"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-semibold text-zeqon-ink truncate">
+                            {ex.name}
+                          </span>
+                          {isPr && (
+                            <span
+                              className="px-1.5 py-0.5 rounded text-zeqon-warm text-[9px] font-bold uppercase flex-shrink-0"
+                              style={{ backgroundColor: 'rgba(249, 152, 32, 0.16)' }}
+                            >
+                              PR
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-zeqon-muted font-medium flex-shrink-0 tabular-nums">
+                          {ex.sets}×{ex.amount} {ex.unit}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

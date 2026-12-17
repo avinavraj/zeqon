@@ -1,115 +1,139 @@
 import React, { useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST } from '../../data/seedData';
-import { LifePillar } from '../../types/zeqon';
+import { LifePillar, ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
 
-export const GapsModule: React.FC = () => {
-  const { state, detectedGaps, updateBenchmark, addBenchmark } = useZeqon();
-  const [showAdd, setShowAdd] = useState(false);
+interface GapsModuleProps {
+  onNavigate?: (id: ModuleId) => void;
+}
 
+export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
+  const {
+    state,
+    pillarList,
+    detectedGaps,
+    updateBenchmark,
+    addBenchmark,
+    deleteBenchmark,
+  } = useZeqon();
+
+  const [showAdd, setShowAdd] = useState(false);
   const [metric, setMetric] = useState('');
-  const [pillar, setPillar] = useState<LifePillar>('skill');
+  const [pillar, setPillar] = useState<LifePillar>(
+    () => pillarList[0]?.id ?? 'physical'
+  );
   const [unit, setUnit] = useState('hrs');
-  const [current, setCurrent] = useState(2);
-  const [target, setTarget] = useState(8);
+  const [current, setCurrent] = useState(0);
+  const [target, setTarget] = useState(10);
   const [actionStep, setActionStep] = useState('');
 
   const avgAlignment =
     state.benchmarks.length > 0
       ? Math.round(
           state.benchmarks.reduce(
-            (acc, b) => acc + Math.min(100, (b.current / Math.max(1, b.target)) * 100),
+            (acc, b) =>
+              acc + Math.min(100, (b.current / Math.max(1, b.target)) * 100),
             0
           ) / state.benchmarks.length
         )
-      : 100;
+      : 0;
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!metric.trim()) return;
     addBenchmark({
-      pillar,
+      pillar: pillarList.some((p) => p.id === pillar)
+        ? pillar
+        : pillarList[0]?.id ?? 'physical',
       metric: metric.trim(),
       unit: unit.trim() || 'pts',
-      current: Number(current) || 0,
+      current: Math.max(0, Number(current) || 0),
       target: Math.max(1, Number(target) || 10),
       actionStep:
-        actionStep.trim() || 'Schedule a daily 30-minute block to close the delta.',
+        actionStep.trim() ||
+        'Take one small daily step to close this gap.',
     });
     setMetric('');
     setActionStep('');
+    setCurrent(0);
+    setTarget(10);
     setShowAdd(false);
   };
 
   return (
     <div>
       <ModuleHeader
-        eyebrow="Dual-Engine Diagnostics"
-        title="Gaps & Leaks"
-        subtitle="Compare your Current Self vs. Target Self while Zeqon auto-scans your habits, workouts, and pillars for consistency leaks."
+        eyebrow="Weak-Spot Radar"
+        title="Gaps"
+        subtitle="Track where you are vs. where you want to be, and see which habits or workouts are slipping."
         actions={
           <button
             onClick={() => setShowAdd((v) => !v)}
-            className="neu-btn px-4 py-2.5 rounded-2xl text-xs font-semibold text-zeqon-accent flex items-center gap-2"
+            className="neu-action px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
           >
-            <GlossIcon name="plus" size={15} />
-            {showAdd ? 'Close' : 'Add Benchmark'}
+            <GlossIcon name={showAdd ? 'close' : 'plus'} size={14} />
+            {showAdd ? 'Close' : 'Add Target'}
           </button>
         }
       />
 
-      {/* Alignment Overview Banner */}
-      <div className="liquid-glass rounded-2xl p-4 sm:p-5 mb-4 relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-subtle mb-0.5">
-              Target-Self Alignment
-            </p>
-            <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink">
-              {avgAlignment}% aligned with your Target Self
-            </h2>
-            <p className="text-xs text-zeqon-muted mt-1">
-              {detectedGaps.length} active consistency{' '}
-              {detectedGaps.length === 1 ? 'leak' : 'leaks'} detected across your
-              live execution logs.
-            </p>
-          </div>
-          <div className="w-full md:w-72">
-            <ProgressTrack percent={avgAlignment} color="var(--accent-primary)" />
-          </div>
+      {/* Simple Overview Strip */}
+      <div className="liquid-glass rounded-2xl p-4 sm:p-5 mb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-subtle mb-0.5">
+            Personal Target Progress
+          </p>
+          <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink">
+            {state.benchmarks.length === 0
+              ? 'No personal targets set yet'
+              : `${avgAlignment}% closer to your targets`}
+          </h2>
+          <p className="text-xs text-zeqon-muted mt-0.5">
+            {detectedGaps.length === 0
+              ? 'Everything looks solid right now.'
+              : `${detectedGaps.length} ${
+                  detectedGaps.length === 1 ? 'area needs' : 'areas need'
+                } attention this week.`}
+          </p>
+        </div>
+        <div className="w-full md:w-64">
+          <ProgressTrack
+            percent={avgAlignment}
+            color="var(--accent-primary)"
+          />
         </div>
       </div>
 
+      {/* Add New Target Form */}
       {showAdd && (
         <form
           onSubmit={handleAdd}
           className="neu-card rounded-2xl p-4 sm:p-5 mb-4 grid grid-cols-1 md:grid-cols-12 gap-3.5"
         >
           <div className="md:col-span-4">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
-              Benchmark Metric
+            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+              What do you want to measure?
             </label>
             <input
               type="text"
               required
               value={metric}
               onChange={(e) => setMetric(e.target.value)}
-              placeholder="e.g., Cold Outreach Calls / Week"
-              className="w-full neu-inset rounded-2xl px-4 py-2.5 text-sm text-zeqon-ink outline-none"
+              placeholder="e.g., Deep Work Hours / Week"
+              className="w-full neu-inset rounded-xl px-3.5 py-2 text-xs text-zeqon-ink outline-none"
             />
           </div>
           <div className="md:col-span-3">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Pillar
             </label>
             <select
               value={pillar}
               onChange={(e) => setPillar(e.target.value as LifePillar)}
-              className="w-full neu-inset rounded-2xl px-3.5 py-2.5 text-sm text-zeqon-ink outline-none"
+              className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
             >
-              {PILLAR_LIST.map((p) => (
+              {pillarList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
                 </option>
@@ -117,19 +141,20 @@ export const GapsModule: React.FC = () => {
             </select>
           </div>
           <div className="md:col-span-1">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Unit
             </label>
             <input
               type="text"
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              className="w-full neu-inset rounded-2xl px-3 py-2.5 text-sm text-zeqon-ink outline-none"
+              placeholder="hrs"
+              className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
             />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
-              Current
+            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+              Where I Am
             </label>
             <input
               type="number"
@@ -137,12 +162,12 @@ export const GapsModule: React.FC = () => {
               step={0.5}
               value={current}
               onChange={(e) => setCurrent(Number(e.target.value))}
-              className="w-full neu-inset rounded-2xl px-3 py-2.5 text-sm text-zeqon-ink outline-none"
+              className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none tabular-nums"
             />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
-              Target
+            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+              Target Goal
             </label>
             <input
               type="number"
@@ -150,42 +175,70 @@ export const GapsModule: React.FC = () => {
               step={0.5}
               value={target}
               onChange={(e) => setTarget(Number(e.target.value))}
-              className="w-full neu-inset rounded-2xl px-3 py-2.5 text-sm text-zeqon-ink outline-none"
+              className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none tabular-nums"
             />
           </div>
 
           <div className="md:col-span-9">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
-              Concrete Action to Close Gap
+            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+              Next Step to Close It
             </label>
             <input
               type="text"
               value={actionStep}
               onChange={(e) => setActionStep(e.target.value)}
-              placeholder="e.g., Block 09:00–10:00 Mon/Wed/Fri exclusively for outreach"
-              className="w-full neu-inset rounded-2xl px-4 py-2.5 text-sm text-zeqon-ink outline-none"
+              placeholder="e.g., Block 1 hour every morning before checking messages"
+              className="w-full neu-inset rounded-xl px-3.5 py-2 text-xs text-zeqon-ink outline-none"
             />
           </div>
           <div className="md:col-span-3 flex items-end">
             <button
               type="submit"
-              className="w-full py-2.5 rounded-2xl text-xs font-bold neu-action"
+              className="w-full py-2.5 rounded-xl text-xs font-bold neu-action"
             >
-              Save Benchmark
+              Save Target
             </button>
           </div>
         </form>
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Engine 1: Current Self vs Target Self */}
+        {/* Left: Personal Targets (Now vs Target) */}
         <div className="xl:col-span-7 space-y-3">
-          <div className="flex items-center gap-2 mb-1">
-            <GlossIcon name="sliders" size={16} className="text-zeqon-accent" />
-            <h3 className="font-serif text-xl text-zeqon-ink">
-              Current vs. Target Self
-            </h3>
+          <div>
+            <div className="flex items-center gap-2">
+              <GlossIcon
+                name="sliders"
+                size={15}
+                className="text-zeqon-accent"
+              />
+              <h3 className="font-serif text-lg text-zeqon-ink">
+                Where You Are vs. Target
+              </h3>
+            </div>
+            <p className="text-xs text-zeqon-muted mt-0.5">
+              Tap + or − as you improve to close each gap.
+            </p>
           </div>
+
+          {state.benchmarks.length === 0 && (
+            <div className="neu-card rounded-2xl p-6 text-center space-y-2">
+              <p className="font-serif text-base text-zeqon-ink">
+                No personal targets yet
+              </p>
+              <p className="text-xs text-zeqon-muted max-w-md mx-auto">
+                Example: you currently do 4 hrs of deep work per week and want
+                to reach 12 hrs. Add it here to track the gap.
+              </p>
+              <button
+                onClick={() => setShowAdd(true)}
+                className="neu-action px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <GlossIcon name="plus" size={13} />
+                Add First Target
+              </button>
+            </div>
+          )}
 
           {state.benchmarks.map((b) => {
             const pct = Math.min(
@@ -193,64 +246,83 @@ export const GapsModule: React.FC = () => {
               Math.round((b.current / Math.max(1, b.target)) * 100)
             );
             const deficit = Math.max(0, +(b.target - b.current).toFixed(1));
+            const step = b.target >= 20 ? 1 : 0.5;
+            const closed = deficit === 0;
 
             return (
               <div
                 key={b.id}
-                className="neu-card rounded-2xl p-4 space-y-2.5"
+                className="neu-card rounded-2xl p-4 space-y-3"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-start justify-between gap-2">
                   <div>
                     <PillarBadge pillar={b.pillar} compact />
-                    <h4 className="text-sm font-bold text-zeqon-ink mt-2">
+                    <h4 className="text-sm font-bold text-zeqon-ink mt-1.5">
                       {b.metric}
                     </h4>
                   </div>
 
-                  <div className="text-right">
-                    <span className="text-lg font-bold text-zeqon-ink">
-                      {b.current}
-                    </span>
-                    <span className="text-xs text-zeqon-subtle">
-                      {' '}
-                      / {b.target} {b.unit}
-                    </span>
-                    <p
-                      className="text-[11px] font-bold tabular-nums"
-                      style={{
-                        color:
-                          deficit === 0
-                            ? 'var(--accent-primary)'
-                            : 'var(--accent-secondary)',
-                      }}
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full neu-inset text-[10.5px] font-semibold tabular-nums ${
+                        closed ? 'text-zeqon-accent' : 'text-zeqon-warm'
+                      }`}
                     >
-                      {deficit === 0
-                        ? 'Target Closed'
-                        : `-${deficit} ${b.unit} gap`}
-                    </p>
+                      {closed
+                        ? 'Target Reached'
+                        : `${deficit} ${b.unit} left`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => deleteBenchmark(b.id)}
+                      className="p-1.5 rounded-lg text-zeqon-subtle hover:text-zeqon-warm"
+                      title="Delete target"
+                    >
+                      <GlossIcon name="trash" size={13} />
+                    </button>
                   </div>
                 </div>
 
-                <ProgressTrack percent={pct} />
+                <ProgressTrack
+                  percent={pct}
+                  color={closed ? 'var(--accent-primary)' : undefined}
+                />
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
                   <p className="text-xs text-zeqon-muted flex items-center gap-1.5">
-                    <GlossIcon name="arrow-up" size={14} className="text-zeqon-accent flex-shrink-0" />
+                    <GlossIcon
+                      name="arrow-up"
+                      size={13}
+                      className="text-zeqon-accent flex-shrink-0"
+                    />
                     {b.actionStep}
                   </p>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(b.target, b.current)}
-                      step={b.target >= 20 ? 1 : 0.5}
-                      value={b.current}
-                      onChange={(e) =>
-                        updateBenchmark(b.id, Number(e.target.value))
+
+                  {/* Clear Stepper instead of unlabeled slider */}
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBenchmark(b.id, Math.max(0, +(b.current - step).toFixed(1)))
                       }
-                      className="w-28 accent-slate-600 cursor-pointer"
-                      aria-label={`Adjust ${b.metric}`}
-                    />
+                      className="w-7 h-7 rounded-lg neu-btn text-xs font-bold text-zeqon-ink flex items-center justify-center"
+                      aria-label={`Decrease ${b.metric}`}
+                    >
+                      −
+                    </button>
+                    <div className="neu-inset rounded-lg px-2.5 py-1 text-xs font-semibold text-zeqon-ink tabular-nums">
+                      {b.current} / {b.target} {b.unit}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBenchmark(b.id, +(b.current + step).toFixed(1))
+                      }
+                      className="w-7 h-7 rounded-lg neu-btn text-xs font-bold text-zeqon-ink flex items-center justify-center"
+                      aria-label={`Increase ${b.metric}`}
+                    >
+                      +
+                    </button>
                   </div>
                 </div>
               </div>
@@ -258,53 +330,95 @@ export const GapsModule: React.FC = () => {
           })}
         </div>
 
-        {/* Engine 2: Auto-Detected Consistency Leaks */}
+        {/* Right: What's Slipping (Auto-Detected from Habits, Workouts, Targets) */}
         <div className="xl:col-span-5 space-y-3">
-          <div className="flex items-center gap-2 mb-1">
-            <GlossIcon name="chart-line" size={16} className="text-zeqon-warm" />
-            <h3 className="font-serif text-xl text-zeqon-ink">
-              Auto-Detected Leaks
-            </h3>
+          <div>
+            <div className="flex items-center gap-2">
+              <GlossIcon
+                name="chart-line"
+                size={15}
+                className="text-zeqon-warm"
+              />
+              <h3 className="font-serif text-lg text-zeqon-ink">
+                What’s Slipping
+              </h3>
+            </div>
+            <p className="text-xs text-zeqon-muted mt-0.5">
+              Spotted automatically from missed habits, skipped practice, or open targets.
+            </p>
           </div>
 
           {detectedGaps.length === 0 ? (
-            <div className="liquid-glass rounded-[26px] p-6 text-center">
-              <p className="font-serif text-lg text-zeqon-accent">
-                Zero Leaks Detected
+            <div className="liquid-glass rounded-2xl p-6 text-center space-y-1.5">
+              <p className="font-serif text-base text-zeqon-ink">
+                All Clear
               </p>
-              <p className="text-xs text-zeqon-muted mt-1">
-                Your habits, workouts, and target benchmarks are all holding
-                above threshold.
+              <p className="text-xs text-zeqon-muted leading-relaxed">
+                {state.habits.length === 0 &&
+                state.workouts.length === 0 &&
+                state.benchmarks.length === 0
+                  ? 'Add habits, log workouts, or set a target on the left—anything falling behind will show up here automatically.'
+                  : 'No consistency leaks detected right now. Keep showing up.'}
               </p>
             </div>
           ) : (
-            detectedGaps.map((gap) => (
-              <div
-                key={gap.id}
-                className="liquid-glass rounded-2xl p-4 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <PillarBadge pillar={gap.pillar} compact />
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider neu-inset ${
-                      gap.severity === 'high'
-                        ? 'text-zeqon-warm'
-                        : 'text-zeqon-muted'
-                    }`}
-                  >
-                    <GlossIcon name="activity" size={12} />
-                    {gap.severity} leak
-                  </span>
-                </div>
+            detectedGaps.map((gap) => {
+              const actionTarget: ModuleId | null =
+                gap.source === 'habit'
+                  ? 'habits'
+                  : gap.source === 'workout'
+                  ? 'workouts'
+                  : null;
+              const actionLabel =
+                gap.source === 'habit'
+                  ? 'Open Habit Tracker'
+                  : gap.source === 'workout'
+                  ? 'Log Practice'
+                  : null;
 
-                <h4 className="text-sm font-bold text-zeqon-ink">{gap.title}</h4>
-                <p className="text-xs text-zeqon-muted">{gap.detail}</p>
-                <div className="neu-inset rounded-2xl px-3.5 py-2.5 text-xs font-medium text-zeqon-ink">
-                  <span className="font-semibold text-zeqon-muted">Fix: </span>
-                  {gap.suggestedFix}
+              return (
+                <div
+                  key={gap.id}
+                  className="liquid-glass rounded-2xl p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <PillarBadge pillar={gap.pillar} compact />
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider neu-inset ${
+                        gap.severity === 'high'
+                          ? 'text-zeqon-warm'
+                          : 'text-zeqon-muted'
+                      }`}
+                    >
+                      {gap.severity} priority
+                    </span>
+                  </div>
+
+                  <h4 className="text-sm font-bold text-zeqon-ink">
+                    {gap.title}
+                  </h4>
+                  <p className="text-xs text-zeqon-muted">{gap.detail}</p>
+
+                  <div className="neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink">
+                    <span className="font-semibold text-zeqon-muted">
+                      Next step:{' '}
+                    </span>
+                    {gap.suggestedFix}
+                  </div>
+
+                  {actionTarget && actionLabel && onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(actionTarget)}
+                      className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-accent inline-flex items-center gap-1.5"
+                    >
+                      {actionLabel}
+                      <GlossIcon name="arrow-right" size={12} />
+                    </button>
+                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

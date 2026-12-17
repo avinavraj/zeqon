@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST } from '../../data/seedData';
 import { GlossBadge, GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../ui/Primitives';
 
@@ -14,7 +13,7 @@ const SORT_LABELS: Record<SortMode, string> = {
 };
 
 export const LeaderboardModule: React.FC = () => {
-  const { state, squadLeaderboard, currentUserMember, nudgeFriend } =
+  const { state, pillarList, squadLeaderboard, currentUserMember, nudgeFriend } =
     useZeqon();
 
   const [sortMode, setSortMode] = useState<SortMode>('monthlyXp');
@@ -25,9 +24,9 @@ export const LeaderboardModule: React.FC = () => {
     mode: SortMode
   ): number => Number(m?.[mode] ?? 0);
 
-  const ranked = [...squadLeaderboard].sort(
-    (a, b) => getMetric(b, sortMode) - getMetric(a, sortMode)
-  );
+  const ranked = [...squadLeaderboard]
+    .sort((a, b) => getMetric(b, sortMode) - getMetric(a, sortMode))
+    .slice(0, 4);
 
   const activeRank = Math.max(
     1,
@@ -47,8 +46,8 @@ export const LeaderboardModule: React.FC = () => {
     <div>
       <ModuleHeader
         eyebrow={state.settings.squadName}
-        title="Squad Leaderboard"
-        subtitle="4 close friends competing across All-Time, Monthly, Weekly, and Streak standings."
+        title="Top 4 Leaderboard"
+        subtitle="Top 4 squad standings across All-Time, Monthly, Weekly, and Streak."
       />
 
       {/* Compact Competitive Chase Banner */}
@@ -254,9 +253,9 @@ export const LeaderboardModule: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              {PILLAR_LIST.map((p) => {
-                const mine = currentUserMember.pillarScores[p.id];
-                const theirs = selectedRival.pillarScores[p.id];
+              {pillarList.map((p) => {
+                const mine = currentUserMember.pillarScores[p.id] ?? 0;
+                const theirs = selectedRival.pillarScores[p.id] ?? 65;
                 const winning = mine >= theirs;
 
                 return (

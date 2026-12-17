@@ -25,6 +25,7 @@ const NAV_ITEMS: NavItem[] = [
 interface SidebarProps {
   activeModule: ModuleId;
   onSelect: (id: ModuleId) => void;
+  onOpenPalette: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -32,6 +33,7 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({
   activeModule,
   onSelect,
+  onOpenPalette,
   mobileOpen,
   onCloseMobile,
 }) => {
@@ -47,6 +49,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const collapsed = state.settings.compactSidebar;
   const rank = getRankTitle(userTotalXp);
   const remainingHabits = state.habits.filter((h) => !h.completedToday).length;
+  const initials =
+    state.settings.displayName
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('')
+      .slice(0, 2) || 'ZQ';
 
   const getBadge = (id: ModuleId): string | null => {
     if (id === 'habits' && remainingHabits > 0) return `${remainingHabits}`;
@@ -63,17 +72,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sidebarBody = (
     <div
       className={`h-full flex flex-col justify-between p-3.5 transition-all duration-300 ${
-        collapsed ? 'w-[74px]' : 'w-[228px]'
+        collapsed ? 'w-[78px]' : 'w-[228px]'
       }`}
     >
       <div>
         {/* Brand Header */}
-        <div className="flex items-center justify-between mb-4 px-1">
+        <div
+          className={`flex items-center mb-4 ${
+            collapsed
+              ? 'flex-col gap-2.5 justify-center'
+              : 'justify-between px-1'
+          }`}
+        >
           <button
             onClick={() => handleNavClick('dashboard')}
-            className="flex items-center gap-2.5 text-left"
+            className={`flex items-center text-left ${
+              collapsed ? 'justify-center' : 'gap-2.5'
+            }`}
           >
-            <div className="w-8 h-8 rounded-xl neu-card flex items-center justify-center flex-shrink-0">
+            <div className="w-9 h-9 rounded-xl neu-card flex items-center justify-center flex-shrink-0">
               <ZeqonLogo size={21} className="text-zeqon-ink" />
             </div>
             {!collapsed && (
@@ -92,7 +109,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={() =>
               updateSettings({ compactSidebar: !state.settings.compactSidebar })
             }
-            className="hidden lg:flex w-7 h-7 rounded-xl neu-btn items-center justify-center text-zeqon-muted hover:text-zeqon-ink"
+            className={`hidden lg:flex rounded-xl neu-btn items-center justify-center text-zeqon-muted hover:text-zeqon-ink ${
+              collapsed ? 'w-9 h-7' : 'w-7 h-7'
+            }`}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <GlossIcon
@@ -112,7 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* User Status Capsule */}
         {!collapsed ? (
-          <div className="liquid-glass rounded-2xl p-3 mb-4">
+          <div className="neu-inset rounded-2xl p-3 mb-4">
             <div className="flex items-center justify-between mb-2">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-zeqon-ink truncate">
@@ -142,18 +161,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex justify-center mb-5">
-            <div
-              className="w-10 h-10 rounded-xl liquid-glass flex items-center justify-center text-[11px] font-bold text-zeqon-ink tabular-nums"
-              title={`${state.settings.displayName} • ${userTotalXp} XP`}
-            >
-              L{rank.level}
+          <div
+            className="neu-inset rounded-2xl p-2 mb-4 flex flex-col items-center gap-1.5"
+            title={`${state.settings.displayName} • Lvl ${rank.level} (${userTotalXp.toLocaleString()} XP • ${userStreak}d streak)`}
+          >
+            <span className="text-[11px] font-bold text-zeqon-ink tracking-wide">
+              {initials}
+            </span>
+            <div className="w-8 h-1 rounded-full neu-inset overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${rank.levelProgressPct}%`,
+                  backgroundColor: 'var(--accent-primary)',
+                }}
+              />
             </div>
           </div>
         )}
 
         {/* 8 Modules */}
-        <nav className="space-y-1" aria-label="Primary Modules">
+        <nav className="space-y-2" aria-label="Primary Modules">
           {NAV_ITEMS.map((item) => {
             const isActive = activeModule === item.id;
             const badge = getBadge(item.id);
@@ -163,12 +191,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
                 title={collapsed ? item.label : undefined}
-                className={`w-full flex items-center ${
-                  collapsed ? 'justify-center px-0' : 'justify-between px-3'
-                } py-2 rounded-xl text-[12.5px] transition-all duration-150 ${
+                className={`flex items-center transition-all duration-150 ${
+                  collapsed
+                    ? 'w-11 h-11 mx-auto justify-center rounded-xl'
+                    : 'w-full justify-between px-3 py-2 rounded-xl text-[12.5px]'
+                } ${
                   isActive
                     ? 'neu-inset text-zeqon-ink font-semibold'
-                    : 'text-zeqon-muted font-medium hover:text-zeqon-ink hover:bg-black/[0.025] dark:hover:bg-white/[0.03]'
+                    : 'neu-btn text-zeqon-muted font-medium hover:text-zeqon-ink'
                 }`}
               >
                 <span className="flex items-center gap-3">
@@ -200,14 +230,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Footer Controls */}
       <div className="pt-4 space-y-2">
         <button
+          type="button"
+          onClick={onOpenPalette}
+          className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-muted hover:text-zeqon-ink ${
+            collapsed
+              ? 'w-11 h-11 mx-auto justify-center'
+              : 'w-full py-2 px-3 justify-between'
+          }`}
+          title="Quick Command (⌘K / Ctrl+K)"
+        >
+          <span className="flex items-center gap-2">
+            <GlossIcon name="search" size={14} />
+            {!collapsed && <span>Quick Jump</span>}
+          </span>
+          {!collapsed && (
+            <kbd className="text-[10px] font-semibold text-zeqon-subtle">
+              ⌘K
+            </kbd>
+          )}
+        </button>
+
+        <button
           onClick={() =>
             updateSettings({
               theme: state.settings.theme === 'light' ? 'dark' : 'light',
             })
           }
-          className={`w-full neu-btn rounded-xl py-2 ${
-            collapsed ? 'px-0 justify-center' : 'px-3 justify-between'
-          } flex items-center text-xs font-semibold text-zeqon-ink`}
+          className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-ink ${
+            collapsed
+              ? 'w-11 h-11 mx-auto justify-center'
+              : 'w-full py-2 px-3 justify-between'
+          }`}
+          title={
+            collapsed
+              ? `Switch to ${
+                  state.settings.theme === 'light' ? 'Obsidian' : 'Mineral'
+                } theme`
+              : undefined
+          }
         >
           <span className="flex items-center gap-2">
             <GlossIcon
@@ -248,17 +308,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      <aside className="hidden lg:block sticky top-0 h-screen flex-shrink-0 border-r border-black/[0.06] dark:border-white/[0.06] bg-zeqon-base/90 backdrop-blur-xl">
+      <aside className="hidden lg:block sticky top-4 h-[calc(100vh-2rem)] my-4 ml-4 flex-shrink-0 neu-card rounded-3xl overflow-y-auto">
         {sidebarBody}
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex p-3">
           <div
             className="fixed inset-0 bg-black/35 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
-          <aside className="relative z-10 h-full bg-zeqon-base shadow-2xl">
+          <aside className="relative z-10 h-full neu-card rounded-3xl overflow-y-auto">
             {sidebarBody}
           </aside>
         </div>

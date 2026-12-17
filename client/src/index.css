@@ -173,6 +173,19 @@ html.dark .habit-checked-past {
   border: 1px solid rgba(32, 129, 249, 0.42);
 }
 
+/* Monochrome + primary accent radial dial block tones */
+.dial-block-active {
+  fill: var(--accent-primary);
+}
+
+.dial-block-empty {
+  fill: rgba(20, 24, 31, 0.12);
+}
+
+html.dark .dial-block-empty {
+  fill: rgba(255, 255, 255, 0.13);
+}
+
 /* Liquid Glassmorphism Capsule */
 .liquid-glass {
   background: linear-gradient(

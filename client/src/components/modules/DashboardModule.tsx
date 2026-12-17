@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST, PILLARS } from '../../data/seedData';
-import { ModuleId } from '../../types/zeqon';
+import { LifePillar, ModuleId } from '../../types/zeqon';
+import {
+  DistributionPieChart,
+  WeeklyExecutionBarChart,
+} from '../charts/DashboardCharts';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ZeqonLogo } from '../icons/ZeqonLogo';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
@@ -11,6 +14,8 @@ export const DashboardModule: React.FC<{
 }> = ({ onNavigate }) => {
   const {
     state,
+    pillars,
+    pillarList,
     userTotalXp,
     todayXpEarned,
     userStreak,
@@ -21,7 +26,11 @@ export const DashboardModule: React.FC<{
     toggleHabitToday,
   } = useZeqon();
 
+  const [pinnedPillar, setPinnedPillar] = useState<LifePillar | null>(null);
   const rank = getRankTitle(userTotalXp);
+  const protocolHabits = pinnedPillar
+    ? state.habits.filter((h) => h.pillar === pinnedPillar)
+    : state.habits;
   const dailyPct = Math.min(
     100,
     Math.round((todayXpEarned / Math.max(1, state.settings.dailyXpTarget)) * 100)
@@ -36,21 +45,21 @@ export const DashboardModule: React.FC<{
       <ModuleHeader
         eyebrow="Command Center"
         title={`Good momentum, ${state.settings.displayName}.`}
-        subtitle="Track today’s non-negotiables, close your highest-leverage gaps, and climb the squad ladder."
+        subtitle="Track today’s non-negotiables, inspect weekly velocity, and climb the squad ladder."
         actions={
           <button
             onClick={() => onNavigate('workouts')}
-            className="neu-action px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2"
+            className="neu-action px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
           >
-            <GlossIcon name="activity" size={16} />
+            <GlossIcon name="activity" size={15} />
             Log Practice
           </button>
         }
       />
 
-      {/* Hero Liquid Glass + Squad Snapshot */}
+      {/* Row 1: Compact Hero + Squad Ladder */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 mb-4">
-        <div className="xl:col-span-8 liquid-glass rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className="xl:col-span-8 liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-2 max-w-md">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase tracking-wider text-zeqon-muted">
               <ZeqonLogo size={12} className="text-zeqon-accent" />
@@ -71,15 +80,14 @@ export const DashboardModule: React.FC<{
             </p>
           </div>
 
-          {/* Daily Score Card */}
-          <div className="neu-card rounded-2xl p-4 min-w-[185px] flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
+          <div className="neu-card rounded-2xl p-4 min-w-[195px] flex flex-col justify-between">
+            <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 Today’s Output
               </span>
               <GlossIcon name="chat-bolt" size={14} className="text-zeqon-warm" />
             </div>
-            <div className="flex items-baseline gap-1.5 mb-2.5 tabular-nums">
+            <div className="flex items-baseline gap-1.5 mb-2 tabular-nums">
               <span className="text-2xl font-bold tracking-tight text-zeqon-ink">
                 {todayXpEarned}
               </span>
@@ -103,9 +111,9 @@ export const DashboardModule: React.FC<{
 
         {/* Squad Ladder */}
         <div className="xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-3.5">
+          <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
-              <GlossIcon name="trophy" size={16} className="text-zeqon-muted" />
+              <GlossIcon name="trophy" size={15} className="text-zeqon-muted" />
               <h3 className="text-sm font-semibold text-zeqon-ink">
                 Squad Ladder
               </h3>
@@ -118,13 +126,13 @@ export const DashboardModule: React.FC<{
             </button>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {squadLeaderboard.map((member, index) => {
               const isMe = member.isCurrentUser;
               return (
                 <div
                   key={member.id}
-                  className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all ${
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
                     isMe ? 'neu-highlight' : 'neu-inset'
                   }`}
                 >
@@ -178,7 +186,7 @@ export const DashboardModule: React.FC<{
         </div>
       </div>
 
-      {/* Stat Strip */}
+      {/* Row 2: Stat Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
         <div className="neu-card neu-card-hover rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
@@ -236,13 +244,42 @@ export const DashboardModule: React.FC<{
         </div>
       </div>
 
-      {/* Bottom 3-Column Execution Row */}
+      {/* Row 3: Interactive Bar Chart & Pie Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
+        <div className="lg:col-span-7">
+          <WeeklyExecutionBarChart
+            habits={state.habits}
+            dailyTarget={state.settings.dailyXpTarget}
+          />
+        </div>
+        <div className="lg:col-span-5">
+          <DistributionPieChart
+            pillarScores={pillarScores}
+            activePillars={state.settings.activePillars}
+            pinnedPillar={pinnedPillar}
+            onTogglePin={setPinnedPillar}
+          />
+        </div>
+      </div>
+
+      {/* Row 4: Execution Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-5 neu-card rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3.5">
-            <h3 className="font-serif text-lg text-zeqon-ink">
-              Today’s Protocol
-            </h3>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <h3 className="font-serif text-lg text-zeqon-ink">
+                Today’s Protocol
+              </h3>
+              {pinnedPillar && pillars[pinnedPillar] && (
+                <button
+                  type="button"
+                  onClick={() => setPinnedPillar(null)}
+                  className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold text-zeqon-accent"
+                >
+                  {pillars[pinnedPillar].shortLabel} ×
+                </button>
+              )}
+            </div>
             <button
               onClick={() => onNavigate('habits')}
               className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
@@ -251,46 +288,62 @@ export const DashboardModule: React.FC<{
             </button>
           </div>
           <div className="space-y-2">
-            {state.habits.slice(0, 6).map((habit) => (
-              <button
-                key={habit.id}
-                onClick={() => toggleHabitToday(habit.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-all ${
-                  habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
-                      habit.completedToday
-                        ? 'bg-zeqon-accent text-white'
-                        : 'neu-inset text-transparent'
-                    }`}
-                  >
-                    {habit.completedToday && (
-                      <GlossIcon name="check" size={13} strokeWidth={15} />
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <p
-                      className={`text-xs font-medium truncate ${
+            {protocolHabits.length === 0 ? (
+              <div className="neu-inset rounded-xl p-4 text-center space-y-2">
+                <p className="text-xs text-zeqon-muted">
+                  {pinnedPillar
+                    ? `No habits in ${pillars[pinnedPillar]?.label ?? 'this pillar'} yet.`
+                    : 'No daily habits yet. Add your non-negotiables to start earning XP.'}
+                </p>
+                <button
+                  onClick={() => onNavigate('habits')}
+                  className="neu-action px-3.5 py-1.5 rounded-xl text-[11px] font-semibold"
+                >
+                  Add Habit
+                </button>
+              </div>
+            ) : (
+              protocolHabits.slice(0, 5).map((habit) => (
+                <button
+                  key={habit.id}
+                  onClick={() => toggleHabitToday(habit.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${
+                    habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
                         habit.completedToday
-                          ? 'line-through text-zeqon-subtle'
-                          : 'text-zeqon-ink'
+                          ? 'bg-zeqon-accent text-white'
+                          : 'neu-inset text-transparent'
                       }`}
                     >
-                      {habit.title}
-                    </p>
-                    <p className="text-[10px] text-zeqon-subtle">
-                      {PILLARS[habit.pillar].label} • {habit.streak}d
-                    </p>
+                      {habit.completedToday && (
+                        <GlossIcon name="check" size={13} strokeWidth={15} />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p
+                        className={`text-xs font-medium truncate ${
+                          habit.completedToday
+                            ? 'line-through text-zeqon-subtle'
+                            : 'text-zeqon-ink'
+                        }`}
+                      >
+                        {habit.title}
+                      </p>
+                      <p className="text-[10px] text-zeqon-subtle">
+                        {pillars[habit.pillar]?.label ?? 'General'} • {habit.streak}d
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <span className="text-[11px] font-medium text-zeqon-muted ml-2 flex-shrink-0 tabular-nums">
-                  +{habit.xp} XP
-                </span>
-              </button>
-            ))}
+                  <span className="text-[11px] font-medium text-zeqon-muted ml-2 flex-shrink-0 tabular-nums">
+                    +{habit.xp} XP
+                  </span>
+                </button>
+              ))
+            )}
           </div>
         </div>
 
@@ -304,22 +357,19 @@ export const DashboardModule: React.FC<{
             </span>
           </div>
           <div className="space-y-2.5">
-            {PILLAR_LIST.filter((p) =>
+            {pillarList.filter((p) =>
               state.settings.activePillars.includes(p.id)
             ).map((pillar) => {
-              const score = pillarScores[pillar.id];
+              const score = pillarScores[pillar.id] ?? 0;
               return (
                 <div key={pillar.id}>
-                  <div className="flex justify-between text-xs font-medium mb-1.5">
+                  <div className="flex justify-between text-xs font-medium mb-1">
                     <span className="text-zeqon-ink">{pillar.label}</span>
                     <span className="font-semibold text-zeqon-muted tabular-nums">
                       {score}%
                     </span>
                   </div>
-                  <ProgressTrack
-                    percent={score}
-                    height="sm"
-                  />
+                  <ProgressTrack percent={score} height="sm" />
                 </div>
               );
             })}
@@ -329,7 +379,7 @@ export const DashboardModule: React.FC<{
         <div className="lg:col-span-3 flex flex-col gap-4">
           <div className="liquid-glass rounded-2xl p-4 flex-1 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between mb-2.5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-warm">
                   Priority Gap
                 </span>
@@ -337,7 +387,7 @@ export const DashboardModule: React.FC<{
               </div>
               {topGap ? (
                 <>
-                  <h4 className="text-sm font-semibold text-zeqon-ink mb-1.5">
+                  <h4 className="text-sm font-semibold text-zeqon-ink mb-1">
                     {topGap.title}
                   </h4>
                   <p className="text-xs text-zeqon-muted leading-relaxed">
@@ -352,7 +402,7 @@ export const DashboardModule: React.FC<{
             </div>
             <button
               onClick={() => onNavigate('gaps')}
-              className="mt-4 w-full neu-btn py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
+              className="mt-3 w-full neu-btn py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
             >
               Open Gaps Engine
             </button>
@@ -361,7 +411,11 @@ export const DashboardModule: React.FC<{
           <div className="neu-card rounded-2xl p-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle flex items-center gap-1.5">
-                <GlossIcon name="compass" size={14} className="text-zeqon-muted" />
+                <GlossIcon
+                  name="compass"
+                  size={14}
+                  className="text-zeqon-muted"
+                />
                 Next Goal
               </span>
               <button
@@ -371,9 +425,9 @@ export const DashboardModule: React.FC<{
                 All
               </button>
             </div>
-            {state.goals[0] && (
+            {state.goals[0] ? (
               <>
-                <p className="text-xs font-semibold text-zeqon-ink mb-2.5">
+                <p className="text-xs font-semibold text-zeqon-ink mb-2">
                   {state.goals[0].title}
                 </p>
                 <ProgressTrack
@@ -385,6 +439,10 @@ export const DashboardModule: React.FC<{
                   height="sm"
                 />
               </>
+            ) : (
+              <p className="text-xs text-zeqon-muted">
+                No active goal yet. Set a target in Goals.
+              </p>
             )}
           </div>
         </div>

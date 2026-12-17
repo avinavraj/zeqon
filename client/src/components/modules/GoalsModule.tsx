@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST } from '../../data/seedData';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
 
 export const GoalsModule: React.FC = () => {
-  const { state, toggleMilestone, addGoal, deleteGoal } = useZeqon();
+  const { state, pillarList, toggleMilestone, addGoal, deleteGoal } = useZeqon();
   const [showForm, setShowForm] = useState(false);
 
   const [title, setTitle] = useState('');
-  const [pillar, setPillar] = useState<LifePillar>('business');
+  const [pillar, setPillar] = useState<LifePillar>(
+    () => pillarList[0]?.id ?? 'physical'
+  );
   const [targetDate, setTargetDate] = useState('2027-02-01');
   const [xpReward, setXpReward] = useState(250);
   const [milestonesText, setMilestonesText] = useState(
@@ -22,7 +23,9 @@ export const GoalsModule: React.FC = () => {
     if (!title.trim()) return;
     addGoal({
       title: title.trim(),
-      pillar,
+      pillar: pillarList.some((p) => p.id === pillar)
+        ? pillar
+        : pillarList[0]?.id ?? 'physical',
       targetDate,
       xpReward: Number(xpReward) || 200,
       milestones: milestonesText.split('\n'),
@@ -75,7 +78,7 @@ export const GoalsModule: React.FC = () => {
               onChange={(e) => setPillar(e.target.value as LifePillar)}
               className="w-full neu-inset rounded-2xl px-3.5 py-2.5 text-sm text-zeqon-ink outline-none"
             >
-              {PILLAR_LIST.map((p) => (
+              {pillarList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
                 </option>
@@ -130,6 +133,25 @@ export const GoalsModule: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {state.goals.length === 0 && (
+          <div className="lg:col-span-2 neu-card rounded-2xl p-8 text-center space-y-2.5">
+            <p className="font-serif text-lg text-zeqon-ink">
+              No goals locked yet
+            </p>
+            <p className="text-xs text-zeqon-muted max-w-md mx-auto">
+              Create your first milestone-driven goal across Physical, Skill, or
+              Business pillars.
+            </p>
+            <button
+              onClick={() => setShowForm(true)}
+              className="neu-action px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <GlossIcon name="plus" size={14} />
+              Create First Goal
+            </button>
+          </div>
+        )}
+
         {state.goals.map((goal) => {
           const doneCount = goal.milestones.filter((m) => m.done).length;
           const pct =

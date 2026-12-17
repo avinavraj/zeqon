@@ -1,29 +1,68 @@
 import React, { useMemo, useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
-import { PILLAR_LIST } from '../../data/seedData';
-import { LifePillar } from '../../types/zeqon';
+import { Habit, LifePillar } from '../../types/zeqon';
+import {
+  formatMonthYear,
+  getCalendarMonthDays,
+  getRolling7Days,
+  toMonthKey,
+} from '../../utils/dateUtils';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
-
-const DAY_COLUMNS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
 
 export const HabitsModule: React.FC = () => {
   const {
     state,
-    toggleHabitDay,
+    pillarList,
+    toggleHabitDate,
     checkAllHabitsToday,
     addHabit,
+    updateHabit,
     deleteHabit,
   } = useZeqon();
 
+  const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [filter, setFilter] = useState<LifePillar | 'all'>('all');
   const [query, setQuery] = useState('');
 
+  const rolling7 = useMemo(() => getRolling7Days(), []);
+  const monthDays = useMemo(() => getCalendarMonthDays(), []);
+  const monthLabel = useMemo(() => formatMonthYear(), []);
+  const monthKey = useMemo(() => toMonthKey(), []);
+
   // Quick-add spreadsheet row state
   const [newTitle, setNewTitle] = useState('');
-  const [newPillar, setNewPillar] = useState<LifePillar>('discipline');
+  const [newPillar, setNewPillar] = useState<LifePillar>(
+    () => pillarList[0]?.id ?? 'physical'
+  );
   const [newXp, setNewXp] = useState(25);
   const [newCue, setNewCue] = useState('');
+
+  // Inline row edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCue, setEditCue] = useState('');
+  const [editPillar, setEditPillar] = useState<LifePillar>('discipline');
+  const [editXp, setEditXp] = useState(25);
+
+  const startEdit = (h: Habit) => {
+    setEditingId(h.id);
+    setEditTitle(h.title);
+    setEditCue(h.cue ?? '');
+    setEditPillar(h.pillar);
+    setEditXp(h.xp);
+  };
+
+  const saveEdit = () => {
+    if (!editingId || !editTitle.trim()) return;
+    updateHabit(editingId, {
+      title: editTitle.trim(),
+      cue: editCue.trim() || undefined,
+      pillar: editPillar,
+      xp: Math.max(5, Number(editXp) || 25),
+    });
+    setEditingId(null);
+  };
 
   const visibleHabits = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -64,7 +103,9 @@ export const HabitsModule: React.FC = () => {
     if (!newTitle.trim()) return;
     addHabit({
       title: newTitle.trim(),
-      pillar: newPillar,
+      pillar: pillarList.some((p) => p.id === newPillar)
+        ? newPillar
+        : pillarList[0]?.id ?? 'physical',
       xp: Math.max(5, Number(newXp) || 25),
       targetDaysPerWeek: 6,
       cue: newCue.trim() || undefined,
@@ -78,20 +119,48 @@ export const HabitsModule: React.FC = () => {
       <ModuleHeader
         eyebrow="Habit Matrix"
         title="Habit Tracker"
-        subtitle="Sheet-style check-in built for 10–20+ daily habits. Click any day cell to toggle completion or append a row below."
+        subtitle="Sheet-style check-in built for 10–20+ daily habits. Click any day cell to toggle or edit any habit inline."
         actions={
-          <button
-            onClick={checkAllHabitsToday}
-            disabled={completedToday === state.habits.length}
-            className={`px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2 ${
-              completedToday === state.habits.length
-                ? 'neu-inset text-zeqon-subtle cursor-default'
-                : 'neu-btn text-zeqon-accent'
-            }`}
-          >
-            <GlossIcon name="calendar-check" size={15} />
-            Check All Today
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="neu-inset rounded-xl p-1 flex gap-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('week')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold ${
+                  viewMode === 'week'
+                    ? 'neu-card text-zeqon-accent'
+                    : 'text-zeqon-muted hover:text-zeqon-ink'
+                }`}
+              >
+                7D Week
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('month')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold ${
+                  viewMode === 'month'
+                    ? 'neu-card text-zeqon-accent'
+                    : 'text-zeqon-muted hover:text-zeqon-ink'
+                }`}
+              >
+                {monthLabel}
+              </button>
+            </div>
+            <button
+              onClick={checkAllHabitsToday}
+              disabled={
+                state.habits.length === 0 || completedToday === state.habits.length
+              }
+              className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 ${
+                state.habits.length === 0 || completedToday === state.habits.length
+                  ? 'neu-inset text-zeqon-subtle cursor-default'
+                  : 'neu-btn text-zeqon-accent'
+              }`}
+            >
+              <GlossIcon name="calendar-check" size={15} />
+              Check All Today
+            </button>
+          </div>
         }
       />
 
@@ -128,17 +197,25 @@ export const HabitsModule: React.FC = () => {
           </div>
 
           <div className="md:col-span-3">
-            <ProgressTrack percent={pctToday} color="var(--accent-primary)" height="sm" />
+            <ProgressTrack
+              percent={pctToday}
+              color="var(--accent-primary)"
+              height="sm"
+            />
           </div>
 
           <div className="md:col-span-4">
             <div className="neu-inset rounded-2xl px-3.5 py-2 flex items-center gap-2">
-              <GlossIcon name="search" size={14} className="text-zeqon-subtle flex-shrink-0" />
+              <GlossIcon
+                name="search"
+                size={14}
+                className="text-zeqon-subtle flex-shrink-0"
+              />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter 10–20 habits..."
+                placeholder="Filter habits..."
                 className="w-full bg-transparent text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
               />
             </div>
@@ -149,21 +226,17 @@ export const HabitsModule: React.FC = () => {
           <button
             onClick={() => setFilter('all')}
             className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
-              filter === 'all'
-                ? 'neu-action'
-                : 'neu-btn text-zeqon-muted'
+              filter === 'all' ? 'neu-action' : 'neu-btn text-zeqon-muted'
             }`}
           >
             All ({state.habits.length})
           </button>
-          {PILLAR_LIST.map((p) => (
+          {pillarList.map((p) => (
             <button
               key={p.id}
               onClick={() => setFilter(p.id)}
               className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                filter === p.id
-                  ? 'neu-action'
-                  : 'neu-btn text-zeqon-muted'
+                filter === p.id ? 'neu-action' : 'neu-btn text-zeqon-muted'
               }`}
             >
               {p.label}
@@ -172,38 +245,71 @@ export const HabitsModule: React.FC = () => {
         </div>
       </div>
 
-      {/* Google Sheets–style Habit Matrix */}
+      {/* Google Sheets-style Habit Matrix */}
       <div className="neu-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left min-w-[820px]">
+          <table className="w-full border-collapse text-left min-w-[840px]">
             <thead>
               <tr className="border-b border-black/[0.07] dark:border-white/[0.07] bg-black/[0.02] dark:bg-white/[0.02] text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 <th className="py-3 pl-4 pr-2 w-10 text-center">#</th>
-                <th className="py-3 px-3">Habit</th>
+                <th className="py-3 px-3 min-w-[200px]">Habit</th>
                 <th className="py-3 px-3 w-28">Pillar</th>
                 <th className="py-3 px-2 w-16 text-right">XP</th>
-                {DAY_COLUMNS.map((day, idx) => (
-                  <th
-                    key={day}
-                    className={`py-3 px-1.5 w-12 text-center ${
-                      idx === 6
-                        ? 'text-zeqon-accent bg-black/[0.025] dark:bg-white/[0.03]'
-                        : ''
-                    }`}
-                  >
-                    {day}
-                  </th>
-                ))}
+                {viewMode === 'week'
+                  ? rolling7.map((d) => (
+                      <th
+                        key={d.key}
+                        className={`py-2.5 px-1.5 w-12 text-center ${
+                          d.isToday
+                            ? 'text-zeqon-accent bg-black/[0.025] dark:bg-white/[0.03]'
+                            : ''
+                        }`}
+                      >
+                        <div className="leading-tight">{d.shortLabel}</div>
+                        <div className="text-[9px] font-medium opacity-75 tabular-nums">
+                          {d.dayNum}
+                        </div>
+                      </th>
+                    ))
+                  : monthDays.map((d) => (
+                      <th
+                        key={d.key}
+                        className={`py-2.5 px-0.5 w-8 text-center text-[10px] tabular-nums ${
+                          d.isToday
+                            ? 'text-zeqon-accent bg-black/[0.025] dark:bg-white/[0.03]'
+                            : ''
+                        }`}
+                      >
+                        {d.dayNum}
+                      </th>
+                    ))}
                 <th className="py-3 px-3 w-20 text-center">Streak</th>
-                <th className="py-3 px-3 w-20 text-right">Rate</th>
-                <th className="py-3 pl-2 pr-4 w-10" />
+                <th className="py-3 px-3 w-16 text-right">
+                  {viewMode === 'week' ? '7D' : 'Mo'}
+                </th>
+                <th className="py-3 pl-2 pr-4 w-20" />
               </tr>
             </thead>
 
             <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.05]">
               {visibleHabits.map((habit, rowIdx) => {
-                const hits = habit.history7d.filter(Boolean).length;
-                const ratePct = Math.round((hits / 7) * 100);
+                const dates = habit.completedDates ?? [];
+                const elapsedMonthDays = Math.max(
+                  1,
+                  monthDays.filter((d) => !d.isFuture).length
+                );
+                const monthHits = dates.filter((d) =>
+                  d.startsWith(monthKey)
+                ).length;
+                const weekHits = habit.history7d.filter(Boolean).length;
+                const ratePct =
+                  viewMode === 'week'
+                    ? Math.round((weekHits / 7) * 100)
+                    : Math.min(
+                        100,
+                        Math.round((monthHits / elapsedMonthDays) * 100)
+                      );
+                const isEditing = editingId === habit.id;
 
                 return (
                   <tr
@@ -215,64 +321,158 @@ export const HabitsModule: React.FC = () => {
                     </td>
 
                     <td className="py-2 px-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-[13px] font-medium ${
-                            habit.completedToday
-                              ? 'text-zeqon-muted'
-                              : 'text-zeqon-ink'
-                          }`}
-                        >
-                          {habit.title}
-                        </span>
-                        {habit.cue && (
-                          <span className="text-[10px] text-zeqon-subtle hidden sm:inline flex-shrink-0">
-                            {habit.cue}
+                      {isEditing ? (
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={editTitle}
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveEdit();
+                              if (e.key === 'Escape') setEditingId(null);
+                            }}
+                            className="flex-1 neu-inset rounded-lg px-2.5 py-1 text-xs text-zeqon-ink outline-none"
+                            autoFocus
+                          />
+                          <input
+                            type="text"
+                            value={editCue}
+                            onChange={(e) => setEditCue(e.target.value)}
+                            placeholder="Cue"
+                            className="w-24 neu-inset rounded-lg px-2 py-1 text-xs text-zeqon-ink outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[13px] font-medium ${
+                              habit.completedToday
+                                ? 'text-zeqon-muted'
+                                : 'text-zeqon-ink'
+                            }`}
+                          >
+                            {habit.title}
                           </span>
-                        )}
-                      </div>
+                          {habit.cue && (
+                            <span className="text-[10px] text-zeqon-subtle hidden sm:inline flex-shrink-0">
+                              {habit.cue}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-2 px-3">
-                      <PillarBadge pillar={habit.pillar} compact />
+                      {isEditing ? (
+                        <select
+                          value={editPillar}
+                          onChange={(e) =>
+                            setEditPillar(e.target.value as LifePillar)
+                          }
+                          className="neu-inset rounded-lg px-2 py-1 text-[11px] text-zeqon-ink outline-none"
+                        >
+                          {pillarList.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.shortLabel}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <PillarBadge pillar={habit.pillar} compact />
+                      )}
                     </td>
 
                     <td className="py-2 px-2 text-right text-xs font-medium text-zeqon-muted tabular-nums">
-                      +{habit.xp}
+                      {isEditing ? (
+                        <input
+                          type="number"
+                          min={5}
+                          max={200}
+                          value={editXp}
+                          onChange={(e) => setEditXp(Number(e.target.value))}
+                          className="w-14 neu-inset rounded-lg px-1.5 py-1 text-xs text-right text-zeqon-ink outline-none tabular-nums"
+                        />
+                      ) : (
+                        `+${habit.xp}`
+                      )}
                     </td>
 
-                    {habit.history7d.map((checked, dayIdx) => {
-                      const isTodayCol = dayIdx === 6;
-                      return (
-                        <td
-                          key={dayIdx}
-                          className={`py-1.5 px-1.5 text-center ${
-                            isTodayCol
-                              ? 'bg-black/[0.025] dark:bg-white/[0.03]'
-                              : ''
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => toggleHabitDay(habit.id, dayIdx)}
-                            aria-label={`${habit.title} — ${DAY_COLUMNS[dayIdx]}`}
-                            className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center transition-all ${
-                              checked
-                                ? isTodayCol
-                                  ? 'habit-checked-today shadow-sm'
-                                  : 'habit-checked-past'
-                                : isTodayCol
-                                ? 'neu-btn text-transparent hover:border-zeqon-accent'
-                                : 'neu-inset text-transparent opacity-70 hover:opacity-100'
-                            }`}
-                          >
-                            {checked && (
-                              <GlossIcon name="check" size={15} strokeWidth={15} />
-                            )}
-                          </button>
-                        </td>
-                      );
-                    })}
+                    {viewMode === 'week'
+                      ? rolling7.map((d) => {
+                          const checked = dates.includes(d.key);
+                          return (
+                            <td
+                              key={d.key}
+                              className={`py-1.5 px-1.5 text-center ${
+                                d.isToday
+                                  ? 'bg-black/[0.025] dark:bg-white/[0.03]'
+                                  : ''
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => toggleHabitDate(habit.id, d.key)}
+                                aria-label={`${habit.title} — ${d.key}`}
+                                className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center transition-all ${
+                                  checked
+                                    ? d.isToday
+                                      ? 'habit-checked-today shadow-sm'
+                                      : 'habit-checked-past'
+                                    : d.isToday
+                                    ? 'neu-btn text-transparent hover:border-zeqon-accent'
+                                    : 'neu-inset text-transparent opacity-70 hover:opacity-100'
+                                }`}
+                              >
+                                {checked && (
+                                  <GlossIcon
+                                    name="check"
+                                    size={15}
+                                    strokeWidth={15}
+                                  />
+                                )}
+                              </button>
+                            </td>
+                          );
+                        })
+                      : monthDays.map((d) => {
+                          const checked = dates.includes(d.key);
+                          return (
+                            <td
+                              key={d.key}
+                              className={`py-1.5 px-0.5 text-center ${
+                                d.isToday
+                                  ? 'bg-black/[0.025] dark:bg-white/[0.03]'
+                                  : ''
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                disabled={d.isFuture}
+                                onClick={() => toggleHabitDate(habit.id, d.key)}
+                                aria-label={`${habit.title} — ${d.key}`}
+                                className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center transition-all ${
+                                  d.isFuture
+                                    ? 'opacity-20 cursor-not-allowed neu-inset'
+                                    : checked
+                                    ? d.isToday
+                                      ? 'habit-checked-today shadow-sm'
+                                      : 'habit-checked-past'
+                                    : d.isToday
+                                    ? 'neu-btn text-transparent'
+                                    : 'neu-inset text-transparent opacity-65 hover:opacity-100'
+                                }`}
+                              >
+                                {checked && (
+                                  <GlossIcon
+                                    name="check"
+                                    size={12}
+                                    strokeWidth={16}
+                                  />
+                                )}
+                              </button>
+                            </td>
+                          );
+                        })}
 
                     <td className="py-2 px-3 text-center">
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-zeqon-warm tabular-nums">
@@ -296,24 +496,71 @@ export const HabitsModule: React.FC = () => {
                     </td>
 
                     <td className="py-2 pl-2 pr-4 text-right">
-                      <button
-                        onClick={() => deleteHabit(habit.id)}
-                        className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-warm transition-all"
-                        title="Delete row"
-                      >
-                        <GlossIcon name="trash" size={14} />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        {isEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={saveEdit}
+                              className="px-2 py-1 rounded-lg neu-action text-[10px] font-semibold"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="p-1 text-zeqon-subtle hover:text-zeqon-ink"
+                              title="Cancel"
+                            >
+                              <GlossIcon name="close" size={13} />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => startEdit(habit)}
+                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-accent transition-all"
+                              title="Edit habit"
+                            >
+                              <GlossIcon name="sliders" size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteHabit(habit.id)}
+                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-warm transition-all"
+                              title="Delete row"
+                            >
+                              <GlossIcon name="trash" size={14} />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
               })}
+
+              {visibleHabits.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={viewMode === 'week' ? 14 : 7 + monthDays.length}
+                    className="py-8 text-center text-xs text-zeqon-muted"
+                  >
+                    No habits yet. Add your first habit row below.
+                  </td>
+                </tr>
+              )}
 
               {/* Inline Spreadsheet Quick-Add Row */}
               <tr className="bg-black/[0.015] dark:bg-white/[0.015]">
                 <td className="py-2.5 pl-4 pr-2 text-center text-zeqon-accent">
                   <GlossIcon name="plus" size={14} className="mx-auto" />
                 </td>
-                <td colSpan={12} className="py-2 px-3 pr-4">
+                <td
+                  colSpan={viewMode === 'week' ? 13 : 6 + monthDays.length}
+                  className="py-2 px-3 pr-4"
+                >
                   <form
                     onSubmit={handleQuickAdd}
                     className="flex flex-wrap sm:flex-nowrap items-center gap-2.5"
@@ -337,7 +584,7 @@ export const HabitsModule: React.FC = () => {
                       onChange={(e) => setNewPillar(e.target.value as LifePillar)}
                       className="neu-inset rounded-xl px-2.5 py-1.5 text-xs text-zeqon-ink outline-none"
                     >
-                      {PILLAR_LIST.map((p) => (
+                      {pillarList.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.label}
                         </option>
