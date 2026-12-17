@@ -16,12 +16,8 @@ const safeText = (min: number, max: number) =>
 
 export const passwordPolicySchema = z
   .string()
-  .min(8, 'Password must be at least 8 characters.')
-  .max(128, 'Password must be 128 characters or fewer.')
-  .refine(
-    (val) => /[a-zA-Z]/.test(val) && /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(val),
-    'Password must include at least one letter and one number or symbol.'
-  );
+  .min(1, 'Password is required.')
+  .max(128, 'Password must be 128 characters or fewer.');
 
 export const signupSchema = z.object({
   email: z.string().trim().toLowerCase().email('Please enter a valid email.').max(254),

@@ -38,11 +38,6 @@ export const AuthPage: React.FC = () => {
       return;
     }
 
-    if (tab === 'signup' && password.length < 8) {
-      setError('Password must be at least 8 characters (include a letter & number).');
-      return;
-    }
-
     setSubmitting(true);
     try {
       if (tab === 'login') {
@@ -168,7 +163,7 @@ export const AuthPage: React.FC = () => {
                     type="text"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Avinav"
+                    placeholder="Your name"
                     required
                     className="w-full neu-inset rounded-xl px-3 py-2.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
                   />
@@ -181,7 +176,7 @@ export const AuthPage: React.FC = () => {
                     type="text"
                     value={handle}
                     onChange={(e) => setHandle(e.target.value)}
-                    placeholder="@avinav"
+                    placeholder="@username"
                     className="w-full neu-inset rounded-xl px-3 py-2.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
                   />
                 </div>
@@ -214,12 +209,8 @@ export const AuthPage: React.FC = () => {
                 }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={
-                  tab === 'signup'
-                    ? 'Min 8 chars (letter + number)'
-                    : '••••••••'
-                }
-                minLength={tab === 'signup' ? 8 : 1}
+                placeholder="••••••••"
+                minLength={1}
                 required
                 className="w-full neu-inset rounded-xl px-3.5 py-2.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
               />
