@@ -3,6 +3,7 @@ import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
 import { PILLAR_LIST, PILLARS } from '../../data/seedData';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
+import { ZeqonLogo } from '../icons/ZeqonLogo';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
 
 export const DashboardModule: React.FC<{
@@ -52,7 +53,7 @@ export const DashboardModule: React.FC<{
         <div className="xl:col-span-8 liquid-glass rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-2 max-w-md">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase tracking-wider text-zeqon-accent">
-              <GlossIcon name="sparkles" size={12} />
+              <ZeqonLogo size={12} />
               Level {rank.level} • {rank.tier}
             </div>
             <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink leading-snug">

@@ -3,6 +3,7 @@ import { getRankTitle, useZeqon } from '../context/ZeqonContext';
 import { ModuleId } from '../types/zeqon';
 import { GlossIcon } from './icons/GlossIcon';
 import { GlossIconName } from './icons/glosslineData';
+import { ZeqonLogo } from './icons/ZeqonLogo';
 
 interface NavItem {
   id: ModuleId;
@@ -73,9 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="flex items-center gap-2.5 text-left"
           >
             <div className="w-8 h-8 rounded-xl neu-card flex items-center justify-center flex-shrink-0">
-              <span className="font-serif text-base font-bold text-zeqon-accent">
-                Z
-              </span>
+              <ZeqonLogo size={21} className="text-zeqon-accent" />
             </div>
             {!collapsed && (
               <div>

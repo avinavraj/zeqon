@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { GlossIcon } from './components/icons/GlossIcon';
+import { ZeqonLogo } from './components/icons/ZeqonLogo';
 import { Sidebar } from './components/Sidebar';
 import { ModuleSkeleton } from './components/ui/Primitives';
 import { ZeqonProvider, useZeqon } from './context/ZeqonContext';
@@ -93,6 +94,7 @@ const ZeqonShell: React.FC = () => {
             >
               <GlossIcon name="menu" size={16} />
             </button>
+            <ZeqonLogo size={22} className="text-zeqon-accent" />
             <span className="font-serif text-xl text-zeqon-ink">Zeqon</span>
           </div>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-accent">
