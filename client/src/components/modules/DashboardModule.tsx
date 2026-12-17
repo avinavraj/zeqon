@@ -132,7 +132,7 @@ export const DashboardModule: React.FC<{
               return (
                 <div
                   key={member.id}
-                  className={`flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl transition-colors duration-75 ${
                     isMe ? 'neu-highlight' : 'neu-inset'
                   }`}
                 >
@@ -307,7 +307,7 @@ export const DashboardModule: React.FC<{
                 <button
                   key={habit.id}
                   onClick={() => toggleHabitToday(habit.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-75 ${
                     habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
                   }`}
                 >

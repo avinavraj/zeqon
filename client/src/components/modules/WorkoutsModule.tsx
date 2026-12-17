@@ -187,7 +187,7 @@ export const WorkoutsModule: React.FC = () => {
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`py-2 rounded-xl text-xs font-semibold capitalize transition-all ${
+                className={`py-2 rounded-xl text-xs font-semibold capitalize transition-colors duration-75 ${
                   category === cat
                     ? 'neu-card text-zeqon-accent'
                     : 'text-zeqon-muted hover:text-zeqon-ink'

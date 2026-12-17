@@ -106,7 +106,7 @@ export const AchievementsModule: React.FC = () => {
               <button
                 key={c.id}
                 onClick={() => setCatFilter(c.id)}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${
                   catFilter === c.id
                     ? 'neu-action'
                     : 'neu-btn text-zeqon-muted hover:text-zeqon-ink'
@@ -130,7 +130,7 @@ export const AchievementsModule: React.FC = () => {
           return (
             <div
               key={def.id}
-              className={`rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all ${
+              className={`rounded-2xl p-4 flex flex-col justify-between gap-3 transition-colors duration-100 ${
                 unlocked ? 'neu-card' : 'neu-card opacity-75'
               }`}
             >

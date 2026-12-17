@@ -122,7 +122,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="button"
               onClick={() => switchTab('login')}
-              className={`py-2 rounded-xl text-xs font-semibold transition-all ${
+              className={`py-2 rounded-xl text-xs font-semibold transition-colors duration-75 ${
                 tab === 'login'
                   ? 'bg-zeqon-accent text-white shadow-sm'
                   : 'text-zeqon-muted hover:text-zeqon-ink'
@@ -133,7 +133,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="button"
               onClick={() => switchTab('signup')}
-              className={`py-2 rounded-xl text-xs font-semibold transition-all ${
+              className={`py-2 rounded-xl text-xs font-semibold transition-colors duration-75 ${
                 tab === 'signup'
                   ? 'bg-zeqon-accent text-white shadow-sm'
                   : 'text-zeqon-muted hover:text-zeqon-ink'
@@ -235,7 +235,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full mt-1 rounded-xl py-2.5 px-4 bg-zeqon-accent hover:opacity-95 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
+              className="w-full mt-1 rounded-xl py-2.5 px-4 bg-zeqon-accent hover:opacity-95 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-opacity duration-100 shadow-sm"
             >
               <span>
                 {submitting

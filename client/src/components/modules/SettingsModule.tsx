@@ -253,7 +253,7 @@ export const SettingsModule: React.FC = () => {
                 return (
                   <div
                     key={p.id}
-                    className={`rounded-2xl p-3 space-y-2.5 transition-all ${
+                    className={`rounded-2xl p-3 space-y-2.5 transition-colors duration-100 ${
                       enabled ? 'neu-inset' : 'neu-inset opacity-55'
                     }`}
                   >

@@ -73,7 +73,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const sidebarBody = (
     <div
-      className={`h-full flex flex-col justify-between p-3.5 transition-all duration-300 ${
+      className={`h-full flex flex-col justify-between p-3.5 transition-[width] duration-150 ${
         collapsed ? 'w-[78px]' : 'w-[228px]'
       }`}
     >
@@ -159,7 +159,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="w-full h-1.5 rounded-full neu-inset overflow-hidden">
               <div
-                className="h-full rounded-full transition-all duration-500"
+                className="h-full rounded-full transition-[width] duration-300"
                 style={{
                   width: `${rank.levelProgressPct}%`,
                   backgroundColor: 'var(--accent-primary)',
@@ -181,7 +181,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </span>
             <div className="w-8 h-1 rounded-full neu-inset overflow-hidden">
               <div
-                className="h-full rounded-full transition-all duration-500"
+                className="h-full rounded-full transition-[width] duration-300"
                 style={{
                   width: `${rank.levelProgressPct}%`,
                   backgroundColor: 'var(--accent-primary)',
@@ -202,7 +202,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
                 title={collapsed ? item.label : undefined}
-                className={`flex items-center transition-all duration-150 ${
+                className={`flex items-center transition-colors duration-100 ${
                   collapsed
                     ? 'w-11 h-11 mx-auto justify-center rounded-xl'
                     : 'w-full justify-between px-3 py-2 rounded-xl text-[12.5px]'
@@ -343,7 +343,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex p-3">
           <div
-            className="fixed inset-0 bg-black/35 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/40"
             onClick={onCloseMobile}
           />
           <aside className="relative z-10 h-full neu-card rounded-3xl overflow-y-auto">

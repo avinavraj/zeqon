@@ -32,7 +32,7 @@ export const ProgressTrack: React.FC<{
       className={`w-full ${hClass} rounded-full neu-inset p-[1.5px] overflow-hidden`}
     >
       <div
-        className="h-full rounded-full transition-all duration-500 ease-out"
+        className="h-full rounded-full transition-[width] duration-300 ease-out"
         style={{
           width: `${clamped}%`,
           backgroundColor: color,

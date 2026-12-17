@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useZeqon } from '../context/ZeqonContext';
 import { ModuleId } from '../types/zeqon';
 import { GlossIcon } from './icons/GlossIcon';
@@ -29,10 +29,11 @@ export const CommandPalette: React.FC<{
   open: boolean;
   onClose: () => void;
   onNavigate: (id: ModuleId) => void;
-}> = ({ open, onClose, onNavigate }) => {
+}> = memo(({ open, onClose, onNavigate }) => {
   const { state, pillars, toggleHabitToday, updateSettings } = useZeqon();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (open) {
@@ -103,6 +104,11 @@ export const CommandPalette: React.FC<{
     }
   }, [items.length, selectedIdx]);
 
+  useEffect(() => {
+    if (!open) return;
+    itemRefs.current[selectedIdx]?.scrollIntoView({ block: 'nearest' });
+  }, [open, selectedIdx]);
+
   if (!open) return null;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -127,7 +133,7 @@ export const CommandPalette: React.FC<{
       onKeyDown={handleKeyDown}
     >
       <div
-        className="fixed inset-0 bg-black/45 backdrop-blur-sm"
+        className="fixed inset-0 bg-black/45"
         onClick={onClose}
       />
       <div className="relative z-10 w-full max-w-lg liquid-glass-strong rounded-2xl overflow-hidden animate-enter">
@@ -160,11 +166,18 @@ export const CommandPalette: React.FC<{
               return (
                 <button
                   key={item.id}
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
                   type="button"
-                  onMouseEnter={() => setSelectedIdx(idx)}
+                  onMouseEnter={() => {
+                    if (selectedIdx !== idx) setSelectedIdx(idx);
+                  }}
                   onClick={item.run}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-all ${
-                    selected ? 'neu-inset text-zeqon-ink' : 'text-zeqon-muted'
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left ${
+                    selected
+                      ? 'bg-black/[0.06] dark:bg-white/[0.09] text-zeqon-ink'
+                      : 'text-zeqon-muted'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -192,4 +205,4 @@ export const CommandPalette: React.FC<{
       </div>
     </div>
   );
-};
+});

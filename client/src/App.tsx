@@ -1,4 +1,4 @@
-import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
+import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AuthPage } from './components/AuthPage';
 import { CommandPalette } from './components/CommandPalette';
 import { NeonRealtimeSync } from './components/NeonRealtimeSync';
@@ -113,6 +113,9 @@ const ZeqonShell: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { toastMessage, dismissToast } = useZeqon();
 
+  const handleClosePalette = useCallback(() => setPaletteOpen(false), []);
+  const handleOpenPalette = useCallback(() => setPaletteOpen(true), []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -150,7 +153,7 @@ const ZeqonShell: React.FC = () => {
       <Sidebar
         activeModule={activeModule}
         onSelect={setActiveModule}
-        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenPalette={handleOpenPalette}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
@@ -187,7 +190,7 @@ const ZeqonShell: React.FC = () => {
 
       <CommandPalette
         open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
+        onClose={handleClosePalette}
         onNavigate={setActiveModule}
       />
 

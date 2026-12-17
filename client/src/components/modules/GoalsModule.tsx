@@ -162,7 +162,7 @@ export const GoalsModule: React.FC = () => {
           return (
             <div
               key={goal.id}
-              className={`rounded-2xl p-4 sm:p-5 transition-all ${
+              className={`rounded-2xl p-4 sm:p-5 transition-colors duration-100 ${
                 goal.status === 'completed'
                   ? 'liquid-glass'
                   : 'neu-card neu-card-hover'
@@ -217,7 +217,7 @@ export const GoalsModule: React.FC = () => {
                   <button
                     key={ms.id}
                     onClick={() => toggleMilestone(goal.id, ms.id)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left text-xs font-medium transition-all ${
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left text-xs font-medium transition-colors duration-75 ${
                       ms.done ? 'neu-inset text-zeqon-subtle' : 'neu-btn text-zeqon-ink'
                     }`}
                   >

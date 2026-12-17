@@ -225,7 +225,7 @@ export const HabitsModule: React.FC = () => {
         <div className="flex flex-wrap gap-1.5 pt-1">
           <button
             onClick={() => setFilter('all')}
-            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${
               filter === 'all' ? 'neu-action' : 'neu-btn text-zeqon-muted'
             }`}
           >
@@ -235,7 +235,7 @@ export const HabitsModule: React.FC = () => {
             <button
               key={p.id}
               onClick={() => setFilter(p.id)}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${
                 filter === p.id ? 'neu-action' : 'neu-btn text-zeqon-muted'
               }`}
             >
@@ -413,7 +413,7 @@ export const HabitsModule: React.FC = () => {
                                 type="button"
                                 onClick={() => toggleHabitDate(habit.id, d.key)}
                                 aria-label={`${habit.title} — ${d.key}`}
-                                className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center transition-all ${
+                                className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center transition-colors duration-75 ${
                                   checked
                                     ? d.isToday
                                       ? 'habit-checked-today shadow-sm'
@@ -450,7 +450,7 @@ export const HabitsModule: React.FC = () => {
                                 disabled={d.isFuture}
                                 onClick={() => toggleHabitDate(habit.id, d.key)}
                                 aria-label={`${habit.title} — ${d.key}`}
-                                className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center transition-all ${
+                                className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center transition-colors duration-75 ${
                                   d.isFuture
                                     ? 'opacity-20 cursor-not-allowed neu-inset'
                                     : checked
@@ -520,7 +520,7 @@ export const HabitsModule: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => startEdit(habit)}
-                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-accent transition-all"
+                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-accent transition-opacity duration-100"
                               title="Edit habit"
                             >
                               <GlossIcon name="sliders" size={13} />
@@ -528,7 +528,7 @@ export const HabitsModule: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => deleteHabit(habit.id)}
-                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-warm transition-all"
+                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-warm transition-opacity duration-100"
                               title="Delete row"
                             >
                               <GlossIcon name="trash" size={14} />

@@ -101,7 +101,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
 
               <div className="w-full max-w-[34px] h-[118px] rounded-xl neu-inset p-1 flex items-end overflow-hidden">
                 <div
-                  className="w-full rounded-lg transition-all duration-300"
+                  className="w-full rounded-lg transition-[height,background-color] duration-200"
                   style={{
                     height: `${heightPct}%`,
                     backgroundColor: bar.isToday
@@ -306,7 +306,7 @@ export const DistributionPieChart: React.FC<DistributionPieChartProps> = ({
                 onMouseLeave={() => setHoveredId(null)}
                 onFocus={() => setHoveredId(item.id)}
                 onBlur={() => setHoveredId(null)}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left transition-all rounded-lg ${
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 text-left transition-colors duration-75 rounded-lg ${
                   isFocused
                     ? 'neu-inset text-zeqon-ink'
                     : 'text-zeqon-muted hover:text-zeqon-ink'

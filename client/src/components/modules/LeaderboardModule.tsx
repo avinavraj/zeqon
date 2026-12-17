@@ -84,7 +84,7 @@ export const LeaderboardModule: React.FC = () => {
             <button
               key={key}
               onClick={() => setSortMode(key)}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors duration-75 ${
                 sortMode === key
                   ? 'neu-card text-zeqon-accent'
                   : 'text-zeqon-muted hover:text-zeqon-ink'
@@ -107,7 +107,7 @@ export const LeaderboardModule: React.FC = () => {
             return (
               <div
                 key={member.id}
-                className={`rounded-2xl px-4 py-3 transition-all ${
+                className={`rounded-2xl px-4 py-3 transition-colors duration-75 ${
                   isMe ? 'neu-highlight' : 'neu-card neu-card-hover'
                 }`}
               >
