@@ -70,7 +70,7 @@ export const LeaderboardModule: React.FC = () => {
             <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-subtle">
               {SORT_LABELS[sortMode]} Standing: #{activeRank} of 4
             </p>
-            <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink leading-tight">
+            <h2 className="font-bold tracking-tight text-xl sm:text-2xl text-zeqon-ink leading-tight">
               {activeRank === 1
                 ? `You lead the ${SORT_LABELS[sortMode]} board.`
                 : `${deltaToFirst.toLocaleString()} ${unitLabel} behind ${topMember.name}`}
@@ -114,7 +114,7 @@ export const LeaderboardModule: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-serif text-sm flex-shrink-0 tabular-nums ${
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0 tabular-nums ${
                         isMe
                           ? 'bg-white/15 text-white'
                           : index === 0
@@ -172,7 +172,7 @@ export const LeaderboardModule: React.FC = () => {
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 flex-shrink-0">
                     <div className="text-left sm:text-right">
                       <p
-                        className={`font-serif text-xl leading-none tabular-nums ${
+                        className={`font-bold tracking-tight text-xl leading-none tabular-nums ${
                           isMe ? 'text-white' : 'text-zeqon-ink'
                         }`}
                       >
@@ -233,7 +233,7 @@ export const LeaderboardModule: React.FC = () => {
                   size={15}
                   className="text-zeqon-accent"
                 />
-                <h3 className="font-serif text-lg text-zeqon-ink">
+                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
                   Head-to-Head
                 </h3>
               </div>
@@ -307,7 +307,7 @@ export const LeaderboardModule: React.FC = () => {
                 size={15}
                 className="text-zeqon-accent"
               />
-              <h3 className="font-serif text-lg text-zeqon-ink">
+              <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
                 Head-to-Head
               </h3>
             </div>

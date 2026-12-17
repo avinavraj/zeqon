@@ -48,7 +48,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             7-Day Velocity
           </p>
-          <h3 className="font-serif text-lg text-zeqon-ink">
+          <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
             Daily Habit XP & Consistency
           </h3>
         </div>
@@ -236,7 +236,7 @@ export const DistributionPieChart: React.FC<DistributionPieChartProps> = ({
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             Overall Balance
           </p>
-          <h3 className="font-serif text-lg text-zeqon-ink">
+          <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
             Transformation Progress
           </h3>
         </div>
@@ -282,7 +282,7 @@ export const DistributionPieChart: React.FC<DistributionPieChartProps> = ({
 
           {/* Clean Hollow Center Readout */}
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-6">
-            <span className="font-serif text-[28px] text-zeqon-ink leading-none tabular-nums">
+            <span className="font-bold tracking-tight text-[28px] text-zeqon-ink leading-none tabular-nums">
               {displayPct}%
             </span>
             <span className="text-[10px] font-medium text-zeqon-muted mt-1 truncate max-w-[78px]">

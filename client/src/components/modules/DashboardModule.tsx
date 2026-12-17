@@ -65,7 +65,7 @@ export const DashboardModule: React.FC<{
               <ZeqonLogo size={12} className="text-zeqon-accent" />
               Level {rank.level} • {rank.tier}
             </div>
-            <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink leading-snug">
+            <h2 className="font-bold tracking-tight text-xl sm:text-2xl text-zeqon-ink leading-snug">
               {dailyPct >= 100
                 ? 'Daily XP Target Locked.'
                 : `${Math.max(
@@ -267,7 +267,7 @@ export const DashboardModule: React.FC<{
         <div className="lg:col-span-5 neu-card rounded-2xl p-4">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <h3 className="font-serif text-lg text-zeqon-ink">
+              <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
                 Today’s Protocol
               </h3>
               {pinnedPillar && pillars[pinnedPillar] && (
@@ -349,7 +349,7 @@ export const DashboardModule: React.FC<{
 
         <div className="lg:col-span-4 neu-card rounded-2xl p-4">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-serif text-base text-zeqon-ink">
+            <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
               Life Pillar Balance
             </h3>
             <span className="text-[10.5px] font-semibold text-zeqon-subtle">

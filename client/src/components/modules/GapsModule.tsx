@@ -84,7 +84,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
           <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-subtle mb-0.5">
             Personal Target Progress
           </p>
-          <h2 className="font-serif text-xl sm:text-2xl text-zeqon-ink">
+          <h2 className="font-bold tracking-tight text-xl sm:text-2xl text-zeqon-ink">
             {state.benchmarks.length === 0
               ? 'No personal targets set yet'
               : `${avgAlignment}% closer to your targets`}
@@ -212,7 +212,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
                 size={15}
                 className="text-zeqon-accent"
               />
-              <h3 className="font-serif text-lg text-zeqon-ink">
+              <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
                 Where You Are vs. Target
               </h3>
             </div>
@@ -223,7 +223,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
 
           {state.benchmarks.length === 0 && (
             <div className="neu-card rounded-2xl p-6 text-center space-y-2">
-              <p className="font-serif text-base text-zeqon-ink">
+              <p className="font-semibold tracking-tight text-base text-zeqon-ink">
                 No personal targets yet
               </p>
               <p className="text-xs text-zeqon-muted max-w-md mx-auto">
@@ -339,7 +339,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
                 size={15}
                 className="text-zeqon-warm"
               />
-              <h3 className="font-serif text-lg text-zeqon-ink">
+              <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
                 What’s Slipping
               </h3>
             </div>
@@ -350,7 +350,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
 
           {detectedGaps.length === 0 ? (
             <div className="liquid-glass rounded-2xl p-6 text-center space-y-1.5">
-              <p className="font-serif text-base text-zeqon-ink">
+              <p className="font-semibold tracking-tight text-base text-zeqon-ink">
                 All Clear
               </p>
               <p className="text-xs text-zeqon-muted leading-relaxed">

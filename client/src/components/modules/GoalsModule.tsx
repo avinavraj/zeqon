@@ -135,7 +135,7 @@ export const GoalsModule: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {state.goals.length === 0 && (
           <div className="lg:col-span-2 neu-card rounded-2xl p-8 text-center space-y-2.5">
-            <p className="font-serif text-lg text-zeqon-ink">
+            <p className="font-semibold tracking-tight text-lg text-zeqon-ink">
               No goals locked yet
             </p>
             <p className="text-xs text-zeqon-muted max-w-md mx-auto">
@@ -182,7 +182,7 @@ export const GoalsModule: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <h3 className="font-serif text-xl text-zeqon-ink">
+                  <h3 className="font-semibold tracking-tight text-lg text-zeqon-ink">
                     {goal.title}
                   </h3>
                 </div>

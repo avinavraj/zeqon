@@ -53,7 +53,7 @@ export const ModuleHeader: React.FC<{
       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zeqon-subtle mb-0.5">
         {eyebrow}
       </p>
-      <h1 className="font-serif text-2xl sm:text-[26px] leading-tight tracking-tight text-zeqon-ink">
+      <h1 className="font-serif font-medium text-2xl sm:text-[26px] leading-tight tracking-tight text-zeqon-ink">
         {title}
       </h1>
       <p className="text-xs text-zeqon-muted mt-0.5 max-w-xl leading-relaxed">

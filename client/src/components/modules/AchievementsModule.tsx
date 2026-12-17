@@ -60,7 +60,7 @@ export const AchievementsModule: React.FC = () => {
             </div>
             <div>
               <div className="flex items-baseline gap-2.5">
-                <h2 className="font-serif text-xl text-zeqon-ink tabular-nums">
+                <h2 className="font-bold tracking-tight text-xl text-zeqon-ink tabular-nums">
                   {unlockedCount} / {achievementStatuses.length} Unlocked
                 </h2>
                 <span className="text-xs font-semibold text-zeqon-accent tabular-nums">
@@ -171,7 +171,7 @@ export const AchievementsModule: React.FC = () => {
                   </div>
 
                   <div className="min-w-0">
-                    <h3 className="font-serif text-base text-zeqon-ink leading-snug">
+                    <h3 className="font-semibold tracking-tight text-sm text-zeqon-ink leading-snug">
                       {def.title}
                     </h3>
                     <p className="text-xs text-zeqon-muted mt-0.5 leading-relaxed">

@@ -118,7 +118,7 @@ export const WorkoutsModule: React.FC = () => {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             Calisthenics Sessions
           </p>
-          <p className="font-serif text-2xl text-zeqon-ink mt-0.5 tabular-nums">
+          <p className="font-bold tracking-tight text-2xl text-zeqon-ink mt-0.5 tabular-nums">
             {caliCount}
           </p>
         </div>
@@ -126,7 +126,7 @@ export const WorkoutsModule: React.FC = () => {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             Yoga & Mobility
           </p>
-          <p className="font-serif text-2xl text-zeqon-ink mt-0.5 tabular-nums">
+          <p className="font-bold tracking-tight text-2xl text-zeqon-ink mt-0.5 tabular-nums">
             {yogaCount}
           </p>
         </div>
@@ -134,7 +134,7 @@ export const WorkoutsModule: React.FC = () => {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             Total Practice Time
           </p>
-          <p className="font-serif text-2xl text-zeqon-ink mt-0.5 tabular-nums">
+          <p className="font-bold tracking-tight text-2xl text-zeqon-ink mt-0.5 tabular-nums">
             {totalMins} min
           </p>
         </div>
@@ -174,7 +174,7 @@ export const WorkoutsModule: React.FC = () => {
           className="xl:col-span-5 liquid-glass rounded-2xl p-4 sm:p-5 space-y-3.5 h-fit"
         >
           <div className="flex items-center justify-between">
-            <h2 className="font-serif text-xl text-zeqon-ink">Log Session</h2>
+            <h2 className="font-semibold tracking-tight text-lg text-zeqon-ink">Log Session</h2>
             <span className="text-[11px] font-semibold text-zeqon-warm flex items-center gap-1">
               <GlossIcon name="chat-bolt" size={14} /> Auto-XP
             </span>
@@ -342,7 +342,7 @@ export const WorkoutsModule: React.FC = () => {
         {/* Session Logbook */}
         <div className="xl:col-span-7 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif text-xl text-zeqon-ink">Logbook</h3>
+            <h3 className="font-semibold tracking-tight text-lg text-zeqon-ink">Logbook</h3>
             <div className="neu-inset rounded-xl p-1 flex gap-1">
               {(['all', 'calisthenics', 'yoga'] as const).map((tab) => (
                 <button
@@ -362,7 +362,7 @@ export const WorkoutsModule: React.FC = () => {
 
           {visibleWorkouts.length === 0 && (
             <div className="neu-card rounded-2xl p-8 text-center space-y-1.5">
-              <p className="font-serif text-lg text-zeqon-ink">
+              <p className="font-semibold tracking-tight text-lg text-zeqon-ink">
                 No sessions logged yet
               </p>
               <p className="text-xs text-zeqon-muted">
@@ -391,7 +391,7 @@ export const WorkoutsModule: React.FC = () => {
                       {wo.intensity}
                     </span>
                   </div>
-                  <h3 className="font-serif text-xl text-zeqon-ink">
+                  <h3 className="font-semibold tracking-tight text-lg text-zeqon-ink">
                     {wo.title}
                   </h3>
                 </div>

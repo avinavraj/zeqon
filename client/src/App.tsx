@@ -80,7 +80,7 @@ class ModuleErrorBoundary extends Component<BoundaryProps, BoundaryState> {
           <p className="text-xs font-semibold uppercase tracking-wider text-zeqon-warm">
             Module Recovery
           </p>
-          <h2 className="font-serif text-xl text-zeqon-ink">
+          <h2 className="font-semibold tracking-tight text-xl text-zeqon-ink">
             Something went wrong loading this view.
           </h2>
           <p className="text-xs text-zeqon-muted">
@@ -167,7 +167,7 @@ const ZeqonShell: React.FC = () => {
               <GlossIcon name="menu" size={16} />
             </button>
             <ZeqonLogo size={22} className="text-zeqon-ink" />
-            <span className="font-serif text-xl text-zeqon-ink">Zeqon</span>
+            <span className="font-serif font-semibold text-xl text-zeqon-ink">Zeqon</span>
           </div>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle">
             {activeModule}

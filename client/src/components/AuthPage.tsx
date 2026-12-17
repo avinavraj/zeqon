@@ -105,7 +105,7 @@ export const AuthPage: React.FC = () => {
             <ZeqonLogo size={22} className="text-zeqon-ink" />
           </div>
           <div>
-            <h1 className="font-serif text-2xl tracking-tight text-zeqon-ink">
+            <h1 className="font-serif font-medium text-2xl tracking-tight text-zeqon-ink">
               {tab === 'login' ? 'Sign in to Zeqon' : 'Create your account'}
             </h1>
             <p className="text-xs text-zeqon-muted mt-0.5">

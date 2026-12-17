@@ -98,7 +98,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             {!collapsed && (
               <div>
-                <div className="font-serif text-lg leading-none tracking-tight text-zeqon-ink">
+                <div className="font-serif font-semibold text-lg leading-none tracking-tight text-zeqon-ink">
                   Zeqon
                 </div>
                 <div className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zeqon-subtle mt-0.5">

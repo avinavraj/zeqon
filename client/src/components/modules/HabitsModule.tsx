@@ -172,7 +172,7 @@ export const HabitsModule: React.FC = () => {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 Today
               </p>
-              <p className="font-serif text-2xl text-zeqon-ink tabular-nums">
+              <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
                 {completedToday}/{state.habits.length}
               </p>
             </div>
@@ -181,7 +181,7 @@ export const HabitsModule: React.FC = () => {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 7D Consistency
               </p>
-              <p className="font-serif text-2xl text-zeqon-ink tabular-nums">
+              <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
                 {weeklyRatePct}%
               </p>
             </div>
@@ -190,7 +190,7 @@ export const HabitsModule: React.FC = () => {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 Habit XP
               </p>
-              <p className="font-serif text-2xl text-zeqon-ink tabular-nums">
+              <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
                 +{todayXp}
               </p>
             </div>

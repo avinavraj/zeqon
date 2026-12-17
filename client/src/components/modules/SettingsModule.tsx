@@ -130,7 +130,7 @@ export const SettingsModule: React.FC = () => {
         {/* Left Column: Identity, Pillars & Colors, Habit Editor */}
         <div className="xl:col-span-7 space-y-4">
           <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3.5">
-            <h2 className="font-serif text-lg text-zeqon-ink">
+            <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
               Profile & Squad Identity
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -230,7 +230,7 @@ export const SettingsModule: React.FC = () => {
           <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="font-serif text-lg text-zeqon-ink">
+                <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
                   Customize Pillars & Colors
                 </h2>
                 <p className="text-xs text-zeqon-muted">
@@ -383,7 +383,7 @@ export const SettingsModule: React.FC = () => {
           <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="font-serif text-lg text-zeqon-ink">
+                <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
                   Modify Habits ({state.habits.length})
                 </h2>
                 <p className="text-xs text-zeqon-muted">
@@ -457,7 +457,7 @@ export const SettingsModule: React.FC = () => {
         {/* Right Column: Surface, Data Reset / Clear, Phase 2 */}
         <div className="xl:col-span-5 space-y-4">
           <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3.5">
-            <h2 className="font-serif text-lg text-zeqon-ink">
+            <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
               Surface & Practice
             </h2>
 
@@ -565,7 +565,7 @@ export const SettingsModule: React.FC = () => {
 
           {/* One-Click Clear Data & Demo Baseline */}
           <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <h2 className="font-serif text-lg text-zeqon-ink">
+            <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
               Workspace Data
             </h2>
             <p className="text-xs text-zeqon-muted leading-relaxed">
@@ -663,7 +663,7 @@ export const SettingsModule: React.FC = () => {
                   size={16}
                   className="text-zeqon-accent"
                 />
-                <h2 className="font-serif text-lg text-zeqon-ink">
+                <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
                   Neon Postgres &amp; Squad Sync
                 </h2>
               </div>
