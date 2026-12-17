@@ -11,8 +11,9 @@
     "server": {
       "root": "server",
       "framework": "express",
-      "entrypoint": "src/app.ts",
-      "installCommand": "npm install --include=dev"
+      "entrypoint": "dist/app.js",
+      "installCommand": "npm install --include=dev",
+      "buildCommand": "npm run build"
     }
   },
   "rewrites": [
