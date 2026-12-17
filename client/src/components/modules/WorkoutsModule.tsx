@@ -1,0 +1,410 @@
+import React, { useMemo, useState } from 'react';
+import { useZeqon } from '../../context/ZeqonContext';
+import { ExerciseEntry, WorkoutSession } from '../../types/zeqon';
+import { GlossIcon } from '../icons/GlossIcon';
+import { ModuleHeader, PillarBadge } from '../ui/Primitives';
+
+export const WorkoutsModule: React.FC = () => {
+  const { state, addWorkout, deleteWorkout } = useZeqon();
+
+  const [categoryFilter, setCategoryFilter] = useState<
+    'all' | WorkoutSession['category']
+  >('all');
+
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState<WorkoutSession['category']>(
+    state.settings.primaryPractice === 'yoga' ? 'yoga' : 'calisthenics'
+  );
+  const [durationMin, setDurationMin] = useState(40);
+  const [intensity, setIntensity] =
+    useState<WorkoutSession['intensity']>('high');
+  const [notes, setNotes] = useState('');
+  const [exercises, setExercises] = useState<Array<Omit<ExerciseEntry, 'id'>>>([
+    { name: '', sets: 3, amount: 12, unit: 'reps' },
+  ]);
+
+  const addExerciseRow = () => {
+    setExercises((prev) => [
+      ...prev,
+      {
+        name: '',
+        sets: 3,
+        amount: category === 'yoga' ? 60 : 10,
+        unit: category === 'yoga' ? 'sec' : 'reps',
+      },
+    ]);
+  };
+
+  const updateExercise = (
+    idx: number,
+    field: keyof Omit<ExerciseEntry, 'id'>,
+    value: string | number
+  ) => {
+    setExercises((prev) =>
+      prev.map((ex, i) => (i === idx ? { ...ex, [field]: value } : ex))
+    );
+  };
+
+  const removeExercise = (idx: number) => {
+    setExercises((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleLog = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    const validExercises: ExerciseEntry[] = exercises
+      .filter((ex) => ex.name.trim())
+      .map((ex, idx) => ({
+        ...ex,
+        id: `ex-${Date.now()}-${idx}`,
+      }));
+
+    addWorkout({
+      title: title.trim(),
+      category,
+      pillar: category === 'yoga' ? 'mental' : 'physical',
+      dateISO: new Date().toISOString().slice(0, 10),
+      durationMin: Number(durationMin) || 35,
+      intensity,
+      exercises: validExercises,
+      notes: notes.trim() || undefined,
+    });
+    setTitle('');
+    setNotes('');
+    setExercises([
+      {
+        name: '',
+        sets: 3,
+        amount: category === 'yoga' ? 60 : 10,
+        unit: category === 'yoga' ? 'sec' : 'reps',
+      },
+    ]);
+  };
+
+  const visibleWorkouts = useMemo(
+    () =>
+      categoryFilter === 'all'
+        ? state.workouts
+        : state.workouts.filter((w) => w.category === categoryFilter),
+    [state.workouts, categoryFilter]
+  );
+
+  const caliCount = state.workouts.filter(
+    (w) => w.category === 'calisthenics'
+  ).length;
+  const yogaCount = state.workouts.filter((w) => w.category === 'yoga').length;
+  const totalMins = state.workouts.reduce((s, w) => s + w.durationMin, 0);
+
+  return (
+    <div>
+      <ModuleHeader
+        eyebrow="Body & Flow"
+        title="Workout Logger"
+        subtitle="Focused cleanly on Calisthenics & Yoga. Log movements, holds, or flows directly into your XP engine."
+      />
+
+      {/* Top Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-4">
+        <div className="neu-card rounded-2xl p-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+            Calisthenics Sessions
+          </p>
+          <p className="font-serif text-2xl text-zeqon-accent mt-0.5 tabular-nums">
+            {caliCount}
+          </p>
+        </div>
+        <div className="neu-card rounded-2xl p-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+            Yoga & Mobility
+          </p>
+          <p className="font-serif text-2xl text-zeqon-warm mt-0.5 tabular-nums">
+            {yogaCount}
+          </p>
+        </div>
+        <div className="neu-card rounded-2xl p-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+            Total Practice Time
+          </p>
+          <p className="font-serif text-2xl text-zeqon-ink mt-0.5 tabular-nums">
+            {totalMins} min
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        {/* Session Logger Form */}
+        <form
+          onSubmit={handleLog}
+          className="xl:col-span-5 liquid-glass rounded-2xl p-4 sm:p-5 space-y-3.5 h-fit"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-xl text-zeqon-ink">Log Session</h2>
+            <span className="text-[11px] font-semibold text-zeqon-warm flex items-center gap-1">
+              <GlossIcon name="chat-bolt" size={14} /> Auto-XP
+            </span>
+          </div>
+
+          {/* Discipline Switch */}
+          <div className="neu-inset rounded-2xl p-1 grid grid-cols-2 gap-1">
+            {(['calisthenics', 'yoga'] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={`py-2 rounded-xl text-xs font-semibold capitalize transition-all ${
+                  category === cat
+                    ? 'neu-card text-zeqon-accent'
+                    : 'text-zeqon-muted hover:text-zeqon-ink'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+              Session Title
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                category === 'yoga'
+                  ? 'e.g., Evening Yin & Breath Reset'
+                  : 'e.g., Rings Pull & Handstand Practice'
+              }
+              className="w-full neu-inset rounded-2xl px-4 py-2.5 text-sm text-zeqon-ink outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+                Duration (min)
+              </label>
+              <input
+                type="number"
+                min={5}
+                max={240}
+                value={durationMin}
+                onChange={(e) => setDurationMin(Number(e.target.value))}
+                className="w-full neu-inset rounded-xl px-3.5 py-2 text-xs text-zeqon-ink outline-none tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+                Intensity
+              </label>
+              <select
+                value={intensity}
+                onChange={(e) =>
+                  setIntensity(e.target.value as WorkoutSession['intensity'])
+                }
+                className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
+              >
+                <option value="moderate">Moderate</option>
+                <option value="high">High</option>
+                <option value="max">Max Effort</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Movements / Poses Builder */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                {category === 'yoga' ? 'Poses / Flows' : 'Movements / Holds'}
+              </span>
+              <button
+                type="button"
+                onClick={addExerciseRow}
+                className="text-xs font-semibold text-zeqon-accent flex items-center gap-1"
+              >
+                <GlossIcon name="plus" size={14} /> Add Row
+              </button>
+            </div>
+
+            {exercises.map((ex, idx) => (
+              <div
+                key={idx}
+                className="neu-inset rounded-2xl p-2 grid grid-cols-12 gap-1.5 items-center"
+              >
+                <input
+                  type="text"
+                  placeholder={
+                    category === 'yoga' ? 'Pose / Flow' : 'Pull-ups / L-sit'
+                  }
+                  value={ex.name}
+                  onChange={(e) => updateExercise(idx, 'name', e.target.value)}
+                  className="col-span-5 bg-transparent text-xs font-medium text-zeqon-ink outline-none px-2"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  title="Sets / Rounds"
+                  value={ex.sets}
+                  onChange={(e) =>
+                    updateExercise(idx, 'sets', Number(e.target.value))
+                  }
+                  className="col-span-2 bg-transparent text-xs text-center text-zeqon-ink outline-none tabular-nums"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  title="Reps or Duration"
+                  value={ex.amount}
+                  onChange={(e) =>
+                    updateExercise(idx, 'amount', Number(e.target.value))
+                  }
+                  className="col-span-2 bg-transparent text-xs text-center text-zeqon-ink outline-none tabular-nums"
+                />
+                <select
+                  value={ex.unit}
+                  onChange={(e) =>
+                    updateExercise(
+                      idx,
+                      'unit',
+                      e.target.value as ExerciseEntry['unit']
+                    )
+                  }
+                  className="col-span-2 bg-transparent text-[11px] font-semibold text-zeqon-muted outline-none"
+                >
+                  <option value="reps">reps</option>
+                  <option value="sec">sec</option>
+                  <option value="min">min</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => removeExercise(idx)}
+                  className="col-span-1 text-zeqon-subtle hover:text-zeqon-warm flex justify-center"
+                >
+                  <GlossIcon name="trash" size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <input
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Form cues, breath cadence, or balance notes..."
+            className="w-full neu-inset rounded-2xl px-4 py-2 text-xs text-zeqon-ink outline-none"
+          />
+
+          <button
+            type="submit"
+            className="w-full py-3 rounded-2xl text-xs font-bold neu-action"
+          >
+            Lock Session & Claim XP
+          </button>
+        </form>
+
+        {/* Session Logbook */}
+        <div className="xl:col-span-7 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-xl text-zeqon-ink">Logbook</h3>
+            <div className="neu-inset rounded-xl p-1 flex gap-1">
+              {(['all', 'calisthenics', 'yoga'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setCategoryFilter(tab)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold capitalize ${
+                    categoryFilter === tab
+                      ? 'neu-card text-zeqon-accent'
+                      : 'text-zeqon-muted'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {visibleWorkouts.map((wo) => (
+            <div
+              key={wo.id}
+              className="neu-card neu-card-hover rounded-2xl p-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[11px] font-semibold text-zeqon-subtle tabular-nums">
+                      {wo.dateISO}
+                    </span>
+                    <PillarBadge pillar={wo.pillar} compact />
+                    <span className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-accent">
+                      {wo.category}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-warm">
+                      {wo.intensity}
+                    </span>
+                  </div>
+                  <h3 className="font-serif text-xl text-zeqon-ink">
+                    {wo.title}
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <span className="px-3 py-1 rounded-full liquid-glass text-xs font-bold text-zeqon-accent tabular-nums">
+                    +{wo.xpEarned} XP
+                  </span>
+                  <button
+                    onClick={() => deleteWorkout(wo.id)}
+                    className="p-1.5 text-zeqon-subtle hover:text-zeqon-warm"
+                    title="Delete workout"
+                  >
+                    <GlossIcon name="trash" size={15} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-4 text-xs text-zeqon-muted mb-3 tabular-nums">
+                <span className="flex items-center gap-1.5">
+                  <GlossIcon name="stopwatch" size={14} className="text-zeqon-accent" />
+                  {wo.durationMin} mins
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <GlossIcon name="activity" size={14} className="text-zeqon-accent" />
+                  {wo.exercises.length}{' '}
+                  {wo.category === 'yoga' ? 'flows' : 'movements'}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <GlossIcon name="sparkles" size={14} className="text-zeqon-warm" />
+                  {wo.intensity} effort
+                </span>
+              </div>
+
+              {wo.exercises.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {wo.exercises.map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="neu-inset rounded-xl px-3 py-2 flex items-center justify-between text-xs"
+                    >
+                      <span className="font-semibold text-zeqon-ink truncate pr-2">
+                        {ex.name}
+                      </span>
+                      <span className="text-zeqon-muted font-medium flex-shrink-0 tabular-nums">
+                        {ex.sets}×{ex.amount} {ex.unit}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {wo.notes && (
+                <p className="text-xs text-zeqon-muted italic mt-3">
+                  “{wo.notes}”
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

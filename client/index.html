@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Zeqon — Self-Transformation Operating System</title>
+    <!-- Bree Serif (Serif) via Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bree+Serif&display=swap"
+      rel="stylesheet"
+    />
+    <!-- SF Pro / SFNS Pro (Sans-serif) webfont fallback alongside native Apple SF Pro -->
+    <link
+      href="https://fonts.cdnfonts.com/css/sf-pro-display"
+      rel="stylesheet"
+    />
+    <style>
+      .zeqon-boot {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #eceef1;
+        color: #3d5a6c;
+        font-family: 'Bree Serif', Georgia, serif;
+      }
+      .zeqon-boot-bar {
+        width: 120px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(61, 90, 108, 0.14);
+        overflow: hidden;
+        position: relative;
+      }
+      .zeqon-boot-bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 999px;
+        background: #3d5a6c;
+        animation: zeqonBootSlide 0.9s ease-in-out infinite;
+      }
+      @keyframes zeqonBootSlide {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(240%); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="zeqon-boot">
+        <div style="font-size: 28px; letter-spacing: -0.02em;">Zeqon</div>
+        <div class="zeqon-boot-bar"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

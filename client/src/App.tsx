@@ -1,0 +1,140 @@
+import React, { Suspense, lazy, useState } from 'react';
+import { GlossIcon } from './components/icons/GlossIcon';
+import { Sidebar } from './components/Sidebar';
+import { ModuleSkeleton } from './components/ui/Primitives';
+import { ZeqonProvider, useZeqon } from './context/ZeqonContext';
+import { ModuleId } from './types/zeqon';
+
+// Code-split each module so initial boot stays fast and lazy transitions animate cleanly
+const DashboardModule = lazy(() =>
+  import('./components/modules/DashboardModule').then((m) => ({
+    default: m.DashboardModule,
+  }))
+);
+const HabitsModule = lazy(() =>
+  import('./components/modules/HabitsModule').then((m) => ({
+    default: m.HabitsModule,
+  }))
+);
+const WorkoutsModule = lazy(() =>
+  import('./components/modules/WorkoutsModule').then((m) => ({
+    default: m.WorkoutsModule,
+  }))
+);
+const GoalsModule = lazy(() =>
+  import('./components/modules/GoalsModule').then((m) => ({
+    default: m.GoalsModule,
+  }))
+);
+const GapsModule = lazy(() =>
+  import('./components/modules/GapsModule').then((m) => ({
+    default: m.GapsModule,
+  }))
+);
+const LeaderboardModule = lazy(() =>
+  import('./components/modules/LeaderboardModule').then((m) => ({
+    default: m.LeaderboardModule,
+  }))
+);
+const AchievementsModule = lazy(() =>
+  import('./components/modules/AchievementsModule').then((m) => ({
+    default: m.AchievementsModule,
+  }))
+);
+const SettingsModule = lazy(() =>
+  import('./components/modules/SettingsModule').then((m) => ({
+    default: m.SettingsModule,
+  }))
+);
+
+const ZeqonShell: React.FC = () => {
+  const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const { toastMessage, dismissToast } = useZeqon();
+
+  const renderModule = () => {
+    switch (activeModule) {
+      case 'dashboard':
+        return <DashboardModule onNavigate={setActiveModule} />;
+      case 'habits':
+        return <HabitsModule />;
+      case 'workouts':
+        return <WorkoutsModule />;
+      case 'goals':
+        return <GoalsModule />;
+      case 'gaps':
+        return <GapsModule />;
+      case 'leaderboard':
+        return <LeaderboardModule />;
+      case 'achievements':
+        return <AchievementsModule />;
+      case 'settings':
+        return <SettingsModule />;
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex bg-zeqon-base text-zeqon-ink relative">
+      <Sidebar
+        activeModule={activeModule}
+        onSelect={setActiveModule}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Mobile Top Bar */}
+        <header className="lg:hidden sticky top-0 z-30 px-4 py-3 flex items-center justify-between liquid-glass-strong">
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setMobileOpen(true)}
+              className="w-9 h-9 rounded-xl neu-btn flex items-center justify-center text-zeqon-ink"
+              aria-label="Open navigation"
+            >
+              <GlossIcon name="menu" size={16} />
+            </button>
+            <span className="font-serif text-xl text-zeqon-ink">Zeqon</span>
+          </div>
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-accent">
+            {activeModule}
+          </span>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1220px] w-full mx-auto">
+          <Suspense fallback={<ModuleSkeleton />}>
+            <div key={activeModule} className="animate-enter">
+              {renderModule()}
+            </div>
+          </Suspense>
+        </main>
+      </div>
+
+      {/* Liquid Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm shadow-2xl animate-enter">
+          <span className="w-7 h-7 rounded-xl neu-inset text-zeqon-accent flex items-center justify-center flex-shrink-0">
+            <GlossIcon name="sparkles" size={16} />
+          </span>
+          <p className="text-xs font-semibold text-zeqon-ink">{toastMessage}</p>
+          <button
+            onClick={dismissToast}
+            className="text-zeqon-subtle hover:text-zeqon-ink"
+            aria-label="Dismiss notification"
+          >
+            <GlossIcon name="close" size={14} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export function App() {
+  return (
+    <ZeqonProvider>
+      <ZeqonShell />
+    </ZeqonProvider>
+  );
+}
+
+export default App;
