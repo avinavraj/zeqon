@@ -663,7 +663,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           setSquadInfo(null);
           setAuthMode('unauthenticated');
           setSyncStatus('error');
-          notify('Backend unreachable — start `npm run dev` to connect to Neon');
+          const isLocalHost =
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1';
+          notify(
+            isLocalHost
+              ? 'Backend unreachable — start `npm run dev` to connect to Neon'
+              : 'API service temporarily unavailable. Please try again shortly.'
+          );
         }
       }
     })();
