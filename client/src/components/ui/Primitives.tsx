@@ -10,7 +10,7 @@ export const PillarBadge: React.FC<{
   const meta = pillars[pillar] ?? pillarList[0];
   if (!meta) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium tracking-wide neu-inset text-zeqon-muted">
+    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium tracking-wide coss-badge text-zeqon-muted">
       <span
         className="w-1.5 h-1.5 rounded-full flex-shrink-0"
         style={{ backgroundColor: meta.color }}
@@ -29,7 +29,7 @@ export const ProgressTrack: React.FC<{
   const hClass = height === 'sm' ? 'h-1.5' : 'h-2';
   return (
     <div
-      className={`w-full ${hClass} rounded-full neu-inset p-[1.5px] overflow-hidden`}
+      className={`w-full ${hClass} rounded-full coss-well overflow-hidden`}
     >
       <div
         className="h-full rounded-full transition-all duration-500 ease-out"
@@ -69,15 +69,17 @@ export const ModuleHeader: React.FC<{
 export const ModuleSkeleton: React.FC = () => (
   <div className="space-y-5 animate-enter" aria-busy="true" aria-label="Loading module">
     <div className="space-y-2.5">
-      <div className="h-3 w-24 rounded-full neu-inset skeleton-shimmer" />
-      <div className="h-8 w-56 rounded-xl neu-inset skeleton-shimmer" />
-      <div className="h-3.5 w-80 max-w-full rounded-full neu-inset skeleton-shimmer" />
+      <div className="h-3 w-24 rounded-full coss-well skeleton-shimmer" />
+      <div className="h-8 w-56 rounded-xl coss-well skeleton-shimmer" />
+      <div className="h-3.5 w-80 max-w-full rounded-full coss-well skeleton-shimmer" />
     </div>
-    <div className="liquid-glass rounded-2xl h-32 skeleton-shimmer" />
+    <div className="coss-frame rounded-2xl p-1">
+      <div className="coss-panel rounded-xl h-32 skeleton-shimmer" />
+    </div>
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <div className="neu-card rounded-2xl h-24 skeleton-shimmer" />
-      <div className="neu-card rounded-2xl h-24 skeleton-shimmer" />
-      <div className="neu-card rounded-2xl h-24 skeleton-shimmer" />
+      <div className="coss-card rounded-xl h-24 skeleton-shimmer" />
+      <div className="coss-card rounded-xl h-24 skeleton-shimmer" />
+      <div className="coss-card rounded-xl h-24 skeleton-shimmer" />
     </div>
   </div>
 );
