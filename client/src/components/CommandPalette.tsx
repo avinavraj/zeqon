@@ -150,7 +150,7 @@ export const CommandPalette: React.FC<{
             placeholder="Jump to module, tick a habit, or switch theme..."
             className="flex-1 bg-transparent text-sm text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
           />
-          <kbd className="px-2 py-0.5 rounded-md neu-inset text-[10px] font-semibold text-zeqon-subtle">
+          <kbd className="px-2 py-0.5 rounded-md neu-inset text-[10px] font-semibold text-zeqon-ink">
             ESC
           </kbd>
         </div>

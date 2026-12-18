@@ -4,7 +4,6 @@ import { ModuleId } from '../types/zeqon';
 import { GlossIcon } from './icons/GlossIcon';
 import { GlossIconName } from './icons/glosslineData';
 import { ZeqonLogo } from './icons/ZeqonLogo';
-import { HardwareThemeButton, LiquidThemeSwitch } from './ui/TactileControls';
 
 interface NavItem {
   id: ModuleId;
@@ -256,27 +255,81 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {!collapsed && <span>Quick Jump</span>}
           </span>
           {!collapsed && (
-            <kbd className="text-[10px] font-semibold text-zeqon-subtle">
+            <kbd className="px-1.5 py-0.5 rounded-md neu-inset text-[10px] font-semibold text-zeqon-ink">
               ⌘K
             </kbd>
           )}
         </button>
 
         {collapsed ? (
-          <HardwareThemeButton
-            theme={state.settings.theme}
-            onToggle={() =>
+          <button
+            type="button"
+            onClick={() =>
               updateSettings({
                 theme: state.settings.theme === 'light' ? 'dark' : 'light',
               })
             }
-            className="mx-auto"
-          />
+            className="w-11 h-11 mx-auto rounded-xl neu-btn flex items-center justify-center text-zeqon-ink"
+            title={`Switch to ${
+              state.settings.theme === 'light' ? 'Obsidian' : 'Mineral'
+            } theme`}
+            aria-label="Toggle theme"
+          >
+            <GlossIcon
+              name={state.settings.theme === 'light' ? 'moon' : 'sun'}
+              size={16}
+              className={
+                state.settings.theme === 'light'
+                  ? 'text-zeqon-accent'
+                  : 'text-zeqon-warm'
+              }
+            />
+          </button>
         ) : (
-          <LiquidThemeSwitch
-            theme={state.settings.theme}
-            onChange={(theme) => updateSettings({ theme })}
-          />
+          <div
+            role="group"
+            aria-label="Theme switcher"
+            className="neu-inset rounded-xl p-1 grid grid-cols-2 gap-1"
+          >
+            <button
+              type="button"
+              onClick={() => updateSettings({ theme: 'light' })}
+              aria-pressed={state.settings.theme === 'light'}
+              className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-75 ${
+                state.settings.theme === 'light'
+                  ? 'neu-card text-zeqon-ink'
+                  : 'text-zeqon-muted hover:text-zeqon-ink'
+              }`}
+            >
+              <GlossIcon
+                name="sun"
+                size={13}
+                className={
+                  state.settings.theme === 'light' ? 'text-zeqon-warm' : ''
+                }
+              />
+              <span>Light</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => updateSettings({ theme: 'dark' })}
+              aria-pressed={state.settings.theme === 'dark'}
+              className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-75 ${
+                state.settings.theme === 'dark'
+                  ? 'neu-card text-zeqon-ink'
+                  : 'text-zeqon-muted hover:text-zeqon-ink'
+              }`}
+            >
+              <GlossIcon
+                name="moon"
+                size={13}
+                className={
+                  state.settings.theme === 'dark' ? 'text-zeqon-accent' : ''
+                }
+              />
+              <span>Dark</span>
+            </button>
+          </div>
         )}
 
         <button

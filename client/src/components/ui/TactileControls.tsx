@@ -27,7 +27,7 @@ const MoonGlyph: React.FC<{ className?: string }> = ({ className = '' }) => (
     className={className}
     aria-hidden="true"
   >
-    <path d="M20.354 15.354A9 9 0 0 1 8.646 3.646a9.003 9.003 0 0 0 11.708 11.708Z" />
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
   </svg>
 );
 
@@ -46,10 +46,10 @@ export const TactileToggle: React.FC<{
     aria-checked={checked}
     aria-label={label}
     onClick={() => onChange(!checked)}
-    className="tactile-track relative w-[66px] h-[30px] rounded-full p-[3px] flex items-center flex-shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
+    className="tactile-track relative w-[54px] h-[26px] rounded-full p-[3px] flex items-center flex-shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
   >
     <span
-      className={`absolute left-2.5 text-[9.5px] font-extrabold tracking-wider transition-opacity duration-150 select-none ${
+      className={`absolute left-2 text-[8.5px] font-extrabold tracking-wider transition-opacity duration-150 select-none ${
         checked
           ? 'opacity-100 text-zeqon-accent drop-shadow-[0_0_6px_rgba(32,129,249,0.55)]'
           : 'opacity-0'
@@ -58,19 +58,19 @@ export const TactileToggle: React.FC<{
       ON
     </span>
     <span
-      className={`absolute right-2 text-[9.5px] font-bold tracking-wider transition-opacity duration-150 select-none text-zeqon-subtle ${
+      className={`absolute right-1.5 text-[8.5px] font-bold tracking-wider transition-opacity duration-150 select-none text-zeqon-subtle ${
         checked ? 'opacity-0' : 'opacity-85'
       }`}
     >
       OFF
     </span>
     <span
-      className={`tactile-metal-knob relative z-10 w-6 h-6 rounded-full flex items-center justify-center transition-transform duration-150 ease-out ${
-        checked ? 'translate-x-[34px]' : 'translate-x-0'
+      className={`tactile-metal-knob relative z-10 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-transform duration-150 ease-out ${
+        checked ? 'translate-x-[28px]' : 'translate-x-0'
       }`}
     >
       <span
-        className={`w-2 h-2 rounded-full transition-colors duration-150 ${
+        className={`w-1.5 h-1.5 rounded-full transition-colors duration-150 ${
           checked
             ? 'bg-zeqon-accent shadow-[0_0_6px_var(--accent-primary)]'
             : 'bg-black/15 dark:bg-white/15'
@@ -175,7 +175,7 @@ export const ScenicThemeToggle: React.FC<{
 }> = ({ theme, onChange }) => {
   const isDark = theme === 'dark';
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2.5">
       <span className="text-[11px] font-semibold text-zeqon-muted">
         {isDark ? 'Obsidian' : 'Mineral'}
       </span>
@@ -185,25 +185,25 @@ export const ScenicThemeToggle: React.FC<{
         aria-checked={isDark}
         aria-label={isDark ? 'Switch to Mineral Light theme' : 'Switch to Obsidian Dark theme'}
         onClick={() => onChange(isDark ? 'light' : 'dark')}
-        className="relative w-[84px] h-[38px] rounded-full p-1 overflow-hidden cursor-pointer flex items-center focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40 transition-colors duration-200"
+        className="relative w-[58px] h-[28px] rounded-full p-[3px] overflow-hidden cursor-pointer flex items-center focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40 transition-colors duration-200"
         style={{
           background: isDark
             ? 'linear-gradient(135deg, #1b2231 0%, #273248 100%)'
             : 'linear-gradient(135deg, #5da4e6 0%, #8bc5f6 100%)',
           border: isDark
-            ? '1.5px solid rgba(255, 255, 255, 0.16)'
-            : '1.5px solid rgba(255, 255, 255, 0.88)',
+            ? '1px solid rgba(255, 255, 255, 0.16)'
+            : '1px solid rgba(255, 255, 255, 0.88)',
           boxShadow:
-            'inset 0 3px 7px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.14)',
+            'inset 0 2px 5px rgba(0, 0, 0, 0.32), 0 1px 4px rgba(0, 0, 0, 0.14)',
         }}
       >
         {/* Subtle concentric halo bands */}
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute -top-5 w-20 h-20 rounded-full transition-all duration-200 ${
+          className={`pointer-events-none absolute -top-3 w-14 h-14 rounded-full transition-all duration-200 ${
             isDark
-              ? '-right-3 bg-white/[0.06]'
-              : '-left-3 bg-white/[0.16]'
+              ? '-right-2 bg-white/[0.06]'
+              : '-left-2 bg-white/[0.16]'
           }`}
         />
 
@@ -211,7 +211,7 @@ export const ScenicThemeToggle: React.FC<{
         <svg
           viewBox="0 0 64 32"
           aria-hidden="true"
-          className={`pointer-events-none absolute right-0 bottom-0 w-14 h-7 transition-opacity duration-200 ${
+          className={`pointer-events-none absolute right-0 bottom-0 w-10 h-5 transition-opacity duration-200 ${
             isDark ? 'opacity-0' : 'opacity-95'
           }`}
         >
@@ -229,7 +229,7 @@ export const ScenicThemeToggle: React.FC<{
         <svg
           viewBox="0 0 52 32"
           aria-hidden="true"
-          className={`pointer-events-none absolute left-1.5 top-0.5 w-11 h-7 transition-opacity duration-200 ${
+          className={`pointer-events-none absolute left-1 top-0.5 w-8 h-5 transition-opacity duration-200 ${
             isDark ? 'opacity-95' : 'opacity-0'
           }`}
         >
@@ -241,24 +241,24 @@ export const ScenicThemeToggle: React.FC<{
 
         {/* Sliding Sun / Cratered Moon Thumb */}
         <span
-          className={`relative z-10 w-[28px] h-[28px] rounded-full transition-transform duration-200 ease-out flex items-center justify-center ${
-            isDark ? 'translate-x-[45px]' : 'translate-x-0'
+          className={`relative z-10 w-5 h-5 rounded-full transition-transform duration-200 ease-out flex items-center justify-center ${
+            isDark ? 'translate-x-[30px]' : 'translate-x-0'
           }`}
           style={{
             background: isDark
               ? 'radial-gradient(circle at 32% 28%, #eef2f7 0%, #cfd6e0 75%, #b8c1ce 100%)'
               : 'radial-gradient(circle at 35% 30%, #ffe66d 0%, #f7c927 72%, #e8a70f 100%)',
             boxShadow: isDark
-              ? 'inset 0 1px 1px rgba(255,255,255,0.85), 0 2px 6px rgba(0,0,0,0.45)'
-              : 'inset 0 1px 1px rgba(255,255,255,0.7), 0 2px 6px rgba(0,0,0,0.28)',
+              ? 'inset 0 1px 1px rgba(255,255,255,0.85), 0 1.5px 4px rgba(0,0,0,0.45)'
+              : 'inset 0 1px 1px rgba(255,255,255,0.7), 0 1.5px 4px rgba(0,0,0,0.28)',
           }}
         >
           {/* Moon craters visible when Dark */}
           {isDark && (
             <>
-              <span className="absolute top-2 left-2 w-2.5 h-2.5 rounded-full bg-slate-500/30" />
-              <span className="absolute bottom-1.5 right-2 w-1.5 h-1.5 rounded-full bg-slate-500/30" />
-              <span className="absolute top-2.5 right-1.5 w-1 h-1 rounded-full bg-slate-500/25" />
+              <span className="absolute top-1.5 left-1.5 w-1.5 h-1.5 rounded-full bg-slate-500/30" />
+              <span className="absolute bottom-1 right-1.5 w-1 h-1 rounded-full bg-slate-500/30" />
+              <span className="absolute top-1.5 right-1 w-0.5 h-0.5 rounded-full bg-slate-500/25" />
             </>
           )}
         </span>
