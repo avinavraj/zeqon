@@ -615,7 +615,7 @@ export const SettingsModule: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setConfirmWipe(true)}
-                  className="w-full neu-btn py-2.5 px-4 rounded-xl text-xs font-semibold text-zeqon-warm flex items-center justify-center gap-2"
+                  className="w-full neu-btn py-2.5 px-4 rounded-xl text-xs font-semibold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 flex items-center justify-center gap-2"
                 >
                   <GlossIcon name="trash" size={14} />
                   Clear All Data (Wipe Everything)
