@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AuthThemeMode, useZeqon } from '../context/ZeqonContext';
 import { ApiError } from '../lib/api';
 import { GlossIcon } from './icons/GlossIcon';
@@ -32,6 +32,14 @@ export const AuthPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bgLoaded, setBgLoaded] = useState(false);
+  const bgImgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (bgImgRef.current?.complete && bgImgRef.current.naturalWidth > 0) {
+      setBgLoaded(true);
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,10 +90,17 @@ export const AuthPage: React.FC = () => {
   return (
     <div className="min-h-screen relative flex items-center justify-center px-4 py-8 sm:px-6 overflow-hidden bg-[#080d17] text-zeqon-ink">
       {/* Full-bleed twilight backdrop in Zeqon accent palette */}
-      <div
+      <img
+        ref={bgImgRef}
+        src="/auth-bg.webp"
+        alt=""
         aria-hidden="true"
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('/auth-bg.webp')" }}
+        loading="eager"
+        decoding="async"
+        onLoad={() => setBgLoaded(true)}
+        className={`absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none transition-opacity duration-300 ${
+          bgLoaded ? 'opacity-100' : 'opacity-0'
+        }`}
       />
       {/* Subtle atmospheric vignette for contrast & edge calm */}
       <div
@@ -347,8 +362,8 @@ export const AuthPage: React.FC = () => {
                       ? 'Signing in...'
                       : 'Creating account...'
                     : tab === 'login'
-                    ? 'Sign In'
-                    : 'Create Account'}
+                      ? 'Sign In'
+                      : 'Create Account'}
                 </span>
                 {!submitting && (
                   <GlossIcon

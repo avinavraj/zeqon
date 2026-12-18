@@ -1,21 +1,44 @@
-import React, { Component, useCallback, useEffect, useState } from 'react';
+import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AuthPage } from './components/AuthPage';
 import { CommandPalette } from './components/CommandPalette';
 import { NeonRealtimeSync } from './components/NeonRealtimeSync';
 import { GlossIcon } from './components/icons/GlossIcon';
 import { ZeqonLogo } from './components/icons/ZeqonLogo';
 import { Sidebar } from './components/Sidebar';
-import { AchievementsModule } from './components/modules/AchievementsModule';
 import { DashboardModule } from './components/modules/DashboardModule';
-import { GapsModule } from './components/modules/GapsModule';
-import { GoalsModule } from './components/modules/GoalsModule';
-import { HabitsModule } from './components/modules/HabitsModule';
-import { LeaderboardModule } from './components/modules/LeaderboardModule';
-import { SettingsModule } from './components/modules/SettingsModule';
-import { TodosModule } from './components/modules/TodosModule';
-import { WorkoutsModule } from './components/modules/WorkoutsModule';
 import { ZeqonProvider, useZeqon } from './context/ZeqonContext';
 import { ModuleId } from './types/zeqon';
+
+const TodosModule = lazy(() =>
+  import('./components/modules/TodosModule').then((m) => ({ default: m.TodosModule }))
+);
+const HabitsModule = lazy(() =>
+  import('./components/modules/HabitsModule').then((m) => ({ default: m.HabitsModule }))
+);
+const WorkoutsModule = lazy(() =>
+  import('./components/modules/WorkoutsModule').then((m) => ({ default: m.WorkoutsModule }))
+);
+const GoalsModule = lazy(() =>
+  import('./components/modules/GoalsModule').then((m) => ({ default: m.GoalsModule }))
+);
+const GapsModule = lazy(() =>
+  import('./components/modules/GapsModule').then((m) => ({ default: m.GapsModule }))
+);
+const LeaderboardModule = lazy(() =>
+  import('./components/modules/LeaderboardModule').then((m) => ({
+    default: m.LeaderboardModule,
+  }))
+);
+const AchievementsModule = lazy(() =>
+  import('./components/modules/AchievementsModule').then((m) => ({
+    default: m.AchievementsModule,
+  }))
+);
+const SettingsModule = lazy(() =>
+  import('./components/modules/SettingsModule').then((m) => ({
+    default: m.SettingsModule,
+  }))
+);
 
 interface BoundaryProps {
   resetKey: string;
@@ -147,9 +170,17 @@ const ZeqonShell: React.FC = () => {
 
         <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1220px] w-full mx-auto">
           <ModuleErrorBoundary resetKey={activeModule}>
-            <div key={activeModule} className="animate-enter">
-              {renderModule()}
-            </div>
+            <Suspense
+              fallback={
+                <div className="min-h-[320px] flex items-center justify-center">
+                  <div className="zeqon-boot-bar" />
+                </div>
+              }
+            >
+              <div key={activeModule} className="animate-enter">
+                {renderModule()}
+              </div>
+            </Suspense>
           </ModuleErrorBoundary>
         </main>
       </div>
@@ -193,13 +224,10 @@ const AppGate: React.FC = () => {
 
   if (authMode === 'loading') {
     return (
-      <div className="min-h-screen bg-zeqon-base text-zeqon-ink flex flex-col items-center justify-center gap-4">
-        <div className="w-14 h-14 rounded-2xl neu-card flex items-center justify-center animate-pulse">
-          <ZeqonLogo size={26} className="text-zeqon-ink" />
-        </div>
-        <p className="text-xs font-medium text-zeqon-muted">
-          Loading your Zeqon workspace...
-        </p>
+      <div className="min-h-screen bg-zeqon-base text-zeqon-ink flex flex-col items-center justify-center gap-[14px]">
+        <ZeqonLogo size={44} className="text-zeqon-ink" />
+        <div className="font-serif text-[24px] tracking-[-0.02em]">Zeqon</div>
+        <div className="zeqon-boot-bar" />
       </div>
     );
   }
