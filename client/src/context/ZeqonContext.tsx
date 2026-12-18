@@ -1097,6 +1097,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       name: state.settings.displayName,
       handle: state.settings.handle,
       avatarInitials: initials,
+      avatarUrl: authUser?.avatarUrl ?? null,
       accentColor: '#2081f9',
       isCurrentUser: true,
       totalXp: userTotalXp,
@@ -1154,7 +1155,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       pillarScores,
       achievementStatuses,
     };
-  }, [state]);
+  }, [state, authUser?.avatarUrl]);
 
   // Toast whenever a new achievement unlocks after initial mount
   const prevUnlockedRef = useRef<Set<string> | null>(null);

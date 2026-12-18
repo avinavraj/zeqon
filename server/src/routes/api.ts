@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Router, type Request, type Response } from 'express';
 import { ensureSchema, getPool, query } from '../lib/db';
+import { getPresignedUrl, isStorageConfigured } from '../lib/storage';
 import {
   createSquadSchema,
   joinSquadSchema,
@@ -83,8 +84,9 @@ async function buildSquadFriends(currentUserId: string) {
     id: string;
     display_name: string;
     handle: string;
+    avatar_key: string | null;
   }>(
-    `SELECT u.id, u.display_name, u.handle
+    `SELECT u.id, u.display_name, u.handle, u.avatar_key
      FROM users u
      JOIN squad_members sm ON sm.user_id = u.id
      WHERE sm.squad_id = $1 AND u.id <> $2
@@ -95,9 +97,10 @@ async function buildSquadFriends(currentUserId: string) {
 
   const monthPrefix = monthKeyNow();
   const weekKeys = new Set(rolling7Keys());
+  const storageReady = isStorageConfigured();
   const friends = await Promise.all(
     membersRes.rows.map(async (m, idx) => {
-    const [habRes, logRes, woRes, goalRes] = await Promise.all([
+    const [habRes, logRes, woRes, goalRes, avatarUrl] = await Promise.all([
       query<{ id: string; title: string; xp: number; pillar: string }>(
         'SELECT id, title, xp, pillar FROM habits WHERE user_id = $1',
         [m.id]
@@ -119,6 +122,9 @@ async function buildSquadFriends(currentUserId: string) {
       }>('SELECT xp_reward, status, milestones FROM goals WHERE user_id = $1', [
         m.id,
       ]),
+      m.avatar_key && storageReady
+        ? getPresignedUrl(m.avatar_key, 3600).catch(() => null)
+        : Promise.resolve(null),
     ]);
 
     const habitMap = new Map(habRes.rows.map((h) => [h.id, h]));
@@ -183,6 +189,7 @@ async function buildSquadFriends(currentUserId: string) {
       name: m.display_name,
       handle: m.handle,
       avatarInitials: initials || 'ZQ',
+      avatarUrl,
       accentColor: colors[idx % colors.length],
       isCurrentUser: false,
       totalXp,

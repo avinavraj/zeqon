@@ -84,6 +84,12 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
   try {
     const bucket = getStorageBucketName();
     const uid = req.user!.id;
+    const prevRes = await query<{ avatar_key: string | null }>(
+      'SELECT avatar_key FROM users WHERE id = $1',
+      [uid]
+    );
+    const prevAvatarKey = prevRes.rows[0]?.avatar_key || null;
+
     const objectKey = `avatars/${uid}/${crypto.randomUUID()}.${ext}`;
     const safeName = sanitizeFilename(filename, ext);
 
@@ -101,6 +107,16 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
       uid,
     ]);
 
+    if (prevAvatarKey && prevAvatarKey !== objectKey) {
+      await Promise.allSettled([
+        deleteObject(prevAvatarKey),
+        query('DELETE FROM media_uploads WHERE user_id = $1 AND object_key = $2', [
+          uid,
+          prevAvatarKey,
+        ]),
+      ]);
+    }
+
     res.status(201).json({
       id: uploadId,
       bucket,
@@ -111,6 +127,37 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
   } catch (err) {
     console.error('Avatar upload error:', err);
     res.status(500).json({ error: 'Failed to upload avatar.' });
+  }
+});
+
+storageRouter.delete('/avatar', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.id;
+    const prevRes = await query<{ avatar_key: string | null }>(
+      'SELECT avatar_key FROM users WHERE id = $1',
+      [uid]
+    );
+    const prevAvatarKey = prevRes.rows[0]?.avatar_key || null;
+
+    await query('UPDATE users SET avatar_key = NULL WHERE id = $1', [uid]);
+
+    if (prevAvatarKey) {
+      const cleanup: Promise<unknown>[] = [
+        query('DELETE FROM media_uploads WHERE user_id = $1 AND object_key = $2', [
+          uid,
+          prevAvatarKey,
+        ]),
+      ];
+      if (isStorageConfigured()) {
+        cleanup.push(deleteObject(prevAvatarKey));
+      }
+      await Promise.allSettled(cleanup);
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Remove avatar error:', err);
+    res.status(500).json({ error: 'Failed to remove avatar.' });
   }
 });
 

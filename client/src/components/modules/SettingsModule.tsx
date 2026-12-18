@@ -20,6 +20,68 @@ function readFileBase64(file: File): Promise<string> {
   });
 }
 
+async function prepareAvatarUpload(file: File): Promise<{
+  filename: string;
+  contentType: string;
+  dataBase64: string;
+}> {
+  if (file.type === 'image/gif' && file.size <= 1.8 * 1024 * 1024) {
+    return {
+      filename: file.name,
+      contentType: 'image/gif',
+      dataBase64: await readFileBase64(file),
+    };
+  }
+
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 320;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        const side = Math.min(img.width, img.height);
+        const sx = Math.max(0, (img.width - side) / 2);
+        const sy = Math.max(0, (img.height - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+
+        const outType = 'image/webp';
+        let dataUrl = canvas.toDataURL(outType, 0.86);
+        let finalType = outType;
+        if (!dataUrl.startsWith('data:image/webp')) {
+          finalType = 'image/jpeg';
+          dataUrl = canvas.toDataURL(finalType, 0.88);
+        }
+        const idx = dataUrl.indexOf('base64,');
+        const ext = finalType === 'image/webp' ? 'webp' : 'jpg';
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'avatar';
+        URL.revokeObjectURL(url);
+        resolve({
+          filename: `${baseName}.${ext}`,
+          contentType: finalType,
+          dataBase64: idx >= 0 ? dataUrl.slice(idx + 7) : dataUrl,
+        });
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err instanceof Error ? err : new Error('Failed to process image'));
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Unsupported or corrupted image file'));
+    };
+    img.src = url;
+  });
+}
+
 const PILLAR_SWATCHES = [
   '#2081f9',
   '#f99820',
@@ -103,6 +165,39 @@ export const SettingsModule: React.FC = () => {
     setNewPillarTag('');
   };
 
+  const handleAvatarUpload = async (file: File) => {
+    setUploadingMedia(true);
+    setStorageError(null);
+    try {
+      const payload = await prepareAvatarUpload(file);
+      const res = await storageApi.uploadAvatar(payload);
+      setAvatarUrl(res.url);
+      const list = await storageApi.listFiles();
+      setStorageFiles(list.items);
+    } catch (err) {
+      setStorageError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    setUploadingMedia(true);
+    setStorageError(null);
+    try {
+      await storageApi.removeAvatar();
+      setAvatarUrl(null);
+      const list = await storageApi.listFiles();
+      setStorageFiles(list.items);
+    } catch (err) {
+      setStorageError(
+        err instanceof Error ? err.message : 'Could not remove photo'
+      );
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
   const togglePillar = (pillar: LifePillar) => {
     const active = state.settings.activePillars;
     if (active.includes(pillar)) {
@@ -142,6 +237,72 @@ export const SettingsModule: React.FC = () => {
             <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
               Profile & Squad Identity
             </h2>
+
+            {authUser && (
+              <div className="neu-inset rounded-2xl p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {authUser.avatarUrl ? (
+                    <img
+                      src={authUser.avatarUrl}
+                      alt={authUser.displayName}
+                      className="w-12 h-12 rounded-2xl object-cover border border-zeqon-border flex-shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-2xl neu-card flex items-center justify-center text-sm font-bold text-zeqon-ink flex-shrink-0">
+                      {(state.settings.displayName || authUser.displayName)
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-zeqon-ink">
+                      Profile Picture
+                    </p>
+                    <p className="text-[11px] text-zeqon-muted truncate">
+                      Shown in Sidebar, Squad Ladder &amp; Leaderboard
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <label className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer">
+                    {uploadingMedia
+                      ? 'Uploading...'
+                      : authUser.avatarUrl
+                        ? 'Change Photo'
+                        : 'Upload Photo'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      disabled={uploadingMedia}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) void handleAvatarUpload(file);
+                      }}
+                    />
+                  </label>
+                  {authUser.avatarUrl && (
+                    <button
+                      type="button"
+                      disabled={uploadingMedia}
+                      onClick={() => void handleAvatarRemove()}
+                      className="neu-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-red-500 hover:text-red-600 dark:text-red-400 disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {storageError && (
+              <p className="text-[11px] text-red-500 font-medium">
+                {storageError}
+              </p>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
@@ -948,31 +1109,10 @@ export const SettingsModule: React.FC = () => {
                         accept="image/png,image/jpeg,image/webp,image/gif"
                         disabled={uploadingMedia}
                         className="hidden"
-                        onChange={async (e) => {
+                        onChange={(e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
-                          if (!file) return;
-                          setUploadingMedia(true);
-                          setStorageError(null);
-                          try {
-                            const dataBase64 = await readFileBase64(file);
-                            const res = await storageApi.uploadAvatar({
-                              filename: file.name,
-                              contentType: file.type || 'image/png',
-                              dataBase64,
-                            });
-                            setAvatarUrl(res.url);
-                            const list = await storageApi.listFiles();
-                            setStorageFiles(list.items);
-                          } catch (err) {
-                            setStorageError(
-                              err instanceof Error
-                                ? err.message
-                                : 'Upload failed'
-                            );
-                          } finally {
-                            setUploadingMedia(false);
-                          }
+                          if (file) void handleAvatarUpload(file);
                         }}
                       />
                     </label>

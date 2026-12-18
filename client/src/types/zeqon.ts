@@ -100,6 +100,7 @@ export interface SquadMember {
   name: string;
   handle: string;
   avatarInitials: string;
+  avatarUrl?: string | null;
   accentColor: string;
   isCurrentUser: boolean;
   totalXp: number;

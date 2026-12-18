@@ -254,6 +254,10 @@ export const storageApi = {
       method: 'POST',
       body: payload,
     }),
+  removeAvatar: () =>
+    request<{ ok: boolean }>('/api/storage/avatar', {
+      method: 'DELETE',
+    }),
   uploadFile: (payload: {
     filename: string;
     contentType: string;

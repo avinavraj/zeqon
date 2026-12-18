@@ -234,6 +234,13 @@ export const DashboardModule: React.FC<{
                       >
                         {index + 1}
                       </span>
+                      {member.avatarUrl && (
+                        <img
+                          src={member.avatarUrl}
+                          alt={member.name}
+                          className="w-6 h-6 rounded-lg object-cover flex-shrink-0 border border-white/15"
+                        />
+                      )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p

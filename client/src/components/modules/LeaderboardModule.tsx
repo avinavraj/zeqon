@@ -131,17 +131,25 @@ export const LeaderboardModule: React.FC = () => {
                       #{index + 1}
                     </div>
 
-                    <div
-                      className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 border border-black/10 dark:border-white/15"
-                      style={{
-                        backgroundColor: isMe
-                          ? 'rgba(255,255,255,0.16)'
-                          : 'var(--bg-base)',
-                        color: isMe ? '#ffffff' : 'var(--text-primary)',
-                      }}
-                    >
-                      {member.avatarInitials}
-                    </div>
+                    {member.avatarUrl ? (
+                      <img
+                        src={member.avatarUrl}
+                        alt={member.name}
+                        className="w-9 h-9 rounded-xl object-cover flex-shrink-0 border border-black/10 dark:border-white/15"
+                      />
+                    ) : (
+                      <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 border border-black/10 dark:border-white/15"
+                        style={{
+                          backgroundColor: isMe
+                            ? 'rgba(255,255,255,0.16)'
+                            : 'var(--bg-base)',
+                          color: isMe ? '#ffffff' : 'var(--text-primary)',
+                        }}
+                      >
+                        {member.avatarInitials}
+                      </div>
+                    )}
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
