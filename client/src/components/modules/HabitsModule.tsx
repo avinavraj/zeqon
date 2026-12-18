@@ -31,6 +31,10 @@ export const HabitsModule: React.FC = () => {
 
   const rolling7 = useMemo(() => getRolling7Days(), []);
   const monthDays = useMemo(() => getCalendarMonthDays(), []);
+  const elapsedMonthDays = useMemo(
+    () => Math.max(1, monthDays.filter((d) => !d.isFuture).length),
+    [monthDays]
+  );
   const monthLabel = useMemo(() => formatMonthYear(), []);
   const monthKey = useMemo(() => toMonthKey(), []);
 
@@ -291,13 +295,11 @@ export const HabitsModule: React.FC = () => {
             <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.05]">
               {visibleHabits.map((habit, rowIdx) => {
                 const dates = habit.completedDates ?? [];
-                const elapsedMonthDays = Math.max(
-                  1,
-                  monthDays.filter((d) => !d.isFuture).length
-                );
-                const monthHits = dates.filter((d) =>
-                  d.startsWith(monthKey)
-                ).length;
+                const dateSet = new Set(dates);
+                let monthHits = 0;
+                for (const dt of dates) {
+                  if (dt.startsWith(monthKey)) monthHits += 1;
+                }
                 const weekHits = habit.history7d.filter(Boolean).length;
                 const ratePct =
                   viewMode === 'week'
@@ -429,7 +431,7 @@ export const HabitsModule: React.FC = () => {
 
                     {viewMode === 'week'
                       ? rolling7.map((d) => {
-                        const checked = dates.includes(d.key);
+                        const checked = dateSet.has(d.key);
                         return (
                           <td
                             key={d.key}
@@ -463,7 +465,7 @@ export const HabitsModule: React.FC = () => {
                         );
                       })
                       : monthDays.map((d) => {
-                        const checked = dates.includes(d.key);
+                        const checked = dateSet.has(d.key);
                         return (
                           <td
                             key={d.key}
@@ -477,7 +479,7 @@ export const HabitsModule: React.FC = () => {
                               disabled={d.isFuture}
                               onClick={() => toggleHabitDate(habit.id, d.key)}
                               aria-label={`${habit.title} — ${d.key}`}
-                              className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center transition-colors duration-75 ${d.isFuture
+                              className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${d.isFuture
                                 ? 'opacity-20 cursor-not-allowed neu-inset'
                                 : checked
                                   ? d.isToday

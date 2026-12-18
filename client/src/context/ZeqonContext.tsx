@@ -686,9 +686,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const notify = (msg: string) => {
+  const notify = useCallback((msg: string) => {
     setToastMessage(msg);
-  };
+  }, []);
+
+  const dismissToast = useCallback(() => setToastMessage(null), []);
 
   const setRealtimeStatus = useCallback(
     (status: RealtimeStatus, nudgeCount: number) => {
@@ -709,11 +711,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [toastMessage]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore quota errors
-    }
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // ignore quota errors
+      }
+    }, 220);
+    return () => clearTimeout(timer);
   }, [state]);
 
   // Verify HTTP-only session cookie and hydrate Neon workspace on startup
@@ -1831,7 +1836,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         liveNudgeCount,
         ...derived,
         toastMessage,
-        dismissToast: () => setToastMessage(null),
+        dismissToast,
         toggleHabitToday,
         toggleHabitDay,
         toggleHabitDate,

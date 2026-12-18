@@ -95,9 +95,8 @@ async function buildSquadFriends(currentUserId: string) {
 
   const monthPrefix = monthKeyNow();
   const weekKeys = new Set(rolling7Keys());
-  const friends = [];
-
-  for (const [idx, m] of membersRes.rows.entries()) {
+  const friends = await Promise.all(
+    membersRes.rows.map(async (m, idx) => {
     const [habRes, logRes, woRes, goalRes] = await Promise.all([
       query<{ id: string; title: string; xp: number; pillar: string }>(
         'SELECT id, title, xp, pillar FROM habits WHERE user_id = $1',
@@ -179,7 +178,7 @@ async function buildSquadFriends(currentUserId: string) {
 
     const colors = ['#2081f9', '#f99820', '#09264a'];
     const lastWo = woRes.rows[0];
-    friends.push({
+    return {
       id: m.id,
       name: m.display_name,
       handle: m.handle,
@@ -193,7 +192,7 @@ async function buildSquadFriends(currentUserId: string) {
       workoutsThisWeek: woRes.rows.filter((w) => weekKeys.has(w.dt)).length,
       habitRatePct,
       lastAction: lastWo
-        ? `Logged "${lastWo.title}" (+${lastWo.xp_earned} XP)`
+        ? `Logged "${lastWo.title}" (+${fixedWorkoutXp(lastWo.intensity)} XP)`
         : totalXp > 0
           ? `Active in ${squad.name}`
           : 'Ready to start logging',
@@ -205,8 +204,9 @@ async function buildSquadFriends(currentUserId: string) {
         discipline: habitRatePct,
         productivity: habitRatePct,
       },
-    });
-  }
+    };
+  })
+  );
 
   return {
     squad: {
@@ -453,22 +453,25 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
     try {
       await client.query('BEGIN');
 
-      // Block cross-tenant ID collisions / IDOR attempts against primary-keyed tables
+      // Block cross-tenant ID collisions / IDOR attempts in a single parallel batch
       const checks: Array<[string, string[]]> = [
         ['habits', state.habits.map((h) => h.id)],
         ['workouts', state.workouts.map((w) => w.id)],
         ['goals', state.goals.map((g) => g.id)],
         ['benchmarks', state.benchmarks.map((b) => b.id)],
         ['todos', state.todos.map((t) => t.id)],
-      ];
+      ].filter((pair): pair is [string, string[]] => pair[1].length > 0);
 
-      for (const [table, ids] of checks) {
-        if (ids.length === 0) continue;
-        const foreign = await client.query<{ id: string }>(
-          `SELECT id FROM ${table} WHERE id = ANY($1::text[]) AND user_id <> $2 LIMIT 1`,
-          [ids, uid]
+      if (checks.length > 0) {
+        const foreignResults = await Promise.all(
+          checks.map(([table, ids]) =>
+            client.query<{ id: string }>(
+              `SELECT id FROM ${table} WHERE id = ANY($1::text[]) AND user_id <> $2 LIMIT 1`,
+              [ids, uid]
+            )
+          )
         );
-        if (foreign.rows.length > 0) {
+        if (foreignResults.some((r) => r.rows.length > 0)) {
           await client.query('ROLLBACK');
           res.status(403).json({ error: 'Forbidden resource identifier.' });
           return;
@@ -526,109 +529,193 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
         );
       }
 
-      await client.query('DELETE FROM habit_logs WHERE user_id = $1', [uid]);
+      await Promise.all([
+        client.query('DELETE FROM habit_logs WHERE user_id = $1', [uid]),
+        client.query('DELETE FROM workouts WHERE user_id = $1', [uid]),
+        client.query('DELETE FROM goals WHERE user_id = $1', [uid]),
+        client.query('DELETE FROM benchmarks WHERE user_id = $1', [uid]),
+        client.query('DELETE FROM todos WHERE user_id = $1', [uid]),
+      ]);
       await client.query('DELETE FROM habits WHERE user_id = $1', [uid]);
-      for (const [idx, h] of state.habits.entries()) {
+
+      if (state.habits.length > 0) {
         await client.query(
           `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+           SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order
+           FROM UNNEST(
+             $1::text[],
+             $3::text[],
+             $4::text[],
+             $5::int[],
+             $6::int[],
+             $7::text[],
+             $8::int[]
+           ) AS t(id, title, pillar, xp, target_days, cue, sort_order)`,
           [
-            h.id,
+            state.habits.map((h) => h.id),
             uid,
-            h.title,
-            h.pillar,
-            FIXED_HABIT_XP,
-            h.targetDaysPerWeek,
-            h.cue || null,
-            idx,
+            state.habits.map((h) => h.title),
+            state.habits.map((h) => h.pillar),
+            state.habits.map(() => FIXED_HABIT_XP),
+            state.habits.map((h) => h.targetDaysPerWeek),
+            state.habits.map((h) => h.cue || null),
+            state.habits.map((_, idx) => idx),
           ]
         );
-        for (const dt of h.completedDates) {
+
+        const logHabitIds: string[] = [];
+        const logDates: string[] = [];
+        const seenLogs = new Set<string>();
+        for (const h of state.habits) {
+          for (const dt of h.completedDates) {
+            const key = `${h.id}:${dt}`;
+            if (seenLogs.has(key)) continue;
+            seenLogs.add(key);
+            logHabitIds.push(h.id);
+            logDates.push(dt);
+          }
+        }
+        if (logHabitIds.length > 0) {
           await client.query(
             `INSERT INTO habit_logs (habit_id, user_id, completed_date)
-             VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
-            [h.id, uid, dt]
+             SELECT t.habit_id, $2, t.dt
+             FROM UNNEST($1::text[], $3::date[]) AS t(habit_id, dt)
+             ON CONFLICT DO NOTHING`,
+            [logHabitIds, uid, logDates]
           );
         }
       }
 
-      await client.query('DELETE FROM workouts WHERE user_id = $1', [uid]);
-      for (const w of state.workouts) {
-        await client.query(
-          `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)`,
-          [
-            w.id,
-            uid,
-            w.title,
-            w.category,
-            w.pillar,
-            w.dateISO,
-            w.durationMin,
-            w.intensity,
-            fixedWorkoutXp(w.intensity),
-            JSON.stringify(w.exercises),
-            w.notes || null,
-          ]
+      const batchInserts: Promise<unknown>[] = [];
+
+      if (state.workouts.length > 0) {
+        batchInserts.push(
+          client.query(
+            `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
+             SELECT t.id, $2, t.title, t.category, t.pillar, t.date_iso, t.duration_min, t.intensity, t.xp_earned, t.exercises, t.notes
+             FROM UNNEST(
+               $1::text[],
+               $3::text[],
+               $4::text[],
+               $5::text[],
+               $6::date[],
+               $7::int[],
+               $8::text[],
+               $9::int[],
+               $10::jsonb[],
+               $11::text[]
+             ) AS t(id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)`,
+            [
+              state.workouts.map((w) => w.id),
+              uid,
+              state.workouts.map((w) => w.title),
+              state.workouts.map((w) => w.category),
+              state.workouts.map((w) => w.pillar),
+              state.workouts.map((w) => w.dateISO),
+              state.workouts.map((w) => w.durationMin),
+              state.workouts.map((w) => w.intensity),
+              state.workouts.map((w) => fixedWorkoutXp(w.intensity)),
+              state.workouts.map((w) => JSON.stringify(w.exercises)),
+              state.workouts.map((w) => w.notes || null),
+            ]
+          )
         );
       }
 
-      await client.query('DELETE FROM goals WHERE user_id = $1', [uid]);
-      for (const g of state.goals) {
-        const allDone =
-          g.milestones.length > 0 && g.milestones.every((m) => m.done);
-        await client.query(
-          `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status)
-           VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`,
-          [
-            g.id,
-            uid,
-            g.title,
-            g.pillar,
-            g.targetDate,
-            FIXED_GOAL_XP,
-            JSON.stringify(g.milestones),
-            allDone ? 'completed' : 'active',
-          ]
+      if (state.goals.length > 0) {
+        batchInserts.push(
+          client.query(
+            `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status)
+             SELECT t.id, $2, t.title, t.pillar, t.target_date, t.xp_reward, t.milestones, t.status
+             FROM UNNEST(
+               $1::text[],
+               $3::text[],
+               $4::text[],
+               $5::date[],
+               $6::int[],
+               $7::jsonb[],
+               $8::text[]
+             ) AS t(id, title, pillar, target_date, xp_reward, milestones, status)`,
+            [
+              state.goals.map((g) => g.id),
+              uid,
+              state.goals.map((g) => g.title),
+              state.goals.map((g) => g.pillar),
+              state.goals.map((g) => g.targetDate),
+              state.goals.map(() => FIXED_GOAL_XP),
+              state.goals.map((g) => JSON.stringify(g.milestones)),
+              state.goals.map((g) =>
+                g.milestones.length > 0 && g.milestones.every((m) => m.done)
+                  ? 'completed'
+                  : 'active'
+              ),
+            ]
+          )
         );
       }
 
-      await client.query('DELETE FROM benchmarks WHERE user_id = $1', [uid]);
-      for (const b of state.benchmarks) {
-        await client.query(
-          `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [
-            b.id,
-            uid,
-            b.pillar,
-            b.metric,
-            b.unit,
-            b.current,
-            b.target,
-            b.actionStep,
-          ]
+      if (state.benchmarks.length > 0) {
+        batchInserts.push(
+          client.query(
+            `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step)
+             SELECT t.id, $2, t.pillar, t.metric, t.unit, t.current_value, t.target_value, t.action_step
+             FROM UNNEST(
+               $1::text[],
+               $3::text[],
+               $4::text[],
+               $5::text[],
+               $6::double precision[],
+               $7::double precision[],
+               $8::text[]
+             ) AS t(id, pillar, metric, unit, current_value, target_value, action_step)`,
+            [
+              state.benchmarks.map((b) => b.id),
+              uid,
+              state.benchmarks.map((b) => b.pillar),
+              state.benchmarks.map((b) => b.metric),
+              state.benchmarks.map((b) => b.unit),
+              state.benchmarks.map((b) => b.current),
+              state.benchmarks.map((b) => b.target),
+              state.benchmarks.map((b) => b.actionStep),
+            ]
+          )
         );
       }
 
-      await client.query('DELETE FROM todos WHERE user_id = $1', [uid]);
-      for (const [idx, t] of state.todos.entries()) {
-        await client.query(
-          `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, notes, sort_order)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [
-            t.id,
-            uid,
-            t.title,
-            t.horizon,
-            t.pillar,
-            t.priority,
-            t.done,
-            t.dueDate || null,
-            t.notes || null,
-            idx,
-          ]
+      if (state.todos.length > 0) {
+        batchInserts.push(
+          client.query(
+            `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, notes, sort_order)
+             SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.notes, t.sort_order
+             FROM UNNEST(
+               $1::text[],
+               $3::text[],
+               $4::text[],
+               $5::text[],
+               $6::text[],
+               $7::boolean[],
+               $8::date[],
+               $9::text[],
+               $10::int[]
+             ) AS t(id, title, horizon, pillar, priority, done, due_date, notes, sort_order)`,
+            [
+              state.todos.map((t) => t.id),
+              uid,
+              state.todos.map((t) => t.title),
+              state.todos.map((t) => t.horizon),
+              state.todos.map((t) => t.pillar),
+              state.todos.map((t) => t.priority),
+              state.todos.map((t) => t.done),
+              state.todos.map((t) => t.dueDate || null),
+              state.todos.map((t) => t.notes || null),
+              state.todos.map((_, idx) => idx),
+            ]
+          )
         );
+      }
+
+      if (batchInserts.length > 0) {
+        await Promise.all(batchInserts);
       }
 
       await client.query('COMMIT');

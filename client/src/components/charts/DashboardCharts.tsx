@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
 import { Habit, LifePillar } from '../../types/zeqon';
 import { getRolling7Days } from '../../utils/dateUtils';
@@ -8,7 +8,7 @@ interface WeeklyBarChartProps {
   dailyTarget: number;
 }
 
-export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
+export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
   habits,
   dailyTarget,
 }) => {
@@ -33,10 +33,13 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
     });
   }, [habits, rolling7]);
 
-  const maxXp = Math.max(dailyTarget, ...bars.map((b) => b.xp), 100);
-  const avgPct = Math.round(
-    bars.reduce((sum, b) => sum + b.pct, 0) / Math.max(1, bars.length)
-  );
+  const { maxXp, avgPct } = useMemo(() => {
+    const mx = Math.max(dailyTarget, ...bars.map((b) => b.xp), 100);
+    const avg = Math.round(
+      bars.reduce((sum, b) => sum + b.pct, 0) / Math.max(1, bars.length)
+    );
+    return { maxXp: mx, avgPct: avg };
+  }, [bars, dailyTarget]);
   const activeBar = hoveredIdx !== null ? bars[hoveredIdx] : bars[6];
 
   const targetLinePct = Math.min(95, Math.round((dailyTarget / maxXp) * 100));
@@ -101,9 +104,9 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
 
               <div className="w-full max-w-[34px] h-[118px] rounded-xl neu-inset p-1 flex items-end overflow-hidden">
                 <div
-                  className="w-full rounded-lg transition-[height,background-color] duration-200"
+                  className="w-full h-full rounded-lg origin-bottom transition-[transform,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{
-                    height: `${heightPct}%`,
+                    transform: `scaleY(${(heightPct / 100).toFixed(3)})`,
                     backgroundColor: bar.isToday
                       ? 'var(--accent-primary)'
                       : isHovered
@@ -134,7 +137,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = ({
       </div>
     </div>
   );
-};
+});
 
 interface PieSlice {
   id: LifePillar;
@@ -181,7 +184,7 @@ function buildRadialBlockPath(
   )} A ${rIn} ${rIn} 0 0 0 ${x1i.toFixed(2)} ${y1i.toFixed(2)} Z`;
 }
 
-export const DistributionPieChart: React.FC<DistributionPieChartProps> = ({
+export const DistributionPieChart: React.FC<DistributionPieChartProps> = memo(({
   pillarScores,
   activePillars,
   pinnedPillar,
@@ -338,4 +341,4 @@ export const DistributionPieChart: React.FC<DistributionPieChartProps> = ({
       </div>
     </div>
   );
-};
+});
