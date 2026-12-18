@@ -68,6 +68,7 @@ export const SettingsModule: React.FC = () => {
     moveHabit,
     deleteHabit,
     clearAllData,
+    resetProgressKeepHabits,
     resetDemoData,
     authMode,
     authUser,
@@ -647,11 +648,20 @@ export const SettingsModule: React.FC = () => {
               Workspace Data
             </h2>
             <p className="text-xs text-zeqon-muted leading-relaxed">
-              Clear everything to start from 0 XP with your own habits, workouts,
-              goals, and gaps—or restore sample demo data anytime.
+              Reset XP, streaks, check-ins, workouts, goals &amp; gaps to 0 while
+              keeping your Habit Tracker rows—or wipe everything completely.
             </p>
 
             <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={resetProgressKeepHabits}
+                className="w-full neu-action py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
+              >
+                <GlossIcon name="refresh" size={14} />
+                Reset XP &amp; Activity (Keep Habits)
+              </button>
+
               {!confirmWipe ? (
                 <button
                   type="button"
@@ -659,7 +669,7 @@ export const SettingsModule: React.FC = () => {
                   className="w-full neu-btn py-2.5 px-4 rounded-xl text-xs font-semibold text-zeqon-warm flex items-center justify-center gap-2"
                 >
                   <GlossIcon name="trash" size={14} />
-                  Clear All Data (Start Fresh)
+                  Clear All Data (Wipe Everything)
                 </button>
               ) : (
                 <div className="neu-inset rounded-xl p-3 space-y-2.5">

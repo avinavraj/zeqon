@@ -176,12 +176,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-sheet-architect',
     title: 'Sheet Architect',
-    description: 'Track 10 or more active habits in your Habit Matrix.',
+    description: 'Track 10+ habits and log at least 1 check-in in your Habit Matrix.',
     category: 'habits',
     rarity: 'Rare',
     xpBonus: 90,
     check: ({ habits }) => ({
-      unlocked: habits.length >= 10,
+      unlocked:
+        habits.length >= 10 && habits.some((h) => h.completedDates.length > 0),
       progress: Math.min(habits.length, 10),
       max: 10,
     }),
@@ -322,12 +323,15 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-zero-leaks',
     title: 'Leak-Proof',
-    description: 'Resolve all auto-detected consistency leaks to 0.',
+    description: 'Complete habits today and resolve all consistency leaks to 0.',
     category: 'goals-gaps',
     rarity: 'Apex',
     xpBonus: 260,
     check: ({ habits, detectedGapCount }) => {
-      const clean = habits.length > 0 && detectedGapCount === 0;
+      const clean =
+        habits.length > 0 &&
+        habits.some((h) => h.completedToday) &&
+        detectedGapCount === 0;
       return { unlocked: clean, progress: clean ? 1 : 0, max: 1 };
     },
   },
@@ -336,18 +340,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-polymath',
     title: 'Pillar Polymath',
-    description: 'Hold active habits or goals across all of your life pillars.',
+    description: 'Hold active habits or goals across all pillars with logged XP.',
     category: 'squad-xp',
     rarity: 'Epic',
     xpBonus: 200,
-    check: ({ habits, goals, pillarCount }) => {
+    check: ({ habits, goals, pillarCount, userXp }) => {
       const target = Math.max(1, pillarCount);
       const covered = new Set<LifePillar>([
         ...habits.map((h) => h.pillar),
         ...goals.map((g) => g.pillar),
       ]);
       return {
-        unlocked: covered.size >= target,
+        unlocked: userXp > 0 && covered.size >= target,
         progress: Math.min(covered.size, target),
         max: target,
       };
@@ -382,15 +386,14 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-apex-crown',
     title: 'Squad #1 Crown',
-    description: 'Overtake all 3 friends to claim #1 on the Zeqon Leaderboard.',
+    description: 'Hold #1 on the Leaderboard with earned transformation XP.',
     category: 'squad-xp',
     rarity: 'Apex',
     xpBonus: 350,
-    check: ({ squadRank }) => ({
-      unlocked: squadRank === 1,
-      progress: squadRank === 1 ? 1 : 0,
-      max: 1,
-    }),
+    check: ({ squadRank, userXp }) => {
+      const won = userXp > 0 && squadRank === 1;
+      return { unlocked: won, progress: won ? 1 : 0, max: 1 };
+    },
   },
 ];
 
@@ -510,6 +513,7 @@ interface ZeqonContextValue {
   }) => void;
   deletePillar: (id: LifePillar) => void;
   clearAllData: () => void;
+  resetProgressKeepHabits: () => void;
   resetDemoData: () => void;
   loginAccount: (payload: { email: string; password: string }) => Promise<void>;
   signupAccount: (payload: {
@@ -832,16 +836,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       0
     );
 
-    const hasBaseline = state.baseXp > 0;
-    const baseUserXp = Math.max(
-      0,
-      (state.baseXp ?? 0) +
-      todayHabitXp +
-      workoutTotalXp +
-      completedGoalsXp +
-      milestoneXp -
-      (hasBaseline ? 320 : 0)
+    const habitTotalXp = syncedHabits.reduce(
+      (sum, h) => sum + h.completedDates.length * h.xp,
+      0
     );
+
+    const hasBaseline = state.baseXp > 0;
+    const baseUserXp = hasBaseline
+      ? Math.max(
+          0,
+          (state.baseXp ?? 0) +
+            todayHabitXp +
+            workoutTotalXp +
+            completedGoalsXp +
+            milestoneXp -
+            320
+        )
+      : habitTotalXp + workoutTotalXp + completedGoalsXp + milestoneXp;
     const baseMonthlyUserXp = Math.max(
       0,
       (state.baseMonthlyXp ?? 0) +
@@ -1031,9 +1042,12 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       return { def, ...res };
     });
 
-    const achievementBonusXp = pass1
-      .filter((a) => a.unlocked)
-      .reduce((sum, a) => sum + a.def.xpBonus, 0);
+    const achievementBonusXp =
+      baseUserXp > 0
+        ? pass1
+            .filter((a) => a.unlocked)
+            .reduce((sum, a) => sum + a.def.xpBonus, 0)
+        : 0;
 
     const userTotalXp = baseUserXp + achievementBonusXp;
     const userMonthlyXp = baseMonthlyUserXp + achievementBonusXp;
@@ -1527,6 +1541,28 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify('All personal data cleared — starting fresh at 0 XP');
   };
 
+  const resetProgressKeepHabits = () => {
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => ({
+        ...h,
+        streak: 0,
+        completedToday: false,
+        completedDates: [],
+        history7d: [false, false, false, false, false, false, false],
+      })),
+      workouts: [],
+      goals: [],
+      benchmarks: [],
+      baseXp: 0,
+      baseMonthlyXp: 0,
+      baseWeeklyXp: 0,
+      baseStreak: 0,
+      nudgedFriendIds: [],
+    }));
+    notify('XP & activity reset to 0 — your Habit Tracker rows are kept');
+  };
+
   const resetDemoData = () => {
     const demo = getDemoState();
     setState(demo);
@@ -1685,6 +1721,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         addPillar,
         deletePillar,
         clearAllData,
+        resetProgressKeepHabits,
         resetDemoData,
         loginAccount,
         signupAccount,
