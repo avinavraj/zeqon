@@ -128,7 +128,7 @@ export const AuthPage: React.FC = () => {
               <p className="text-xs text-zeqon-muted mt-1">
                 {tab === 'login'
                   ? 'Welcome back. Pick up where you left off.'
-                  : 'Start clean at 0 XP.'}
+                  : 'Create your Zeqon account to begin.'}
               </p>
             </div>
 
@@ -306,22 +306,12 @@ export const AuthPage: React.FC = () => {
         {/* Right Translucent Framed Landscape Window */}
         <div
           aria-hidden="true"
-          className="hidden md:flex md:col-span-7 min-h-[520px] relative border-l border-white/15 flex-col justify-end p-6 pointer-events-none"
+          className="hidden md:block md:col-span-7 min-h-[520px] relative border-l border-white/[0.14] pointer-events-none"
           style={{
             background:
-              'linear-gradient(155deg, rgba(255,255,255,0.06) 0%, rgba(32,129,249,0.04) 45%, rgba(9,38,74,0.22) 100%)',
+              'linear-gradient(155deg, rgba(255,255,255,0.05) 0%, rgba(32,129,249,0.03) 48%, rgba(9,38,74,0.16) 100%)',
           }}
-        >
-          <div className="flex items-center justify-between text-[11px] text-white/70">
-            <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-white/15 bg-[#09264a]/45">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#2081f9]" />
-              <span>Rewire OS</span>
-            </span>
-            <span className="text-white/45 tracking-wide">
-              Quiet consistency
-            </span>
-          </div>
-        </div>
+        />
       </div>
     </div>
   );
