@@ -168,6 +168,7 @@ export const authApi = {
     handle?: string;
     inviteCode?: string;
     squadName?: string;
+    theme?: 'light' | 'dark';
   }) => {
     const res = await request<AuthResponse>('/api/auth/signup', {
       method: 'POST',

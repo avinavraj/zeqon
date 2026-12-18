@@ -66,6 +66,13 @@ export const PILLARS: Record<LifePillar, PillarMeta> = {
 
 export const PILLAR_LIST: PillarMeta[] = Object.values(PILLARS);
 
+export function getDeviceTheme(): 'light' | 'dark' {
+  if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
+
 export const getInitialState = (): ZeqonState => ({
   baseXp: 0,
   baseMonthlyXp: 0,
@@ -76,7 +83,7 @@ export const getInitialState = (): ZeqonState => ({
     displayName: 'You',
     handle: '@you',
     squadName: 'My Squad',
-    theme: 'dark',
+    theme: getDeviceTheme(),
     dailyXpTarget: 240,
     primaryPractice: 'both',
     activePillars: [

@@ -126,7 +126,8 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
     return;
   }
 
-  const { email, password, displayName, handle, inviteCode, squadName } = parsed.data;
+  const { email, password, displayName, handle, inviteCode, squadName, theme } = parsed.data;
+  const initialTheme: 'light' | 'dark' = theme === 'light' ? 'light' : 'dark';
   const cleanHandle = normalizeHandle(handle, displayName);
   const pwHash = hashPassword(password);
   const rawToken = crypto.randomBytes(32).toString('hex');
@@ -161,8 +162,8 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
              RETURNING id, email, display_name, handle
            ),
            new_settings AS (
-             INSERT INTO user_settings (user_id, pillar_configs)
-             SELECT id, $5::jsonb FROM new_user
+             INSERT INTO user_settings (user_id, theme, pillar_configs)
+             SELECT id, $11, $5::jsonb FROM new_user
            ),
            new_squad AS (
              INSERT INTO squads (name, invite_code, created_by)
@@ -199,6 +200,7 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
             tokenHash,
             csrfToken,
             expiresAtIso,
+            initialTheme,
           ]
         );
         const row = cteRes.rows[0];
@@ -256,9 +258,9 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
         createdUserRow = userInsert.rows[0];
 
         await client.query(
-          `INSERT INTO user_settings (user_id, pillar_configs)
-           VALUES ($1, $2::jsonb)`,
-          [createdUserRow.id, JSON.stringify(DEFAULT_PILLAR_CONFIGS)]
+          `INSERT INTO user_settings (user_id, theme, pillar_configs)
+           VALUES ($1, $2, $3::jsonb)`,
+          [createdUserRow.id, initialTheme, JSON.stringify(DEFAULT_PILLAR_CONFIGS)]
         );
 
         const sqRes = await client.query<{

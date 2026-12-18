@@ -31,6 +31,7 @@ export const signupSchema = z.object({
     .regex(/^[A-Z0-9]{4,12}$/, 'Invalid invite code format.')
     .optional(),
   squadName: safeText(1, 50).optional(),
+  theme: z.enum(['light', 'dark']).optional(),
 });
 
 export const loginSchema = z.object({

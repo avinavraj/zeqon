@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { DEFAULT_PILLAR_CONFIGS, getDemoState, getInitialState } from '../data/seedData';
+import { DEFAULT_PILLAR_CONFIGS, getDemoState, getDeviceTheme, getInitialState } from '../data/seedData';
 import {
   authApi,
   AuthUser,
@@ -432,12 +432,15 @@ export function getRankTitle(xp: number): {
 }
 
 export type AuthMode = 'loading' | 'authenticated' | 'unauthenticated';
+export type AuthThemeMode = 'system' | 'light' | 'dark';
 export type SyncStatus = 'idle' | 'saving' | 'synced' | 'error';
 export type RealtimeStatus = 'idle' | 'connecting' | 'live' | 'error';
 
 interface ZeqonContextValue {
   state: ZeqonState;
   authMode: AuthMode;
+  authThemeMode: AuthThemeMode;
+  setAuthThemeMode: (mode: AuthThemeMode) => void;
   authUser: AuthUser | null;
   squadInfo: SquadInfo | null;
   syncStatus: SyncStatus;
@@ -675,6 +678,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     if (typeof window === 'undefined') return 'unauthenticated';
     return 'loading';
   });
+  const [authThemeMode, setAuthThemeMode] = useState<AuthThemeMode>('system');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
@@ -797,12 +801,34 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     const root = document.documentElement;
-    if (state.settings.theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    const applyTheme = (theme: 'light' | 'dark') => {
+      if (theme === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    };
+
+    if (authMode === 'authenticated') {
+      applyTheme(state.settings.theme);
+      return;
     }
-  }, [state.settings.theme]);
+
+    if (authThemeMode === 'system') {
+      applyTheme(getDeviceTheme());
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        const media = window.matchMedia('(prefers-color-scheme: dark)');
+        const handleChange = (e: MediaQueryListEvent) => {
+          applyTheme(e.matches ? 'dark' : 'light');
+        };
+        media.addEventListener('change', handleChange);
+        return () => media.removeEventListener('change', handleChange);
+      }
+      return;
+    }
+
+    applyTheme(authThemeMode);
+  }, [authMode, authThemeMode, state.settings.theme]);
 
   const derived = useMemo(() => {
     const rawConfigs =
@@ -1731,14 +1757,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     inviteCode?: string;
     squadName?: string;
   }) => {
-    const res = await authApi.signup(payload);
+    const initialTheme: 'light' | 'dark' =
+      authThemeMode === 'system' ? getDeviceTheme() : authThemeMode;
+    const res = await authApi.signup({ ...payload, theme: initialTheme });
     setAuthUser(res.user);
     setSquadInfo(res.squad);
     skipNextSyncRef.current = true;
     if (payload.inviteCode) {
       const ws = await workspaceApi.load();
       setSquadInfo(ws.squad ?? res.squad);
-      setState(hydrateWorkspaceState(ws.state));
+      const hydrated = hydrateWorkspaceState(ws.state);
+      setState({
+        ...hydrated,
+        settings: {
+          ...hydrated.settings,
+          theme: initialTheme,
+        },
+      });
     } else {
       const fresh = getInitialState();
       setState({
@@ -1748,6 +1783,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           displayName: res.user.displayName,
           handle: res.user.handle,
           squadName: res.squad?.name || 'Inner Circle 4',
+          theme: initialTheme,
         },
       });
     }
@@ -1763,6 +1799,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setSquadInfo(null);
     setSyncStatus('idle');
     setLastSyncedAt(null);
+    setAuthThemeMode('system');
     setAuthMode('unauthenticated');
     notify('Signed out & session revoked');
   };
@@ -1829,6 +1866,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       value={{
         state,
         authMode,
+        authThemeMode,
+        setAuthThemeMode,
         authUser,
         squadInfo,
         syncStatus,

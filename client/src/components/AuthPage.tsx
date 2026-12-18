@@ -1,16 +1,24 @@
 import React, { useState } from 'react';
-import { useZeqon } from '../context/ZeqonContext';
+import { AuthThemeMode, useZeqon } from '../context/ZeqonContext';
 import { ApiError } from '../lib/api';
 import { GlossIcon } from './icons/GlossIcon';
 import { ZeqonLogo } from './icons/ZeqonLogo';
-import { HardwareThemeButton } from './ui/TactileControls';
 
 type TabMode = 'login' | 'signup';
 
+const AUTH_THEME_OPTIONS: Array<{
+  mode: AuthThemeMode;
+  label: string;
+}> = [
+  { mode: 'system', label: 'Device theme' },
+  { mode: 'light', label: 'Light theme' },
+  { mode: 'dark', label: 'Dark theme' },
+];
+
 export const AuthPage: React.FC = () => {
   const {
-    state,
-    updateSettings,
+    authThemeMode,
+    setAuthThemeMode,
     loginAccount,
     signupAccount,
   } = useZeqon();
@@ -89,16 +97,83 @@ export const AuthPage: React.FC = () => {
         }}
       />
 
-      {/* Hardware Push-Button Theme Switch */}
-      <HardwareThemeButton
-        theme={state.settings.theme}
-        onToggle={() =>
-          updateSettings({
-            theme: state.settings.theme === 'light' ? 'dark' : 'light',
-          })
-        }
-        className="fixed top-5 right-5 z-20"
-      />
+      {/* Minimal Device / Light / Dark Theme Capsule */}
+      <div
+        role="group"
+        aria-label="Theme mode"
+        className="fixed top-5 right-5 z-20 inline-flex items-center gap-0.5 p-1 rounded-full bg-[#12151c]/90 border border-white/[0.1] shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+      >
+        {AUTH_THEME_OPTIONS.map(({ mode, label }) => {
+          const active = authThemeMode === mode;
+          return (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setAuthThemeMode(mode)}
+              aria-label={label}
+              aria-pressed={active}
+              title={label}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors duration-100 ${
+                active
+                  ? 'bg-white/[0.12] text-white'
+                  : 'text-white/45 hover:text-white/80'
+              }`}
+            >
+              {mode === 'system' && (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="3" y="4" width="18" height="12" rx="3" />
+                  <path d="M8 20c2.2-.8 5.8-.8 8 0" />
+                </svg>
+              )}
+              {mode === 'light' && (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 3v2" />
+                  <path d="M12 19v2" />
+                  <path d="M5.6 5.6l1.4 1.4" />
+                  <path d="M17 17l1.4 1.4" />
+                  <path d="M3 12h2" />
+                  <path d="M19 12h2" />
+                  <path d="M5.6 18.4l1.4-1.4" />
+                  <path d="M17 7l1.4-1.4" />
+                </svg>
+              )}
+              {mode === 'dark' && (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />
+                </svg>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Split Glass-Framed Auth Container */}
       <div className="relative z-10 w-full max-w-[920px] rounded-[26px] overflow-hidden border border-black/15 dark:border-white/15 shadow-[0_32px_90px_rgba(3,7,18,0.72)] grid grid-cols-1 md:grid-cols-12 animate-enter">
