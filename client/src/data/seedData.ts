@@ -30,10 +30,10 @@ export const DEFAULT_PILLAR_CONFIGS: Record<LifePillar, PillarConfig> = {
     description: 'Clarity, mindfulness, stress resilience & focus.',
   },
   business: {
-    label: 'Business & Career',
-    shortLabel: 'BIZ',
+    label: 'Career',
+    shortLabel: 'CARE',
     color: '#f99820',
-    description: 'Revenue craft, leverage, leadership & career velocity.',
+    description: 'Work craft, leverage, leadership & career velocity.',
   },
   skill: {
     label: 'Skill Mastery',

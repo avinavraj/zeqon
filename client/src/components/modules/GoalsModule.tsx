@@ -41,7 +41,7 @@ export const GoalsModule: React.FC = () => {
       <ModuleHeader
         eyebrow="North Star"
         title="Goals & Milestones"
-        subtitle="Break big life outcomes into verifiable checkpoints across Physical, Business, Skill, and Discipline."
+        subtitle="Break big life outcomes into verifiable checkpoints across Physical, Career, Skill, and Discipline."
         actions={
           <button
             onClick={() => setShowForm((v) => !v)}
@@ -140,7 +140,7 @@ export const GoalsModule: React.FC = () => {
             </p>
             <p className="text-xs text-zeqon-muted max-w-md mx-auto">
               Create your first milestone-driven goal across Physical, Skill, or
-              Business pillars.
+              Career pillars.
             </p>
             <button
               onClick={() => setShowForm(true)}
