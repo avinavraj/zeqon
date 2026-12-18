@@ -49,7 +49,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
       <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-            7-Day Velocity
+            7-Day Velocity • Target {dailyTarget} XP
           </p>
           <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
             Daily Habit XP & Consistency
@@ -70,13 +70,10 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
       {/* Interactive Bar Chart */}
       <div className="relative h-44 flex items-end justify-between gap-2 sm:gap-3 pt-4 pb-1 px-1">
         <div
-          className="absolute left-0 right-0 border-t border-dashed border-black/15 dark:border-white/15 pointer-events-none flex justify-end"
+          aria-hidden="true"
+          className="absolute left-0 right-0 border-t border-dashed border-black/15 dark:border-white/15 pointer-events-none"
           style={{ bottom: `${Math.max(16, targetLinePct * 0.84 + 22)}px` }}
-        >
-          <span className="text-[9px] font-semibold text-zeqon-subtle -mt-3.5 bg-zeqon-surface px-1.5 rounded">
-            Target {dailyTarget} XP
-          </span>
-        </div>
+        />
 
         {bars.map((bar, idx) => {
           const heightPct = Math.max(8, Math.round((bar.xp / maxXp) * 100));

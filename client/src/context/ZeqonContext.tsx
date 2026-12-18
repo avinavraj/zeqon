@@ -731,10 +731,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     let active = true;
     (async () => {
       try {
-        const [me, ws] = await Promise.all([
-          authApi.me(),
-          workspaceApi.load(),
-        ]);
+        const me = await authApi.me();
+        if (!active) return;
+        const ws = await workspaceApi.load();
         if (!active) return;
         skipNextSyncRef.current = true;
         setAuthUser(me.user);
@@ -1038,6 +1037,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
     syncedHabits.forEach((h) => {
       const hits = h.history7d.filter(Boolean).length;
+      const doneToday = Boolean(h.history7d[h.history7d.length - 1]);
       if (hits < Math.max(3, h.targetDaysPerWeek - 2)) {
         detectedGaps.push({
           id: `leak-hab-${h.id}`,
@@ -1048,9 +1048,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           detail: `Hit ${hits}/7 days vs ${h.targetDaysPerWeek}/wk target (${Math.round(
             (hits / 7) * 100
           )}% consistency).`,
-          suggestedFix: h.cue
-            ? `Anchor to cue "${h.cue}" and lock today’s +${h.xp} XP.`
-            : `Complete this habit today to stop the streak leak.`,
+          suggestedFix: doneToday
+            ? h.cue
+              ? `Done today. Keep tomorrow’s cue "${h.cue}" locked.`
+              : `Done today — lock tomorrow’s check-in to build the streak.`
+            : h.cue
+              ? `Anchor to cue "${h.cue}" and lock today’s +${h.xp} XP.`
+              : `Complete this habit today to stop the streak leak.`,
         });
       }
     });

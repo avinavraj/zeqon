@@ -358,42 +358,6 @@ export const SettingsModule: React.FC = () => {
                 />
               </div>
             </div>
-
-            {/* Inline Add Custom Pillar */}
-            <form
-              onSubmit={handleAddPillar}
-              className="neu-inset rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2.5"
-            >
-              <input
-                type="color"
-                value={newPillarColor}
-                onChange={(e) => setNewPillarColor(e.target.value)}
-                title="Pick new pillar color"
-                className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer flex-shrink-0"
-              />
-              <input
-                type="text"
-                value={newPillarName}
-                onChange={(e) => setNewPillarName(e.target.value)}
-                placeholder="New pillar name (e.g. Creativity)"
-                className="flex-1 min-w-[150px] bg-transparent text-xs text-zeqon-ink outline-none px-1.5"
-              />
-              <input
-                type="text"
-                maxLength={5}
-                value={newPillarTag}
-                onChange={(e) => setNewPillarTag(e.target.value.toUpperCase())}
-                placeholder="TAG"
-                className="w-16 neu-card rounded-lg px-2 py-1 text-[10px] font-bold text-center text-zeqon-muted uppercase outline-none"
-              />
-              <button
-                type="submit"
-                className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 flex-shrink-0"
-              >
-                <GlossIcon name="plus" size={12} />
-                Add Pillar
-              </button>
-            </form>
           </div>
 
           {/* Customize Pillars & Colors */}
@@ -714,42 +678,6 @@ export const SettingsModule: React.FC = () => {
                 label="Toggle squad nudge alerts"
               />
             </div>
-
-            {/* Inline Add Custom Pillar */}
-            <form
-              onSubmit={handleAddPillar}
-              className="neu-inset rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2.5"
-            >
-              <input
-                type="color"
-                value={newPillarColor}
-                onChange={(e) => setNewPillarColor(e.target.value)}
-                title="Pick new pillar color"
-                className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer flex-shrink-0"
-              />
-              <input
-                type="text"
-                value={newPillarName}
-                onChange={(e) => setNewPillarName(e.target.value)}
-                placeholder="New pillar name (e.g. Creativity)"
-                className="flex-1 min-w-[150px] bg-transparent text-xs text-zeqon-ink outline-none px-1.5"
-              />
-              <input
-                type="text"
-                maxLength={5}
-                value={newPillarTag}
-                onChange={(e) => setNewPillarTag(e.target.value.toUpperCase())}
-                placeholder="TAG"
-                className="w-16 neu-card rounded-lg px-2 py-1 text-[10px] font-bold text-center text-zeqon-muted uppercase outline-none"
-              />
-              <button
-                type="submit"
-                className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 flex-shrink-0"
-              >
-                <GlossIcon name="plus" size={12} />
-                Add Pillar
-              </button>
-            </form>
           </div>
 
           {/* One-Click Clear Data & Demo Baseline */}
@@ -814,42 +742,6 @@ export const SettingsModule: React.FC = () => {
                 Restore Sample Demo Data
               </button>
             </div>
-
-            {/* Inline Add Custom Pillar */}
-            <form
-              onSubmit={handleAddPillar}
-              className="neu-inset rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2.5"
-            >
-              <input
-                type="color"
-                value={newPillarColor}
-                onChange={(e) => setNewPillarColor(e.target.value)}
-                title="Pick new pillar color"
-                className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer flex-shrink-0"
-              />
-              <input
-                type="text"
-                value={newPillarName}
-                onChange={(e) => setNewPillarName(e.target.value)}
-                placeholder="New pillar name (e.g. Creativity)"
-                className="flex-1 min-w-[150px] bg-transparent text-xs text-zeqon-ink outline-none px-1.5"
-              />
-              <input
-                type="text"
-                maxLength={5}
-                value={newPillarTag}
-                onChange={(e) => setNewPillarTag(e.target.value.toUpperCase())}
-                placeholder="TAG"
-                className="w-16 neu-card rounded-lg px-2 py-1 text-[10px] font-bold text-center text-zeqon-muted uppercase outline-none"
-              />
-              <button
-                type="submit"
-                className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 flex-shrink-0"
-              >
-                <GlossIcon name="plus" size={12} />
-                Add Pillar
-              </button>
-            </form>
           </div>
 
           {/* Account & Squad Sync */}
