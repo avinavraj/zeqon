@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { FIXED_HABIT_XP, useZeqon } from '../../context/ZeqonContext';
 import { DEFAULT_PILLAR_CONFIGS } from '../../data/seedData';
-import { storageApi, StorageItem } from '../../lib/api';
+import { storageApi } from '../../lib/api';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader } from '../ui/Primitives';
@@ -105,7 +105,6 @@ export const SettingsModule: React.FC = () => {
     clearAllData,
     resetProgressKeepHabits,
     resetDemoData,
-    authMode,
     authUser,
     squadInfo,
     syncStatus,
@@ -132,26 +131,8 @@ export const SettingsModule: React.FC = () => {
   const [confirmLeaveSquad, setConfirmLeaveSquad] = useState(false);
   const [squadError, setSquadError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [storageFiles, setStorageFiles] = useState<StorageItem[]>([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (authMode !== 'authenticated') {
-      setStorageFiles([]);
-      return;
-    }
-    let active = true;
-    storageApi
-      .listFiles()
-      .then((res) => {
-        if (active) setStorageFiles(res.items);
-      })
-      .catch(() => { });
-    return () => {
-      active = false;
-    };
-  }, [authMode, authUser?.id]);
 
   const handleAddPillar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -965,8 +946,8 @@ export const SettingsModule: React.FC = () => {
                   </span>
                 </div>
 
-                {/* Avatar & Media Uploads */}
-                <div className="neu-inset rounded-xl p-3 space-y-2.5">
+                {/* Profile Avatar */}
+                <div className="neu-inset rounded-xl p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       {authUser.avatarUrl ? (
@@ -982,112 +963,43 @@ export const SettingsModule: React.FC = () => {
                       )}
                       <div className="min-w-0">
                         <p className="font-semibold text-zeqon-ink truncate">
-                          Profile Avatar &amp; Media
-                        </p>
-                        <p className="text-[10px] text-zeqon-subtle">
-                          Private media vault
+                          Profile Avatar
                         </p>
                       </div>
                     </div>
 
-                    <label className="neu-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-ink cursor-pointer flex-shrink-0">
-                      {uploadingMedia ? 'Uploading...' : 'Set Avatar'}
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        disabled={uploadingMedia}
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (file) void handleAvatarUpload(file);
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-zeqon-border/50">
-                    <span className="text-[10px] text-zeqon-subtle">
-                      {storageFiles.length} attachment
-                      {storageFiles.length === 1 ? '' : 's'}
-                    </span>
-                    <label className="text-[11px] font-semibold text-zeqon-accent cursor-pointer hover:underline">
-                      + Upload attachment
-                      <input
-                        type="file"
-                        disabled={uploadingMedia}
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file) return;
-                          setUploadingMedia(true);
-                          setStorageError(null);
-                          try {
-                            const dataBase64 = await readFileBase64(file);
-                            const res = await storageApi.uploadFile({
-                              filename: file.name,
-                              contentType:
-                                file.type || 'application/octet-stream',
-                              dataBase64,
-                              kind: 'attachment',
-                            });
-                            setStorageFiles((prev) => [res.item, ...prev]);
-                          } catch (err) {
-                            setStorageError(
-                              err instanceof Error
-                                ? err.message
-                                : 'Upload failed'
-                            );
-                          } finally {
-                            setUploadingMedia(false);
-                          }
-                        }}
-                      />
-                    </label>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {authUser.avatarUrl && (
+                        <button
+                          type="button"
+                          disabled={uploadingMedia}
+                          onClick={() => void handleAvatarRemove()}
+                          className="neu-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-muted hover:text-red-500 disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      )}
+                      <label className="neu-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-ink cursor-pointer">
+                        {uploadingMedia ? 'Uploading...' : 'Set Avatar'}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          disabled={uploadingMedia}
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) void handleAvatarUpload(file);
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
 
                   {storageError && (
                     <p className="text-[11px] text-red-500 font-medium">
                       {storageError}
                     </p>
-                  )}
-
-                  {storageFiles.length > 0 && (
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
-                      {storageFiles.slice(0, 5).map((item) => (
-                        <div
-                          key={item.id}
-                          className="neu-card rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"
-                        >
-                          <a
-                            href={item.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="truncate font-medium text-zeqon-ink hover:text-zeqon-accent"
-                          >
-                            {item.filename}
-                          </a>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                await storageApi.deleteFile(item.id);
-                                setStorageFiles((prev) =>
-                                  prev.filter((f) => f.id !== item.id)
-                                );
-                              } catch {
-                                setStorageError('Failed to delete file');
-                              }
-                            }}
-                            className="text-zeqon-subtle hover:text-red-500 flex-shrink-0"
-                            title="Delete object"
-                          >
-                            <GlossIcon name="trash" size={12} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
                   )}
                 </div>
 

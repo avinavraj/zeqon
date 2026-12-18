@@ -10,7 +10,6 @@ import {
 } from '../lib/storage';
 import {
   avatarUploadSchema,
-  fileUploadSchema,
   verifyBufferSignature,
 } from '../lib/validation';
 import { createRateLimiter, requireAuth } from '../middleware/security';
@@ -30,9 +29,6 @@ const MIME_TO_EXT = new Map<string, string>([
   ['image/jpeg', 'jpg'],
   ['image/webp', 'webp'],
   ['image/gif', 'gif'],
-  ['text/plain', 'txt'],
-  ['application/json', 'json'],
-  ['application/pdf', 'pdf'],
 ]);
 
 function sanitizeFilename(raw: string, fallbackExt: string): string {
@@ -168,160 +164,5 @@ storageRouter.delete('/avatar', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Remove avatar error:', err);
     res.status(500).json({ error: 'Failed to remove avatar.' });
-  }
-});
-
-storageRouter.post('/upload', uploadLimiter, async (req: Request, res: Response) => {
-  if (!isStorageConfigured()) {
-    res.status(503).json({ error: 'Object storage is not configured.' });
-    return;
-  }
-
-  const parsed = fileUploadSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({
-      error: parsed.error.issues[0]?.message || 'Invalid file upload payload.',
-    });
-    return;
-  }
-
-  const { filename, contentType, dataBase64, kind } = parsed.data;
-  const ext = MIME_TO_EXT.get(contentType) || 'bin';
-  const buffer = decodeBase64Payload(dataBase64);
-
-  if (!buffer || buffer.length === 0 || buffer.length > 4 * 1024 * 1024) {
-    res.status(400).json({ error: 'Uploaded file must be non-empty and under 4 MB.' });
-    return;
-  }
-
-  if (!verifyBufferSignature(buffer, contentType)) {
-    res.status(400).json({
-      error: 'File content failed security signature verification.',
-    });
-    return;
-  }
-
-  try {
-    const bucket = getStorageBucketName();
-    const uid = req.user!.id;
-    const safeName = sanitizeFilename(filename, ext);
-    const objectKey = `users/${uid}/${crypto.randomUUID()}-${safeName}`;
-
-    await uploadObject(objectKey, buffer, contentType);
-    const url = await getPresignedUrl(objectKey, 3600);
-    const uploadId = `media-${crypto.randomUUID()}`;
-
-    await query(
-      `INSERT INTO media_uploads (id, user_id, bucket, object_key, filename, content_type, byte_size, kind)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [uploadId, uid, bucket, objectKey, safeName, contentType, buffer.length, kind]
-    );
-
-    res.status(201).json({
-      item: {
-        id: uploadId,
-        bucket,
-        objectKey,
-        filename: safeName,
-        contentType,
-        byteSize: buffer.length,
-        kind,
-        url,
-        createdAt: new Date().toISOString(),
-      },
-    });
-  } catch (err) {
-    console.error('Storage upload error:', err);
-    res.status(500).json({ error: 'Failed to upload file.' });
-  }
-});
-
-storageRouter.get('/files', async (req: Request, res: Response) => {
-  if (!isStorageConfigured()) {
-    res.status(503).json({ error: 'Object storage is not configured.' });
-    return;
-  }
-
-  try {
-    const rows = await query<{
-      id: string;
-      bucket: string;
-      object_key: string;
-      filename: string;
-      content_type: string;
-      byte_size: number;
-      kind: string;
-      created_at: string;
-    }>(
-      `SELECT id, bucket, object_key, filename, content_type, byte_size, kind, created_at
-       FROM media_uploads
-       WHERE user_id = $1 AND kind <> 'avatar'
-       ORDER BY created_at DESC
-       LIMIT 30`,
-      [req.user!.id]
-    );
-
-    const items = await Promise.all(
-      rows.rows.map(async (r) => ({
-        id: r.id,
-        bucket: r.bucket,
-        objectKey: r.object_key,
-        filename: r.filename,
-        contentType: r.content_type,
-        byteSize: r.byte_size,
-        kind: r.kind,
-        createdAt: r.created_at,
-        url: await getPresignedUrl(r.object_key, 3600),
-      }))
-    );
-
-    res.json({
-      bucket: getStorageBucketName(),
-      items,
-    });
-  } catch (err) {
-    console.error('List files error:', err);
-    res.status(500).json({ error: 'Failed to list uploaded files.' });
-  }
-});
-
-storageRouter.delete('/files/:id', async (req: Request, res: Response) => {
-  if (!isStorageConfigured()) {
-    res.status(503).json({ error: 'Object storage is not configured.' });
-    return;
-  }
-
-  const fileId = String(req.params.id || '');
-  if (!/^media-[a-f0-9-]{36}$/i.test(fileId)) {
-    res.status(400).json({ error: 'Invalid file ID.' });
-    return;
-  }
-
-  try {
-    const uid = req.user!.id;
-    const existing = await query<{ id: string; object_key: string }>(
-      'SELECT id, object_key FROM media_uploads WHERE id = $1 AND user_id = $2',
-      [fileId, uid]
-    );
-    const row = existing.rows[0];
-    if (!row) {
-      res.status(404).json({ error: 'File not found.' });
-      return;
-    }
-
-    await deleteObject(row.object_key);
-    await query('DELETE FROM media_uploads WHERE id = $1 AND user_id = $2', [
-      row.id,
-      uid,
-    ]);
-    await query(
-      'UPDATE users SET avatar_key = NULL WHERE id = $1 AND avatar_key = $2',
-      [uid, row.object_key]
-    );
-
-    res.json({ ok: true, id: row.id });
-  } catch (err) {
-    console.error('Delete file error:', err);
-    res.status(500).json({ error: 'Failed to delete file.' });
   }
 });

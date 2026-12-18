@@ -33,18 +33,6 @@ export interface HealthResponse {
   timestamp: string;
 }
 
-export interface StorageItem {
-  id: string;
-  bucket: string;
-  objectKey: string;
-  filename: string;
-  contentType: string;
-  byteSize: number;
-  kind: string;
-  createdAt: string;
-  url: string;
-}
-
 export interface LiveNudgeRow {
   id: string;
   from_user_id: string;
@@ -259,22 +247,6 @@ export const storageApi = {
     }),
   removeAvatar: () =>
     request<{ ok: boolean }>('/api/storage/avatar', {
-      method: 'DELETE',
-    }),
-  uploadFile: (payload: {
-    filename: string;
-    contentType: string;
-    dataBase64: string;
-    kind?: string;
-  }) =>
-    request<{ item: StorageItem }>('/api/storage/upload', {
-      method: 'POST',
-      body: payload,
-    }),
-  listFiles: () =>
-    request<{ bucket: string; items: StorageItem[] }>('/api/storage/files'),
-  deleteFile: (id: string) =>
-    request<{ ok: boolean; id: string }>(`/api/storage/files/${id}`, {
       method: 'DELETE',
     }),
 };
