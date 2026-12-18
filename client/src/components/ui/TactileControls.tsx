@@ -50,9 +50,7 @@ export const TactileToggle: React.FC<{
   >
     <span
       className={`absolute left-2 text-[8.5px] font-extrabold tracking-wider transition-opacity duration-200 select-none ${
-        checked
-          ? 'opacity-100 text-zeqon-accent drop-shadow-[0_0_6px_rgba(32,129,249,0.55)]'
-          : 'opacity-0'
+        checked ? 'opacity-100 text-zeqon-accent' : 'opacity-0'
       }`}
     >
       ON
@@ -109,11 +107,7 @@ export const LiquidThemeSwitch: React.FC<{
         }`}
       >
         <SunGlyph
-          className={
-            !isDark
-              ? 'text-zeqon-warm drop-shadow-[0_0_6px_rgba(249,152,32,0.55)]'
-              : 'opacity-70'
-          }
+          className={!isDark ? 'text-zeqon-warm' : 'opacity-70'}
         />
         <span>Light</span>
       </button>
@@ -126,11 +120,7 @@ export const LiquidThemeSwitch: React.FC<{
         }`}
       >
         <MoonGlyph
-          className={
-            isDark
-              ? 'text-white drop-shadow-[0_0_7px_rgba(255,255,255,0.65)]'
-              : 'opacity-70'
-          }
+          className={isDark ? 'text-white' : 'opacity-70'}
         />
         <span>Dark</span>
       </button>
@@ -157,9 +147,9 @@ export const HardwareThemeButton: React.FC<{
     >
       <span className="hardware-dial-cap w-full h-full rounded-full flex items-center justify-center">
         {isLight ? (
-          <MoonGlyph className="text-zeqon-accent drop-shadow-[0_0_6px_rgba(32,129,249,0.4)]" />
+          <MoonGlyph className="text-zeqon-accent" />
         ) : (
-          <SunGlyph className="text-zeqon-warm drop-shadow-[0_0_6px_rgba(249,152,32,0.45)]" />
+          <SunGlyph className="text-zeqon-warm" />
         )}
       </span>
     </button>
