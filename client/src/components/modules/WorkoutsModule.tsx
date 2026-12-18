@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useZeqon } from '../../context/ZeqonContext';
+import { getFixedWorkoutXp, useZeqon } from '../../context/ZeqonContext';
 import { ExerciseEntry, WorkoutSession } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge } from '../ui/Primitives';
@@ -175,8 +175,11 @@ export const WorkoutsModule: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <h2 className="font-semibold tracking-tight text-lg text-zeqon-ink">Log Session</h2>
-            <span className="text-[11px] font-semibold text-zeqon-warm flex items-center gap-1">
-              <GlossIcon name="chat-bolt" size={14} /> Auto-XP
+            <span
+              title="Fixed XP tiers: Moderate +60, High +85, Max Effort +110"
+              className="text-[11px] font-semibold text-zeqon-warm flex items-center gap-1 tabular-nums"
+            >
+              <GlossIcon name="chat-bolt" size={14} /> Fixed +{getFixedWorkoutXp(intensity)} XP
             </span>
           </div>
 

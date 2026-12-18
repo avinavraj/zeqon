@@ -20,10 +20,19 @@ export const LeaderboardModule: React.FC = () => {
     currentUserMember,
     nudgeFriend,
     squadInfo,
+    joinSquadByCode,
+    createSquad,
+    leaveSquad,
   } = useZeqon();
 
   const [sortMode, setSortMode] = useState<SortMode>('monthlyXp');
   const [rivalId, setRivalId] = useState<string>(state.friends[0]?.id ?? '');
+  const [squadTab, setSquadTab] = useState<'join' | 'create'>('join');
+  const [squadField, setSquadField] = useState('');
+  const [squadBusy, setSquadBusy] = useState(false);
+  const [squadMsg, setSquadMsg] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   const getMetric = (
     m: typeof currentUserMember | undefined,
@@ -84,11 +93,10 @@ export const LeaderboardModule: React.FC = () => {
             <button
               key={key}
               onClick={() => setSortMode(key)}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors duration-75 ${
-                sortMode === key
-                  ? 'neu-card text-zeqon-accent'
-                  : 'text-zeqon-muted hover:text-zeqon-ink'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors duration-75 ${sortMode === key
+                ? 'neu-card text-zeqon-accent'
+                : 'text-zeqon-muted hover:text-zeqon-ink'
+                }`}
             >
               {SORT_LABELS[key]}
             </button>
@@ -107,20 +115,18 @@ export const LeaderboardModule: React.FC = () => {
             return (
               <div
                 key={member.id}
-                className={`rounded-2xl px-4 py-3 transition-colors duration-75 ${
-                  isMe ? 'neu-highlight' : 'neu-card neu-card-hover'
-                }`}
+                className={`rounded-2xl px-4 py-3 transition-colors duration-75 ${isMe ? 'neu-highlight' : 'neu-card neu-card-hover'
+                  }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0 tabular-nums ${
-                        isMe
-                          ? 'bg-white/15 text-white'
-                          : index === 0
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0 tabular-nums ${isMe
+                        ? 'bg-white/15 text-white'
+                        : index === 0
                           ? 'neu-card text-zeqon-warm'
                           : 'neu-inset text-zeqon-muted'
-                      }`}
+                        }`}
                     >
                       #{index + 1}
                     </div>
@@ -140,9 +146,8 @@ export const LeaderboardModule: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h3
-                          className={`text-[13px] font-bold truncate ${
-                            isMe ? 'text-white' : 'text-zeqon-ink'
-                          }`}
+                          className={`text-[13px] font-bold truncate ${isMe ? 'text-white' : 'text-zeqon-ink'
+                            }`}
                         >
                           {member.name}
                         </h3>
@@ -153,16 +158,14 @@ export const LeaderboardModule: React.FC = () => {
                         )}
                       </div>
                       <p
-                        className={`text-[10.5px] ${
-                          isMe ? 'text-white/80' : 'text-zeqon-subtle'
-                        }`}
+                        className={`text-[10.5px] ${isMe ? 'text-white/80' : 'text-zeqon-subtle'
+                          }`}
                       >
                         {member.handle} • Lvl {rankInfo.level} {rankInfo.tier}
                       </p>
                       <p
-                        className={`text-[11px] mt-0.5 truncate ${
-                          isMe ? 'text-white/75' : 'text-zeqon-muted'
-                        }`}
+                        className={`text-[11px] mt-0.5 truncate ${isMe ? 'text-white/75' : 'text-zeqon-muted'
+                          }`}
                       >
                         {member.lastAction}
                       </p>
@@ -172,28 +175,24 @@ export const LeaderboardModule: React.FC = () => {
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 flex-shrink-0">
                     <div className="text-left sm:text-right">
                       <p
-                        className={`font-bold tracking-tight text-xl leading-none tabular-nums ${
-                          isMe ? 'text-white' : 'text-zeqon-ink'
-                        }`}
+                        className={`font-bold tracking-tight text-xl leading-none tabular-nums ${isMe ? 'text-white' : 'text-zeqon-ink'
+                          }`}
                       >
                         {getMetric(member, sortMode).toLocaleString()}
                         <span
-                          className={`font-sans text-[11px] font-semibold ml-1 ${
-                            isMe ? 'text-white/75' : 'text-zeqon-subtle'
-                          }`}
+                          className={`font-sans text-[11px] font-semibold ml-1 ${isMe ? 'text-white/75' : 'text-zeqon-subtle'
+                            }`}
                         >
                           {unitLabel}
                         </span>
                       </p>
                       <p
-                        className={`text-[10.5px] mt-1 flex items-center sm:justify-end gap-2 tabular-nums ${
-                          isMe ? 'text-white/80' : 'text-zeqon-muted'
-                        }`}
+                        className={`text-[10.5px] mt-1 flex items-center sm:justify-end gap-2 tabular-nums ${isMe ? 'text-white/80' : 'text-zeqon-muted'
+                          }`}
                       >
                         <span
-                          className={`inline-flex items-center gap-1 font-semibold ${
-                            isMe ? 'text-white' : 'text-zeqon-warm'
-                          }`}
+                          className={`inline-flex items-center gap-1 font-semibold ${isMe ? 'text-white' : 'text-zeqon-warm'
+                            }`}
                         >
                           <GlossIcon name="sparkles" size={11} />
                           {member.streakDays}d
@@ -206,11 +205,10 @@ export const LeaderboardModule: React.FC = () => {
                       <button
                         onClick={() => nudgeFriend(member.id)}
                         disabled={isNudged}
-                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-semibold flex items-center gap-1 ${
-                          isNudged
-                            ? 'neu-inset text-zeqon-accent'
-                            : 'neu-btn text-zeqon-ink'
-                        }`}
+                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-semibold flex items-center gap-1 ${isNudged
+                          ? 'neu-inset text-zeqon-accent'
+                          : 'neu-btn text-zeqon-ink'
+                          }`}
                       >
                         <GlossIcon name="bell" size={11} />
                         {isNudged ? 'Nudged' : 'Nudge'}
@@ -223,10 +221,82 @@ export const LeaderboardModule: React.FC = () => {
           })}
         </div>
 
-        {/* Compact Head-to-Head */}
-        {selectedRival ? (
-          <div className="xl:col-span-5 neu-card rounded-2xl p-4 sm:p-5 h-fit">
-            <div className="flex items-center justify-between gap-2 mb-3">
+        {/* Compact Head-to-Head + Squad Controls */}
+        <div className="xl:col-span-5 space-y-4 h-fit">
+          {selectedRival ? (
+            <div className="neu-card rounded-2xl p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <GlossIcon
+                    name="users"
+                    size={15}
+                    className="text-zeqon-accent"
+                  />
+                  <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
+                    Head-to-Head
+                  </h3>
+                </div>
+
+                <select
+                  value={selectedRival.id}
+                  onChange={(e) => setRivalId(e.target.value)}
+                  className="neu-inset rounded-lg px-2.5 py-1 text-[11px] font-semibold text-zeqon-ink outline-none"
+                >
+                  {state.friends.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      vs {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] font-semibold text-zeqon-muted mb-3 pb-2 border-b border-black/5 dark:border-white/5">
+                <span className="text-zeqon-accent">
+                  {currentUserMember.name} (You)
+                </span>
+                <span>{selectedRival.name}</span>
+              </div>
+
+              <div className="space-y-3">
+                {pillarList.map((p) => {
+                  const mine = currentUserMember.pillarScores[p.id] ?? 0;
+                  const theirs = selectedRival.pillarScores[p.id] ?? 65;
+                  const winning = mine >= theirs;
+
+                  return (
+                    <div key={p.id}>
+                      <div className="flex justify-between text-[11px] font-semibold mb-1">
+                        <span
+                          className={`tabular-nums ${
+                            winning ? 'text-zeqon-accent' : 'text-zeqon-muted'
+                          }`}
+                        >
+                          {mine}%
+                        </span>
+                        <span className="text-zeqon-ink">{p.label}</span>
+                        <span
+                          className={`tabular-nums ${
+                            !winning ? 'text-zeqon-warm' : 'text-zeqon-muted'
+                          }`}
+                        >
+                          {theirs}%
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <ProgressTrack
+                          percent={mine}
+                          color="var(--accent-primary)"
+                          height="sm"
+                        />
+                        <ProgressTrack percent={theirs} height="sm" />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="neu-card rounded-2xl p-5 space-y-2.5">
               <div className="flex items-center gap-2">
                 <GlossIcon
                   name="users"
@@ -237,95 +307,171 @@ export const LeaderboardModule: React.FC = () => {
                   Head-to-Head
                 </h3>
               </div>
-
-              <select
-                value={selectedRival.id}
-                onChange={(e) => setRivalId(e.target.value)}
-                className="neu-inset rounded-lg px-2.5 py-1 text-[11px] font-semibold text-zeqon-ink outline-none"
-              >
-                {state.friends.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    vs {f.name}
-                  </option>
-                ))}
-              </select>
+              <p className="text-xs text-zeqon-muted leading-relaxed">
+                {squadInfo
+                  ? 'No teammates in your squad yet. Share your invite code below to add up to 3 squad members, or join another squad.'
+                  : 'You are in Solo Mode. Join an existing squad with an invite code or create a new one below.'}
+              </p>
             </div>
+          )}
 
-            <div className="flex items-center justify-between text-[11px] font-semibold text-zeqon-muted mb-3 pb-2 border-b border-black/5 dark:border-white/5">
-              <span className="text-zeqon-accent">
-                {currentUserMember.name} (You)
+          {/* Squad Membership Controls (Join / Create / Leave) */}
+          <div className="neu-card rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle">
+                Squad Membership
               </span>
-              <span>{selectedRival.name}</span>
-            </div>
-
-            <div className="space-y-3">
-              {pillarList.map((p) => {
-                const mine = currentUserMember.pillarScores[p.id] ?? 0;
-                const theirs = selectedRival.pillarScores[p.id] ?? 65;
-                const winning = mine >= theirs;
-
-                return (
-                  <div key={p.id}>
-                    <div className="flex justify-between text-[11px] font-semibold mb-1">
-                      <span
-                        className={`tabular-nums ${
-                          winning ? 'text-zeqon-accent' : 'text-zeqon-muted'
-                        }`}
-                      >
-                        {mine}%
-                      </span>
-                      <span className="text-zeqon-ink">{p.label}</span>
-                      <span
-                        className={`tabular-nums ${
-                          !winning ? 'text-zeqon-warm' : 'text-zeqon-muted'
-                        }`}
-                      >
-                        {theirs}%
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <ProgressTrack
-                        percent={mine}
-                        color="var(--accent-primary)"
-                        height="sm"
-                      />
-                      <ProgressTrack
-                        percent={theirs}
-                        height="sm"
-                      />
-                    </div>
+              {squadInfo ? (
+                !confirmLeave ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLeave(true)}
+                    className="text-[11px] font-semibold text-zeqon-warm hover:underline"
+                  >
+                    Leave Squad
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={squadBusy}
+                      onClick={async () => {
+                        setSquadBusy(true);
+                        setSquadMsg(null);
+                        try {
+                          await leaveSquad();
+                          setConfirmLeave(false);
+                        } catch (err) {
+                          setSquadMsg(
+                            err instanceof Error
+                              ? err.message
+                              : 'Could not leave squad'
+                          );
+                        } finally {
+                          setSquadBusy(false);
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10.5px] font-semibold"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLeave(false)}
+                      className="text-[10.5px] font-semibold text-zeqon-muted"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="xl:col-span-5 neu-card rounded-2xl p-5 h-fit space-y-3">
-            <div className="flex items-center gap-2">
-              <GlossIcon
-                name="users"
-                size={15}
-                className="text-zeqon-accent"
-              />
-              <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
-                Head-to-Head
-              </h3>
-            </div>
-            <p className="text-xs text-zeqon-muted leading-relaxed">
-              No teammates in your squad yet. Share your invite code from{' '}
-              <span className="font-semibold text-zeqon-ink">Settings</span> to
-              add up to 3 squad members and compare pillar scores live.
-            </p>
-            {squadInfo?.inviteCode && (
-              <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                <span className="text-zeqon-muted">Squad Invite Code</span>
-                <span className="font-mono font-bold tracking-widest text-zeqon-ink">
-                  {squadInfo.inviteCode}
+                )
+              ) : (
+                <span className="text-[10.5px] font-semibold text-zeqon-muted">
+                  Solo Mode
                 </span>
+              )}
+            </div>
+
+            {squadInfo?.inviteCode && (
+              <div className="neu-inset rounded-xl px-3.5 py-2 flex items-center justify-between text-xs">
+                <div>
+                  <span className="text-[10.5px] text-zeqon-muted block">
+                    {squadInfo.name} Invite Code
+                  </span>
+                  <span className="font-mono font-bold tracking-widest text-zeqon-ink">
+                    {squadInfo.inviteCode}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(squadInfo.inviteCode);
+                    setCopiedInvite(true);
+                    setTimeout(() => setCopiedInvite(false), 1800);
+                  }}
+                  className="neu-btn px-2.5 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-ink"
+                >
+                  {copiedInvite ? 'Copied!' : 'Copy'}
+                </button>
               </div>
             )}
+
+            <div className="neu-inset rounded-xl p-1 grid grid-cols-2 gap-1">
+              {(['join', 'create'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setSquadTab(tab);
+                    setSquadField('');
+                    setSquadMsg(null);
+                  }}
+                  className={`py-1 rounded-lg text-[11px] font-semibold ${
+                    squadTab === tab
+                      ? 'neu-card text-zeqon-accent'
+                      : 'text-zeqon-muted'
+                  }`}
+                >
+                  {tab === 'join' ? 'Join by Code' : 'Create Squad'}
+                </button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const val = squadField.trim();
+                if (!val) return;
+                setSquadBusy(true);
+                setSquadMsg(null);
+                try {
+                  if (squadTab === 'join') {
+                    await joinSquadByCode(val.toUpperCase());
+                  } else {
+                    await createSquad(val);
+                  }
+                  setSquadField('');
+                } catch (err) {
+                  setSquadMsg(
+                    err instanceof Error ? err.message : 'Squad action failed'
+                  );
+                } finally {
+                  setSquadBusy(false);
+                }
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={squadField}
+                onChange={(e) =>
+                  setSquadField(
+                    squadTab === 'join'
+                      ? e.target.value.toUpperCase()
+                      : e.target.value
+                  )
+                }
+                maxLength={squadTab === 'join' ? 12 : 50}
+                placeholder={
+                  squadTab === 'join'
+                    ? 'Enter invite code...'
+                    : 'New squad name...'
+                }
+                className="flex-1 min-w-0 neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink placeholder:text-zeqon-subtle outline-none"
+              />
+              <button
+                type="submit"
+                disabled={squadBusy || !squadField.trim()}
+                className="neu-action px-3.5 py-2 rounded-xl text-[11px] font-semibold disabled:opacity-60"
+              >
+                {squadBusy ? '...' : squadTab === 'join' ? 'Join' : 'Create'}
+              </button>
+            </form>
+
+            {squadMsg && (
+              <p className="text-[11px] font-medium text-red-500">{squadMsg}</p>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

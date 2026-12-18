@@ -394,6 +394,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
 ];
 
+export const FIXED_HABIT_XP = 25;
+export const FIXED_MILESTONE_XP = 25;
+export const FIXED_GOAL_XP = 150;
+
+export function getFixedWorkoutXp(
+  intensity: WorkoutSession['intensity'] | string
+): number {
+  if (intensity === 'max' || intensity === 'peak') return 110;
+  if (intensity === 'high') return 85;
+  return 60;
+}
+
 export function getRankTitle(xp: number): {
   tier: string;
   level: number;
@@ -454,10 +466,21 @@ interface ZeqonContextValue {
   toggleHabitDay: (id: string, dayIndex: number) => void;
   toggleHabitDate: (id: string, dateKey: string) => void;
   checkAllHabitsToday: () => void;
-  addHabit: (habit: Omit<Habit, 'id' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'>) => void;
+  addHabit: (
+    habit: Omit<
+      Habit,
+      'id' | 'xp' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'
+    > & { xp?: number }
+  ) => void;
   updateHabit: (
     id: string,
-    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'xp' | 'targetDaysPerWeek' | 'cue'>>
+    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'targetDaysPerWeek' | 'cue'>>
+  ) => void;
+  reorderHabits: (sourceId: string, targetId: string) => void;
+  moveHabit: (
+    id: string,
+    direction: 'up' | 'down',
+    visibleIds?: string[]
   ) => void;
   deleteHabit: (id: string) => void;
   addWorkout: (workout: Omit<WorkoutSession, 'id' | 'xpEarned'>) => void;
@@ -467,7 +490,7 @@ interface ZeqonContextValue {
     title: string;
     pillar: LifePillar;
     targetDate: string;
-    xpReward: number;
+    xpReward?: number;
     milestones: string[];
     metricLabel?: string;
     targetValue?: number;
@@ -500,6 +523,7 @@ interface ZeqonContextValue {
   logoutAccount: () => void;
   joinSquadByCode: (inviteCode: string) => Promise<void>;
   createSquad: (name: string) => Promise<void>;
+  leaveSquad: () => Promise<void>;
   syncNow: () => Promise<void>;
   setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
   setAvatarUrl: (avatarUrl: string | null) => void;
@@ -509,26 +533,27 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
   const fresh = getInitialState();
   const friends = Array.isArray(parsed.friends)
     ? parsed.friends
-        .filter((f) => f && typeof f.id === 'string' && !f.id.startsWith('friend-'))
-        .map((f) => ({
-          ...f,
-          monthlyXp: typeof f.monthlyXp === 'number' ? f.monthlyXp : 0,
-          weeklyXp: typeof f.weeklyXp === 'number' ? f.weeklyXp : 0,
-          totalXp: typeof f.totalXp === 'number' ? f.totalXp : 0,
-        }))
+      .filter((f) => f && typeof f.id === 'string' && !f.id.startsWith('friend-'))
+      .map((f) => ({
+        ...f,
+        monthlyXp: typeof f.monthlyXp === 'number' ? f.monthlyXp : 0,
+        weeklyXp: typeof f.weeklyXp === 'number' ? f.weeklyXp : 0,
+        totalXp: typeof f.totalXp === 'number' ? f.totalXp : 0,
+      }))
     : fresh.friends;
 
   const rolling = getRolling7Days();
   const todayKey = toDateKey();
   const hydratedHabits = Array.isArray(parsed.habits)
     ? parsed.habits.map((h) => {
-        const completedDates = Array.isArray(h.completedDates)
-          ? h.completedDates
-          : Array.isArray(h.history7d)
+      const completedDates = Array.isArray(h.completedDates)
+        ? h.completedDates
+        : Array.isArray(h.history7d)
           ? rolling.filter((_, i) => h.history7d[i]).map((d) => d.key)
           : [];
         return {
           ...h,
+          xp: FIXED_HABIT_XP,
           completedDates,
           completedToday: completedDates.includes(todayKey),
           history7d: rolling.map((d) => completedDates.includes(d.key)),
@@ -537,10 +562,31 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
       })
     : fresh.habits;
 
+  const hydratedWorkouts = Array.isArray(parsed.workouts)
+    ? parsed.workouts.map((w) => ({
+        ...w,
+        xpEarned: getFixedWorkoutXp(w.intensity),
+      }))
+    : fresh.workouts;
+
+  const hydratedGoals = Array.isArray(parsed.goals)
+    ? parsed.goals.map((g) => {
+        const ms = Array.isArray(g.milestones) ? g.milestones : [];
+        const allDone = ms.length > 0 && ms.every((m) => m.done);
+        return {
+          ...g,
+          xpReward: FIXED_GOAL_XP,
+          status: (allDone ? 'completed' : 'active') as Goal['status'],
+        };
+      })
+    : fresh.goals;
+
   return {
     ...fresh,
     ...parsed,
     habits: hydratedHabits,
+    workouts: hydratedWorkouts,
+    goals: hydratedGoals,
     baseXp: typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
     baseMonthlyXp:
       typeof parsed.baseMonthlyXp === 'number'
@@ -558,7 +604,7 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
       ...(parsed.settings ?? {}),
       pillarConfigs:
         parsed.settings?.pillarConfigs &&
-        Object.keys(parsed.settings.pillarConfigs).length > 0
+          Object.keys(parsed.settings.pillarConfigs).length > 0
           ? parsed.settings.pillarConfigs
           : DEFAULT_PILLAR_CONFIGS,
     },
@@ -717,7 +763,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const derived = useMemo(() => {
     const rawConfigs =
       state.settings.pillarConfigs &&
-      Object.keys(state.settings.pillarConfigs).length > 0
+        Object.keys(state.settings.pillarConfigs).length > 0
         ? state.settings.pillarConfigs
         : DEFAULT_PILLAR_CONFIGS;
 
@@ -790,20 +836,20 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const baseUserXp = Math.max(
       0,
       (state.baseXp ?? 0) +
-        todayHabitXp +
-        workoutTotalXp +
-        completedGoalsXp +
-        milestoneXp -
-        (hasBaseline ? 320 : 0)
+      todayHabitXp +
+      workoutTotalXp +
+      completedGoalsXp +
+      milestoneXp -
+      (hasBaseline ? 320 : 0)
     );
     const baseMonthlyUserXp = Math.max(
       0,
       (state.baseMonthlyXp ?? 0) +
-        monthlyHabitXp +
-        monthlyWorkoutXp +
-        completedGoalsXp +
-        milestoneXp -
-        (hasBaseline ? 320 : 0)
+      monthlyHabitXp +
+      monthlyWorkoutXp +
+      completedGoalsXp +
+      milestoneXp -
+      (hasBaseline ? 320 : 0)
     );
     const userWeeklyXp =
       (state.baseWeeklyXp ?? 0) + todayHabitXp + todayWorkoutXp;
@@ -857,17 +903,17 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       const habitConsistency =
         pHabits.length > 0
           ? pHabits.reduce((sum, h) => {
-              const hits = h.history7d.filter(Boolean).length;
-              return sum + (hits / 7) * 100;
-            }, 0) / pHabits.length
+            const hits = h.history7d.filter(Boolean).length;
+            return sum + (hits / 7) * 100;
+          }, 0) / pHabits.length
           : 0;
 
       const benchPct =
         pBench.length > 0
           ? pBench.reduce(
-              (sum, b) => sum + Math.min(100, (b.current / Math.max(b.target, 1)) * 100),
-              0
-            ) / pBench.length
+            (sum, b) => sum + Math.min(100, (b.current / Math.max(b.target, 1)) * 100),
+            0
+          ) / pBench.length
           : habitConsistency;
 
       const weightDivisor =
@@ -875,8 +921,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       const baseScore =
         weightDivisor > 0
           ? ((pHabits.length > 0 ? habitConsistency * 0.5 : 0) +
-              (pBench.length > 0 ? benchPct * 0.5 : 0)) /
-            weightDivisor
+            (pBench.length > 0 ? benchPct * 0.5 : 0)) /
+          weightDivisor
           : 0;
 
       const bonus = Math.min(20, pWorkouts * 8);
@@ -886,13 +932,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const habitRatePct =
       state.habits.length > 0
         ? Math.round(
-            (state.habits.reduce(
-              (acc, h) => acc + h.history7d.filter(Boolean).length / 7,
-              0
-            ) /
-              state.habits.length) *
-              100
-          )
+          (state.habits.reduce(
+            (acc, h) => acc + h.history7d.filter(Boolean).length / 7,
+            0
+          ) /
+            state.habits.length) *
+          100
+        )
         : 0;
 
     const initials = state.settings.displayName
@@ -1155,11 +1201,12 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const addHabit = (
     habit: Omit<
       Habit,
-      'id' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'
-    >
+      'id' | 'xp' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'
+    > & { xp?: number }
   ) => {
     const newHabit: Habit = {
       ...habit,
+      xp: FIXED_HABIT_XP,
       id: `hab-${Date.now()}`,
       streak: 0,
       completedToday: false,
@@ -1168,10 +1215,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     };
     setState((prev) => ({
       ...prev,
-      habits: [newHabit, ...prev.habits],
+      habits: [...prev.habits, newHabit],
     }));
     notify(
-      `Habit "${habit.title}" added to ${
+      `Habit "${habit.title}" added (+${FIXED_HABIT_XP} XP) to ${
         derived.pillars[habit.pillar]?.label ?? 'your tracker'
       }`
     );
@@ -1179,13 +1226,55 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updateHabit = (
     id: string,
-    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'xp' | 'targetDaysPerWeek' | 'cue'>>
+    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'targetDaysPerWeek' | 'cue'>>
   ) => {
     setState((prev) => ({
       ...prev,
-      habits: prev.habits.map((h) => (h.id === id ? { ...h, ...patch } : h)),
+      habits: prev.habits.map((h) =>
+        h.id === id ? { ...h, ...patch, xp: FIXED_HABIT_XP } : h
+      ),
     }));
     notify('Habit updated');
+  };
+
+  const reorderHabits = (sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    setState((prev) => {
+      const fromIdx = prev.habits.findIndex((h) => h.id === sourceId);
+      const toIdx = prev.habits.findIndex((h) => h.id === targetId);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+      const next = [...prev.habits];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return { ...prev, habits: next };
+    });
+  };
+
+  const moveHabit = (
+    id: string,
+    direction: 'up' | 'down',
+    visibleIds?: string[]
+  ) => {
+    setState((prev) => {
+      const next = [...prev.habits];
+      if (visibleIds && visibleIds.length > 1) {
+        const visIdx = visibleIds.indexOf(id);
+        const swapVisIdx = direction === 'up' ? visIdx - 1 : visIdx + 1;
+        if (visIdx < 0 || swapVisIdx < 0 || swapVisIdx >= visibleIds.length) {
+          return prev;
+        }
+        const aIdx = next.findIndex((h) => h.id === id);
+        const bIdx = next.findIndex((h) => h.id === visibleIds[swapVisIdx]);
+        if (aIdx < 0 || bIdx < 0) return prev;
+        [next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]];
+        return { ...prev, habits: next };
+      }
+      const idx = next.findIndex((h) => h.id === id);
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= next.length) return prev;
+      [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+      return { ...prev, habits: next };
+    });
   };
 
   const deleteHabit = (id: string) => {
@@ -1196,12 +1285,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const addWorkout = (workout: Omit<WorkoutSession, 'id' | 'xpEarned'>) => {
-    const intensityMultiplier =
-      workout.intensity === 'max' ? 1.35 : workout.intensity === 'high' ? 1.15 : 1;
-    const xpEarned = Math.round(
-      (45 + workout.durationMin * 1.1 + workout.exercises.length * 8) *
-        intensityMultiplier
-    );
+    const xpEarned = getFixedWorkoutXp(workout.intensity);
     const created: WorkoutSession = {
       ...workout,
       id: `wo-${Date.now()}`,
@@ -1246,7 +1330,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     title: string;
     pillar: LifePillar;
     targetDate: string;
-    xpReward: number;
+    xpReward?: number;
     milestones: string[];
     metricLabel?: string;
     targetValue?: number;
@@ -1256,7 +1340,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       title: goal.title,
       pillar: goal.pillar,
       targetDate: goal.targetDate,
-      xpReward: goal.xpReward,
+      xpReward: FIXED_GOAL_XP,
       status: 'active',
       metricLabel: goal.metricLabel,
       currentValue: goal.targetValue ? 0 : undefined,
@@ -1285,10 +1369,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       benchmarks: prev.benchmarks.map((b) =>
         b.id === id
           ? {
-              ...b,
-              current: Math.max(0, current),
-              target: target !== undefined ? Math.max(1, target) : b.target,
-            }
+            ...b,
+            current: Math.max(0, current),
+            target: target !== undefined ? Math.max(1, target) : b.target,
+          }
           : b
       ),
     }));
@@ -1322,7 +1406,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         : [...prev.nudgedFriendIds, friendId],
     }));
     if (authMode === 'authenticated' && !friendId.startsWith('friend-')) {
-      workspaceApi.nudge(friendId).catch(() => {});
+      workspaceApi.nudge(friendId).catch(() => { });
     }
     notify(`Sent competitive nudge to ${friend.name}!`);
   };
@@ -1498,7 +1582,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const logoutAccount = () => {
-    authApi.logout().catch(() => {});
+    authApi.logout().catch(() => { });
     setAuthUser(null);
     setSquadInfo(null);
     setSyncStatus('idle');
@@ -1535,6 +1619,21 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify(`Created squad "${res.squad.name}" (${res.squad.inviteCode})`);
   };
 
+  const leaveSquad = async () => {
+    const res = await workspaceApi.leaveSquad();
+    setSquadInfo(res.squad);
+    setState((prev) => ({
+      ...prev,
+      friends: res.friends,
+      nudgedFriendIds: [],
+      settings: {
+        ...prev.settings,
+        squadName: res.squad?.name ?? 'Solo Mode',
+      },
+    }));
+    notify('Left squad — switched to Solo Mode');
+  };
+
   const syncNow = async () => {
     if (authMode !== 'authenticated') return;
     setSyncStatus('saving');
@@ -1569,6 +1668,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         checkAllHabitsToday,
         addHabit,
         updateHabit,
+        reorderHabits,
+        moveHabit,
         deleteHabit,
         addWorkout,
         deleteWorkout,
@@ -1590,6 +1691,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         logoutAccount,
         joinSquadByCode,
         createSquad,
+        leaveSquad,
         syncNow,
         setRealtimeStatus,
         setAvatarUrl,

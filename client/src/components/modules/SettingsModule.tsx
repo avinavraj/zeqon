@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useZeqon } from '../../context/ZeqonContext';
+import { FIXED_HABIT_XP, useZeqon } from '../../context/ZeqonContext';
 import { DEFAULT_PILLAR_CONFIGS } from '../../data/seedData';
 import { storageApi, StorageItem } from '../../lib/api';
 import { LifePillar } from '../../types/zeqon';
@@ -39,21 +39,18 @@ const GrooveToggle: React.FC<{
     aria-checked={checked}
     aria-label={label}
     onClick={() => onChange(!checked)}
-    className={`relative w-12 h-6 rounded-full p-0.5 transition-colors duration-150 flex-shrink-0 ${
-      checked ? 'bg-zeqon-accent/25 neu-inset' : 'neu-inset'
-    }`}
+    className={`relative w-12 h-6 rounded-full p-0.5 transition-colors duration-150 flex-shrink-0 ${checked ? 'bg-zeqon-accent/25 neu-inset' : 'neu-inset'
+      }`}
   >
     <span
-      className={`block w-5 h-5 rounded-full neu-card flex items-center justify-center transition-transform duration-150 ${
-        checked ? 'translate-x-6' : 'translate-x-0'
-      }`}
+      className={`block w-5 h-5 rounded-full neu-card flex items-center justify-center transition-transform duration-150 ${checked ? 'translate-x-6' : 'translate-x-0'
+        }`}
     >
       <span
-        className={`w-1.5 h-1.5 rounded-full transition-colors duration-150 ${
-          checked
-            ? 'bg-zeqon-accent shadow-[0_0_6px_var(--accent-primary)]'
-            : 'bg-zeqon-subtle/45'
-        }`}
+        className={`w-1.5 h-1.5 rounded-full transition-colors duration-150 ${checked
+          ? 'bg-zeqon-accent shadow-[0_0_6px_var(--accent-primary)]'
+          : 'bg-zeqon-subtle/45'
+          }`}
       />
     </span>
   </button>
@@ -68,6 +65,7 @@ export const SettingsModule: React.FC = () => {
     addPillar,
     deletePillar,
     updateHabit,
+    moveHabit,
     deleteHabit,
     clearAllData,
     resetDemoData,
@@ -79,6 +77,7 @@ export const SettingsModule: React.FC = () => {
     logoutAccount,
     joinSquadByCode,
     createSquad,
+    leaveSquad,
     syncNow,
     realtimeStatus,
     liveNudgeCount,
@@ -93,6 +92,8 @@ export const SettingsModule: React.FC = () => {
   const [newSquadNameInput, setNewSquadNameInput] = useState('');
   const [joiningSquad, setJoiningSquad] = useState(false);
   const [creatingSquad, setCreatingSquad] = useState(false);
+  const [leavingSquad, setLeavingSquad] = useState(false);
+  const [confirmLeaveSquad, setConfirmLeaveSquad] = useState(false);
   const [squadError, setSquadError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [storageFiles, setStorageFiles] = useState<StorageItem[]>([]);
@@ -110,7 +111,7 @@ export const SettingsModule: React.FC = () => {
       .then((res) => {
         if (active) setStorageFiles(res.items);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };
@@ -287,9 +288,8 @@ export const SettingsModule: React.FC = () => {
                 return (
                   <div
                     key={p.id}
-                    className={`rounded-2xl p-3 space-y-2.5 transition-colors duration-100 ${
-                      enabled ? 'neu-inset' : 'neu-inset opacity-55'
-                    }`}
+                    className={`rounded-2xl p-3 space-y-2.5 transition-colors duration-100 ${enabled ? 'neu-inset' : 'neu-inset opacity-55'
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -317,11 +317,10 @@ export const SettingsModule: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => togglePillar(p.id)}
-                          className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold ${
-                            enabled
-                              ? 'neu-card text-zeqon-accent'
-                              : 'text-zeqon-subtle'
-                          }`}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold ${enabled
+                            ? 'neu-card text-zeqon-accent'
+                            : 'text-zeqon-subtle'
+                            }`}
                         >
                           {enabled ? 'Active' : 'Hidden'}
                         </button>
@@ -361,11 +360,10 @@ export const SettingsModule: React.FC = () => {
                               updatePillarConfig(p.id, { color: hex })
                             }
                             aria-label={`Set ${p.label} color to ${hex}`}
-                            className={`w-4 h-4 rounded-full transition-transform ${
-                              p.color.toLowerCase() === hex.toLowerCase()
-                                ? 'scale-125 ring-2 ring-white dark:ring-slate-900'
-                                : 'opacity-75 hover:opacity-100'
-                            }`}
+                            className={`w-4 h-4 rounded-full transition-transform ${p.color.toLowerCase() === hex.toLowerCase()
+                              ? 'scale-125 ring-2 ring-white dark:ring-slate-900'
+                              : 'opacity-75 hover:opacity-100'
+                              }`}
                             style={{ backgroundColor: hex }}
                           />
                         ))}
@@ -432,18 +430,38 @@ export const SettingsModule: React.FC = () => {
               </p>
             ) : (
               <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                {state.habits.map((h) => (
+                {state.habits.map((h, idx) => (
                   <div
                     key={h.id}
                     className="neu-inset rounded-xl px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2"
                   >
+                    <div className="flex items-center gap-0.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveHabit(h.id, 'up')}
+                        className="px-1 py-0.5 rounded text-[11px] font-bold text-zeqon-subtle hover:text-zeqon-ink disabled:opacity-20"
+                        title="Move habit up"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === state.habits.length - 1}
+                        onClick={() => moveHabit(h.id, 'down')}
+                        className="px-1 py-0.5 rounded text-[11px] font-bold text-zeqon-subtle hover:text-zeqon-ink disabled:opacity-20"
+                        title="Move habit down"
+                      >
+                        ↓
+                      </button>
+                    </div>
                     <input
                       type="text"
                       value={h.title}
                       onChange={(e) =>
                         updateHabit(h.id, { title: e.target.value })
                       }
-                      className="flex-1 min-w-[160px] bg-transparent text-xs font-medium text-zeqon-ink outline-none"
+                      className="flex-1 min-w-[140px] bg-transparent text-xs font-medium text-zeqon-ink outline-none"
                     />
                     <select
                       value={h.pillar}
@@ -460,19 +478,12 @@ export const SettingsModule: React.FC = () => {
                         </option>
                       ))}
                     </select>
-                    <input
-                      type="number"
-                      min={5}
-                      max={200}
-                      value={h.xp}
-                      onChange={(e) =>
-                        updateHabit(h.id, {
-                          xp: Math.max(5, Number(e.target.value) || 25),
-                        })
-                      }
-                      title="XP"
-                      className="w-14 neu-card rounded-lg px-2 py-1 text-[11px] text-center text-zeqon-ink outline-none tabular-nums"
-                    />
+                    <span
+                      title="Fixed standardized XP per check"
+                      className="neu-card rounded-lg px-2 py-1 text-[10.5px] font-semibold text-zeqon-muted tabular-nums"
+                    >
+                      +{FIXED_HABIT_XP} XP
+                    </span>
                     <button
                       type="button"
                       onClick={() => deleteHabit(h.id)}
@@ -548,11 +559,10 @@ export const SettingsModule: React.FC = () => {
                   <button
                     key={mode}
                     onClick={() => updateSettings({ primaryPractice: mode })}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize ${
-                      state.settings.primaryPractice === mode
-                        ? 'neu-card text-zeqon-accent'
-                        : 'text-zeqon-muted'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize ${state.settings.primaryPractice === mode
+                      ? 'neu-card text-zeqon-accent'
+                      : 'text-zeqon-muted'
+                      }`}
                   >
                     {mode}
                   </button>
@@ -739,8 +749,8 @@ export const SettingsModule: React.FC = () => {
                 {syncStatus === 'saving'
                   ? 'Syncing...'
                   : syncStatus === 'error'
-                  ? 'Sync Error'
-                  : 'Connected'}
+                    ? 'Sync Error'
+                    : 'Connected'}
               </span>
             </div>
 
@@ -760,27 +770,82 @@ export const SettingsModule: React.FC = () => {
                   </span>
                 </div>
 
-                {squadInfo && (
-                  <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-zeqon-muted block text-[11px]">
-                        Squad Invite Code ({squadInfo.name})
-                      </span>
-                      <span className="font-mono font-bold tracking-widest text-sm text-zeqon-ink">
-                        {squadInfo.inviteCode}
-                      </span>
+                {squadInfo ? (
+                  <div className="neu-inset rounded-xl px-3.5 py-2.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-zeqon-muted block text-[11px]">
+                          Active Squad ({squadInfo.name}) • {1 + state.friends.length}/4 members
+                        </span>
+                        <span className="font-mono font-bold tracking-widest text-sm text-zeqon-ink">
+                          {squadInfo.inviteCode}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(squadInfo.inviteCode);
+                            setCopiedCode(true);
+                            setTimeout(() => setCopiedCode(false), 1800);
+                          }}
+                          className="neu-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-ink"
+                        >
+                          {copiedCode ? 'Copied' : 'Copy Code'}
+                        </button>
+                        {!confirmLeaveSquad ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmLeaveSquad(true)}
+                            className="neu-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-warm"
+                          >
+                            Leave
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={leavingSquad}
+                              onClick={async () => {
+                                setLeavingSquad(true);
+                                setSquadError(null);
+                                try {
+                                  await leaveSquad();
+                                  setConfirmLeaveSquad(false);
+                                } catch (err) {
+                                  setSquadError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Could not leave squad'
+                                  );
+                                } finally {
+                                  setLeavingSquad(false);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-red-600 text-white disabled:opacity-60"
+                            >
+                              {leavingSquad ? '...' : 'Confirm Leave'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmLeaveSquad(false)}
+                              className="neu-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-muted"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(squadInfo.inviteCode);
-                        setCopiedCode(true);
-                        setTimeout(() => setCopiedCode(false), 1800);
-                      }}
-                      className="neu-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-ink"
-                    >
-                      {copiedCode ? 'Copied' : 'Copy Code'}
-                    </button>
+                  </div>
+                ) : (
+                  <div className="neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-zeqon-muted text-[11px]">
+                      Squad Status
+                    </span>
+                    <span className="font-semibold text-zeqon-ink text-[11px]">
+                      Solo Mode (join or create a squad below)
+                    </span>
                   </div>
                 )}
 
@@ -885,10 +950,10 @@ export const SettingsModule: React.FC = () => {
                     {realtimeStatus === 'live'
                       ? `Live (${liveNudgeCount} nudges)`
                       : realtimeStatus === 'connecting'
-                      ? 'Connecting...'
-                      : realtimeStatus === 'error'
-                      ? 'Disconnected'
-                      : 'Idle'}
+                        ? 'Connecting...'
+                        : realtimeStatus === 'error'
+                          ? 'Disconnected'
+                          : 'Idle'}
                   </span>
                 </div>
 

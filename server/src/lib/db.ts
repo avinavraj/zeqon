@@ -80,8 +80,10 @@ CREATE TABLE IF NOT EXISTS habits (
   xp INTEGER NOT NULL DEFAULT 25,
   target_days_per_week INTEGER NOT NULL DEFAULT 6,
   cue TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE habits ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS habit_logs (
   habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -225,7 +227,15 @@ export async function ensureSchema(): Promise<void> {
     schemaPromise = (async () => {
       try {
         const probe = await getPool().query<{ ready: boolean }>(
-          "SELECT to_regclass('public.media_uploads') IS NOT NULL AS ready"
+          `SELECT (
+             to_regclass('public.media_uploads') IS NOT NULL
+             AND EXISTS (
+               SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public'
+                 AND table_name = 'habits'
+                 AND column_name = 'sort_order'
+             )
+           ) AS ready`
         );
         if (probe.rows[0]?.ready) {
           schemaReady = true;

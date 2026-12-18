@@ -70,8 +70,8 @@ const TOKEN_PLACEHOLDER_UNUSED = ''; // HTTP-only session cookies handle auth; n
 function getApiBase(): string {
   const raw =
     typeof import.meta !== 'undefined' &&
-    import.meta.env &&
-    typeof import.meta.env.VITE_API_URL === 'string'
+      import.meta.env &&
+      typeof import.meta.env.VITE_API_URL === 'string'
       ? import.meta.env.VITE_API_URL.trim()
       : '';
   return raw.replace(/\/+$/, '');
@@ -148,9 +148,9 @@ async function request<T>(
   if (!res.ok) {
     const errMsg =
       data &&
-      typeof data === 'object' &&
-      'error' in data &&
-      typeof (data as { error?: unknown }).error === 'string'
+        typeof data === 'object' &&
+        'error' in data &&
+        typeof (data as { error?: unknown }).error === 'string'
         ? (data as { error: string }).error
         : `Request failed (${res.status})`;
     throw new ApiError(errMsg, res.status);
@@ -226,6 +226,10 @@ export const workspaceApi = {
     request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/create', {
       method: 'POST',
       body: { name },
+    }),
+  leaveSquad: () =>
+    request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad/leave', {
+      method: 'POST',
     }),
   nudge: (toUserId: string) =>
     request<{ ok: boolean; id?: string; txid?: string }>('/api/squad/nudge', {

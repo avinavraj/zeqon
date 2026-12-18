@@ -58,7 +58,7 @@ const habitSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 100),
   pillar: z.string().regex(SAFE_ID_REGEX),
-  xp: z.coerce.number().int().min(5).max(200),
+  xp: z.coerce.number().int().min(0).max(500).default(25),
   targetDaysPerWeek: z.coerce.number().int().min(1).max(7).default(6),
   cue: safeText(0, 60).optional(),
   completedDates: z
@@ -71,9 +71,10 @@ const exerciseSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   name: safeText(1, 80),
   sets: z.coerce.number().int().min(1).max(100),
-  reps: z.coerce.number().int().min(1).max(2000),
+  amount: z.coerce.number().int().min(1).max(2000).optional(),
+  reps: z.coerce.number().int().min(1).max(2000).optional(),
   weightKg: z.coerce.number().min(0).max(500).optional(),
-  unit: z.enum(['reps', 'sec', 'min', 'kg']).optional(),
+  unit: z.enum(['reps', 'sec', 'min', 'kg']).default('reps'),
 });
 
 const workoutSchema = z.object({
@@ -83,24 +84,31 @@ const workoutSchema = z.object({
   pillar: z.string().regex(SAFE_ID_REGEX),
   dateISO: z.string().regex(ISO_DATE_REGEX),
   durationMin: z.coerce.number().int().min(1).max(600),
-  intensity: z.enum(['low', 'moderate', 'high', 'peak']).default('high'),
-  xpEarned: z.coerce.number().int().min(5).max(400),
+  intensity: z.enum(['low', 'moderate', 'high', 'max', 'peak']).default('high'),
+  xpEarned: z.coerce.number().int().min(0).max(400).optional(),
   exercises: z.array(exerciseSchema).max(40).default([]),
   notes: safeText(0, 400).optional(),
 });
 
-const milestoneSchema = z.object({
-  id: z.string().regex(SAFE_ID_REGEX),
-  label: safeText(1, 100),
-  done: z.boolean(),
-});
+const milestoneSchema = z
+  .object({
+    id: z.string().regex(SAFE_ID_REGEX),
+    title: safeText(1, 100).optional(),
+    label: safeText(1, 100).optional(),
+    done: z.boolean(),
+  })
+  .transform((m) => ({
+    id: m.id,
+    title: m.title || m.label || 'Milestone',
+    done: m.done,
+  }));
 
 const goalSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 100),
   pillar: z.string().regex(SAFE_ID_REGEX),
   targetDate: z.string().regex(ISO_DATE_REGEX),
-  xpReward: z.coerce.number().int().min(10).max(1000),
+  xpReward: z.coerce.number().int().min(0).max(1000).optional(),
   milestones: z.array(milestoneSchema).max(30).default([]),
   status: z.enum(['active', 'completed']).default('active'),
 });

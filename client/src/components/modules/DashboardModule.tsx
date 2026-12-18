@@ -25,6 +25,7 @@ export const DashboardModule: React.FC<{
     squadInfo,
     joinSquadByCode,
     createSquad,
+    leaveSquad,
     toggleHabitToday,
   } = useZeqon();
 
@@ -113,12 +114,14 @@ export const DashboardModule: React.FC<{
               {dailyPct >= 100
                 ? 'Daily XP Target Locked.'
                 : `${Math.max(
-                    0,
-                    state.settings.dailyXpTarget - todayXpEarned
-                  )} XP left to lock today’s target.`}
+                  0,
+                  state.settings.dailyXpTarget - todayXpEarned
+                )} XP left to lock today’s target.`}
             </h2>
             <p className="text-xs text-zeqon-muted leading-relaxed">
-              {currentUserRank === 1
+              {!squadInfo
+                ? 'Solo mode — join a squad by invite code or create one on the right.'
+                : currentUserRank === 1
                 ? 'You hold #1 in the squad right now. Defend your lead.'
                 : `You’re #${currentUserRank} in ${state.settings.squadName} — ${xpToFirst} XP behind ${leader.name}.`}
             </p>
@@ -171,11 +174,10 @@ export const DashboardModule: React.FC<{
                     setSquadInput('');
                     setSquadPanel((prev) => (prev ? null : 'create'));
                   }}
-                  className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold transition-colors duration-75 ${
-                    squadPanel
-                      ? 'neu-inset text-zeqon-accent'
-                      : 'neu-btn text-zeqon-ink'
-                  }`}
+                  className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold transition-colors duration-75 ${squadPanel
+                    ? 'neu-inset text-zeqon-accent'
+                    : 'neu-btn text-zeqon-ink'
+                    }`}
                 >
                   {squadPanel ? 'Close' : '+ Squad'}
                 </button>
@@ -194,28 +196,25 @@ export const DashboardModule: React.FC<{
                 return (
                   <div
                     key={member.id}
-                    className={`flex items-center justify-between px-3 py-2 rounded-xl transition-colors duration-75 ${
-                      isMe ? 'neu-highlight' : 'neu-inset'
-                    }`}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl transition-colors duration-75 ${isMe ? 'neu-highlight' : 'neu-inset'
+                      }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${
-                          isMe
-                            ? 'bg-white/20 text-white'
-                            : index === 0
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums ${isMe
+                          ? 'bg-white/20 text-white'
+                          : index === 0
                             ? 'text-zeqon-warm'
                             : 'text-zeqon-subtle'
-                        }`}
+                          }`}
                       >
                         {index + 1}
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p
-                            className={`text-xs font-semibold truncate ${
-                              isMe ? 'text-white' : 'text-zeqon-ink'
-                            }`}
+                            className={`text-xs font-semibold truncate ${isMe ? 'text-white' : 'text-zeqon-ink'
+                              }`}
                           >
                             {member.name}
                           </p>
@@ -226,18 +225,16 @@ export const DashboardModule: React.FC<{
                           )}
                         </div>
                         <p
-                          className={`text-[10px] tabular-nums ${
-                            isMe ? 'text-white/75' : 'text-zeqon-subtle'
-                          }`}
+                          className={`text-[10px] tabular-nums ${isMe ? 'text-white/75' : 'text-zeqon-subtle'
+                            }`}
                         >
                           {member.streakDays}d streak
                         </p>
                       </div>
                     </div>
                     <span
-                      className={`text-xs font-bold tabular-nums ${
-                        isMe ? 'text-white' : 'text-zeqon-ink'
-                      }`}
+                      className={`text-xs font-bold tabular-nums ${isMe ? 'text-white' : 'text-zeqon-ink'
+                        }`}
                     >
                       {member.totalXp.toLocaleString()} XP
                     </span>
@@ -294,11 +291,10 @@ export const DashboardModule: React.FC<{
                         setSquadInput('');
                         setSquadErr('');
                       }}
-                      className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold capitalize ${
-                        squadPanel === mode
-                          ? 'neu-card text-zeqon-accent'
-                          : 'text-zeqon-muted'
-                      }`}
+                      className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold capitalize ${squadPanel === mode
+                        ? 'neu-card text-zeqon-accent'
+                        : 'text-zeqon-muted'
+                        }`}
                     >
                       {mode === 'create' ? 'Create Squad' : 'Join Code'}
                     </button>
@@ -341,14 +337,41 @@ export const DashboardModule: React.FC<{
                   {squadBusy
                     ? '...'
                     : squadPanel === 'create'
-                    ? 'Create'
-                    : 'Join'}
+                      ? 'Create'
+                      : 'Join'}
                 </button>
               </div>
               {squadErr && (
                 <p className="text-[10.5px] text-zeqon-warm font-medium">
                   {squadErr}
                 </p>
+              )}
+              {squadInfo && (
+                <div className="flex justify-end pt-0.5">
+                  <button
+                    type="button"
+                    disabled={squadBusy}
+                    onClick={async () => {
+                      setSquadBusy(true);
+                      setSquadErr('');
+                      try {
+                        await leaveSquad();
+                        setSquadPanel(null);
+                      } catch (err) {
+                        setSquadErr(
+                          err instanceof Error
+                            ? err.message
+                            : 'Could not leave squad.'
+                        );
+                      } finally {
+                        setSquadBusy(false);
+                      }
+                    }}
+                    className="text-[10.5px] font-semibold text-zeqon-warm hover:underline disabled:opacity-50"
+                  >
+                    Leave Current Squad
+                  </button>
+                </div>
               )}
             </form>
           )}
@@ -476,17 +499,15 @@ export const DashboardModule: React.FC<{
                 <button
                   key={habit.id}
                   onClick={() => toggleHabitToday(habit.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-75 ${
-                    habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
-                  }`}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-75 ${habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
+                    }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
-                        habit.completedToday
-                          ? 'bg-zeqon-accent text-white'
-                          : 'neu-inset text-transparent'
-                      }`}
+                      className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${habit.completedToday
+                        ? 'bg-zeqon-accent text-white'
+                        : 'neu-inset text-transparent'
+                        }`}
                     >
                       {habit.completedToday && (
                         <GlossIcon name="check" size={13} strokeWidth={15} />
@@ -494,11 +515,10 @@ export const DashboardModule: React.FC<{
                     </span>
                     <div className="min-w-0">
                       <p
-                        className={`text-xs font-medium truncate ${
-                          habit.completedToday
-                            ? 'line-through text-zeqon-subtle'
-                            : 'text-zeqon-ink'
-                        }`}
+                        className={`text-xs font-medium truncate ${habit.completedToday
+                          ? 'line-through text-zeqon-subtle'
+                          : 'text-zeqon-ink'
+                          }`}
                       >
                         {habit.title}
                       </p>

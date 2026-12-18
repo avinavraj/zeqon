@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
-import { useZeqon } from '../../context/ZeqonContext';
+import {
+  FIXED_GOAL_XP,
+  FIXED_MILESTONE_XP,
+  useZeqon,
+} from '../../context/ZeqonContext';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
@@ -13,7 +17,6 @@ export const GoalsModule: React.FC = () => {
     () => pillarList[0]?.id ?? 'physical'
   );
   const [targetDate, setTargetDate] = useState('2027-02-01');
-  const [xpReward, setXpReward] = useState(250);
   const [milestonesText, setMilestonesText] = useState(
     'Define clear scope\nExecute 50% milestone\nShip final outcome'
   );
@@ -27,7 +30,6 @@ export const GoalsModule: React.FC = () => {
         ? pillar
         : pillarList[0]?.id ?? 'physical',
       targetDate,
-      xpReward: Number(xpReward) || 200,
       milestones: milestonesText.split('\n'),
     });
     setTitle('');
@@ -98,16 +100,14 @@ export const GoalsModule: React.FC = () => {
           </div>
           <div className="md:col-span-2">
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
-              XP Bounty
+              Fixed Bounty
             </label>
-            <input
-              type="number"
-              min={50}
-              max={1000}
-              value={xpReward}
-              onChange={(e) => setXpReward(Number(e.target.value))}
-              className="w-full neu-inset rounded-2xl px-3.5 py-2.5 text-sm text-zeqon-ink outline-none"
-            />
+            <div
+              title={`+${FIXED_MILESTONE_XP} XP per milestone + ${FIXED_GOAL_XP} XP on completion`}
+              className="w-full neu-inset rounded-2xl px-3.5 py-2.5 text-xs font-semibold text-zeqon-accent tabular-nums"
+            >
+              +{FIXED_GOAL_XP} XP
+            </div>
           </div>
 
           <div className="md:col-span-9">
