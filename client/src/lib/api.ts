@@ -232,6 +232,8 @@ export const workspaceApi = {
     request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad/leave', {
       method: 'POST',
     }),
+  leaderboardAll: () =>
+    request<{ members: SquadMember[] }>('/api/leaderboard/all'),
   nudge: (toUserId: string) =>
     request<{ ok: boolean; id?: string; txid?: string }>('/api/squad/nudge', {
       method: 'POST',

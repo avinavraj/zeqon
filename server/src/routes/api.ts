@@ -68,6 +68,171 @@ function computeStreak(dates: string[]): number {
   return streak;
 }
 
+interface LeaderboardUserRow {
+  id: string;
+  display_name: string;
+  handle: string;
+  avatar_key: string | null;
+}
+
+async function buildMemberStatsForUsers(
+  rows: LeaderboardUserRow[],
+  currentUserId: string,
+  formatLastAction: (opts: {
+    lastWorkout: { title: string; intensity: string } | undefined;
+    totalXp: number;
+  }) => string
+) {
+  if (rows.length === 0) return [];
+
+  const userIds = rows.map((r) => r.id);
+  const monthPrefix = monthKeyNow();
+  const weekKeys = new Set(rolling7Keys());
+  const storageReady = isStorageConfigured();
+
+  const [habRes, logRes, woRes, goalRes, avatarUrls] = await Promise.all([
+    query<{ user_id: string; id: string; title: string; xp: number; pillar: string }>(
+      'SELECT user_id, id, title, xp, pillar FROM habits WHERE user_id = ANY($1::uuid[])',
+      [userIds]
+    ),
+    query<{ user_id: string; habit_id: string; dt: string }>(
+      `SELECT user_id, habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_logs WHERE user_id = ANY($1::uuid[])`,
+      [userIds]
+    ),
+    query<{
+      user_id: string;
+      title: string;
+      intensity: string;
+      xp_earned: number;
+      dt: string;
+    }>(
+      `SELECT user_id, title, intensity, xp_earned, TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt
+       FROM workouts WHERE user_id = ANY($1::uuid[]) ORDER BY date_iso DESC`,
+      [userIds]
+    ),
+    query<{
+      user_id: string;
+      xp_reward: number;
+      status: string;
+      milestones: Array<{ done?: boolean }>;
+    }>(
+      'SELECT user_id, xp_reward, status, milestones FROM goals WHERE user_id = ANY($1::uuid[])',
+      [userIds]
+    ),
+    Promise.all(
+      rows.map((m) =>
+        m.avatar_key && storageReady
+          ? getPresignedUrl(m.avatar_key, 3600).catch(() => null)
+          : Promise.resolve(null)
+      )
+    ),
+  ]);
+
+  const groupByUser = <T extends { user_id: string }>(items: T[]): Map<string, T[]> => {
+    const map = new Map<string, T[]>();
+    for (const item of items) {
+      const list = map.get(item.user_id);
+      if (list) list.push(item);
+      else map.set(item.user_id, [item]);
+    }
+    return map;
+  };
+
+  const habitsByUser = groupByUser(habRes.rows);
+  const logsByUser = groupByUser(logRes.rows);
+  const workoutsByUser = groupByUser(woRes.rows);
+  const goalsByUser = groupByUser(goalRes.rows);
+  const colors = ['#2081f9', '#f99820', '#09264a'];
+
+  return rows.map((m, idx) => {
+    const userHabits = habitsByUser.get(m.id) ?? [];
+    const userLogs = logsByUser.get(m.id) ?? [];
+    const userWorkouts = workoutsByUser.get(m.id) ?? [];
+    const userGoals = goalsByUser.get(m.id) ?? [];
+
+    const habitMap = new Map(userHabits.map((h) => [h.id, h]));
+    const allDates: string[] = [];
+    let habitTotalXp = 0;
+    let habitMonthXp = 0;
+    let habitWeekXp = 0;
+    let weekChecks = 0;
+
+    for (const row of userLogs) {
+      if (!habitMap.has(row.habit_id)) continue;
+      allDates.push(row.dt);
+      habitTotalXp += FIXED_HABIT_XP;
+      if (row.dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_XP;
+      if (weekKeys.has(row.dt)) {
+        habitWeekXp += FIXED_HABIT_XP;
+        weekChecks++;
+      }
+    }
+
+    const workoutTotalXp = userWorkouts.reduce(
+      (s, w) => s + fixedWorkoutXp(w.intensity),
+      0
+    );
+    const workoutMonthXp = userWorkouts
+      .filter((w) => w.dt.startsWith(monthPrefix))
+      .reduce((s, w) => s + fixedWorkoutXp(w.intensity), 0);
+    const workoutWeekXp = userWorkouts
+      .filter((w) => weekKeys.has(w.dt))
+      .reduce((s, w) => s + fixedWorkoutXp(w.intensity), 0);
+
+    const goalXp = userGoals.reduce((s, g) => {
+      const ms = Array.isArray(g.milestones) ? g.milestones : [];
+      const msDoneCount = ms.filter((x) => x.done).length;
+      const completed = ms.length > 0 && msDoneCount === ms.length;
+      return s + msDoneCount * FIXED_MILESTONE_XP + (completed ? FIXED_GOAL_XP : 0);
+    }, 0);
+
+    const totalXp = habitTotalXp + workoutTotalXp + goalXp;
+    const monthlyXp = habitMonthXp + workoutMonthXp + goalXp;
+    const weeklyXp = habitWeekXp + workoutWeekXp;
+    const habitRatePct =
+      userHabits.length > 0
+        ? Math.min(
+            100,
+            Math.round((weekChecks / (userHabits.length * 7)) * 100)
+          )
+        : 0;
+
+    const initials = m.display_name
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('')
+      .slice(0, 2);
+
+    const lastWo = userWorkouts[0];
+    return {
+      id: m.id,
+      name: m.display_name,
+      handle: m.handle,
+      avatarInitials: initials || 'ZQ',
+      avatarUrl: avatarUrls[idx] ?? null,
+      accentColor: colors[idx % colors.length],
+      isCurrentUser: m.id === currentUserId,
+      totalXp,
+      monthlyXp,
+      weeklyXp,
+      streakDays: computeStreak(allDates),
+      workoutsThisWeek: userWorkouts.filter((w) => weekKeys.has(w.dt)).length,
+      habitRatePct,
+      lastAction: formatLastAction({ lastWorkout: lastWo, totalXp }),
+      pillarScores: {
+        physical: habitRatePct,
+        mental: habitRatePct,
+        business: habitRatePct,
+        skill: habitRatePct,
+        discipline: habitRatePct,
+        productivity: habitRatePct,
+      },
+    };
+  });
+}
+
 async function buildSquadFriends(currentUserId: string) {
   const sqRes = await query<{ id: string; name: string; invite_code: string }>(
     `SELECT s.id, s.name, s.invite_code
@@ -80,12 +245,7 @@ async function buildSquadFriends(currentUserId: string) {
   const squad = sqRes.rows[0] || null;
   if (!squad) return { squad: null, friends: [] };
 
-  const membersRes = await query<{
-    id: string;
-    display_name: string;
-    handle: string;
-    avatar_key: string | null;
-  }>(
+  const membersRes = await query<LeaderboardUserRow>(
     `SELECT u.id, u.display_name, u.handle, u.avatar_key
      FROM users u
      JOIN squad_members sm ON sm.user_id = u.id
@@ -95,124 +255,15 @@ async function buildSquadFriends(currentUserId: string) {
     [squad.id, currentUserId]
   );
 
-  const monthPrefix = monthKeyNow();
-  const weekKeys = new Set(rolling7Keys());
-  const storageReady = isStorageConfigured();
-  const friends = await Promise.all(
-    membersRes.rows.map(async (m, idx) => {
-    const [habRes, logRes, woRes, goalRes, avatarUrl] = await Promise.all([
-      query<{ id: string; title: string; xp: number; pillar: string }>(
-        'SELECT id, title, xp, pillar FROM habits WHERE user_id = $1',
-        [m.id]
-      ),
-      query<{ habit_id: string; dt: string }>(
-        `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
-         FROM habit_logs WHERE user_id = $1`,
-        [m.id]
-      ),
-      query<{ title: string; intensity: string; xp_earned: number; dt: string }>(
-        `SELECT title, intensity, xp_earned, TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt
-         FROM workouts WHERE user_id = $1 ORDER BY date_iso DESC`,
-        [m.id]
-      ),
-      query<{
-        xp_reward: number;
-        status: string;
-        milestones: Array<{ done?: boolean }>;
-      }>('SELECT xp_reward, status, milestones FROM goals WHERE user_id = $1', [
-        m.id,
-      ]),
-      m.avatar_key && storageReady
-        ? getPresignedUrl(m.avatar_key, 3600).catch(() => null)
-        : Promise.resolve(null),
-    ]);
-
-    const habitMap = new Map(habRes.rows.map((h) => [h.id, h]));
-    const allDates: string[] = [];
-    let habitTotalXp = 0;
-    let habitMonthXp = 0;
-    let habitWeekXp = 0;
-    let weekChecks = 0;
-
-    for (const row of logRes.rows) {
-      const h = habitMap.get(row.habit_id);
-      if (!h) continue;
-      allDates.push(row.dt);
-      habitTotalXp += FIXED_HABIT_XP;
-      if (row.dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_XP;
-      if (weekKeys.has(row.dt)) {
-        habitWeekXp += FIXED_HABIT_XP;
-        weekChecks++;
-      }
-    }
-
-    const workoutTotalXp = woRes.rows.reduce(
-      (s, w) => s + fixedWorkoutXp(w.intensity),
-      0
-    );
-    const workoutMonthXp = woRes.rows
-      .filter((w) => w.dt.startsWith(monthPrefix))
-      .reduce((s, w) => s + fixedWorkoutXp(w.intensity), 0);
-    const workoutWeekXp = woRes.rows
-      .filter((w) => weekKeys.has(w.dt))
-      .reduce((s, w) => s + fixedWorkoutXp(w.intensity), 0);
-
-    const goalXp = goalRes.rows.reduce((s, g) => {
-      const ms = Array.isArray(g.milestones) ? g.milestones : [];
-      const msDoneCount = ms.filter((x) => x.done).length;
-      const completed = ms.length > 0 && msDoneCount === ms.length;
-      return s + msDoneCount * FIXED_MILESTONE_XP + (completed ? FIXED_GOAL_XP : 0);
-    }, 0);
-
-    const totalXp = habitTotalXp + workoutTotalXp + goalXp;
-    const monthlyXp = habitMonthXp + workoutMonthXp + goalXp;
-    const weeklyXp = habitWeekXp + workoutWeekXp;
-    const habitRatePct =
-      habRes.rows.length > 0
-        ? Math.min(
-          100,
-          Math.round((weekChecks / (habRes.rows.length * 7)) * 100)
-        )
-        : 0;
-
-    const initials = m.display_name
-      .trim()
-      .split(/\s+/)
-      .map((p) => p[0]?.toUpperCase() ?? '')
-      .join('')
-      .slice(0, 2);
-
-    const colors = ['#2081f9', '#f99820', '#09264a'];
-    const lastWo = woRes.rows[0];
-    return {
-      id: m.id,
-      name: m.display_name,
-      handle: m.handle,
-      avatarInitials: initials || 'ZQ',
-      avatarUrl,
-      accentColor: colors[idx % colors.length],
-      isCurrentUser: false,
-      totalXp,
-      monthlyXp,
-      weeklyXp,
-      streakDays: computeStreak(allDates),
-      workoutsThisWeek: woRes.rows.filter((w) => weekKeys.has(w.dt)).length,
-      habitRatePct,
-      lastAction: lastWo
-        ? `Logged "${lastWo.title}" (+${fixedWorkoutXp(lastWo.intensity)} XP)`
+  const friends = await buildMemberStatsForUsers(
+    membersRes.rows,
+    currentUserId,
+    ({ lastWorkout, totalXp }) =>
+      lastWorkout
+        ? `Logged "${lastWorkout.title}" (+${fixedWorkoutXp(lastWorkout.intensity)} XP)`
         : totalXp > 0
           ? `Active in ${squad.name}`
-          : 'Ready to start logging',
-      pillarScores: {
-        physical: habitRatePct,
-        mental: habitRatePct,
-        business: habitRatePct,
-        skill: habitRatePct,
-        discipline: habitRatePct,
-        productivity: habitRatePct,
-      },
-    };
-  })
+          : 'Ready to start logging'
   );
 
   return {
@@ -868,6 +919,31 @@ apiRouter.post('/squad/leave', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Leave squad error:', err);
     res.status(500).json({ error: 'Failed to leave squad.' });
+  }
+});
+
+apiRouter.get('/leaderboard/all', async (req: Request, res: Response) => {
+  try {
+    await ensureSchema();
+    const uid = req.user!.id;
+    const usersRes = await query<LeaderboardUserRow>(
+      `SELECT id, display_name, handle, avatar_key
+       FROM users
+       ORDER BY created_at ASC
+       LIMIT 100`
+    );
+
+    const members = await buildMemberStatsForUsers(
+      usersRes.rows,
+      uid,
+      ({ totalXp }) => (totalXp > 0 ? 'Active on Zeqon' : 'Ready to start logging')
+    );
+    members.sort((a, b) => b.totalXp - a.totalXp);
+
+    res.json({ members });
+  } catch (err) {
+    console.error('All leaderboard load error:', err);
+    res.status(500).json({ error: 'Failed to load global leaderboard.' });
   }
 });
 

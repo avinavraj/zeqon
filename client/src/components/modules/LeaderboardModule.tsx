@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
+import { workspaceApi } from '../../lib/api';
+import { SquadMember } from '../../types/zeqon';
 import { GlossBadge, GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../ui/Primitives';
 
+type LeaderboardScope = 'squad' | 'all';
 type SortMode = 'totalXp' | 'monthlyXp' | 'weeklyXp' | 'streakDays';
 
 const SORT_LABELS: Record<SortMode, string> = {
@@ -25,7 +28,11 @@ export const LeaderboardModule: React.FC = () => {
     leaveSquad,
   } = useZeqon();
 
+  const [scope, setScope] = useState<LeaderboardScope>('squad');
   const [sortMode, setSortMode] = useState<SortMode>('monthlyXp');
+  const [allMembers, setAllMembers] = useState<SquadMember[] | null>(null);
+  const [allLoading, setAllLoading] = useState(false);
+  const [allError, setAllError] = useState<string | null>(null);
   const [rivalId, setRivalId] = useState<string>(state.friends[0]?.id ?? '');
   const [squadTab, setSquadTab] = useState<'join' | 'create'>('join');
   const [squadField, setSquadField] = useState('');
@@ -34,15 +41,54 @@ export const LeaderboardModule: React.FC = () => {
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
+  const loadAllLeaderboard = useCallback(async () => {
+    setAllLoading(true);
+    setAllError(null);
+    try {
+      const res = await workspaceApi.leaderboardAll();
+      setAllMembers(res.members);
+    } catch (err) {
+      setAllError(
+        err instanceof Error ? err.message : 'Failed to load all members.'
+      );
+    } finally {
+      setAllLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (scope === 'all' && allMembers === null && !allLoading) {
+      void loadAllLeaderboard();
+    }
+  }, [scope, allMembers, allLoading, loadAllLeaderboard]);
+
   const getMetric = (
     m: typeof currentUserMember | undefined,
     mode: SortMode
   ): number => Number(m?.[mode] ?? 0);
 
-  const ranked = [...squadLeaderboard]
-    .sort((a, b) => getMetric(b, sortMode) - getMetric(a, sortMode))
-    .slice(0, 4);
+  const squadMemberIds = useMemo(
+    () => new Set(state.friends.map((f) => f.id)),
+    [state.friends]
+  );
 
+  const sourceMembers = useMemo(() => {
+    if (scope === 'squad') return squadLeaderboard;
+    if (!allMembers) return [currentUserMember];
+    return allMembers.map((m) =>
+      m.isCurrentUser ? currentUserMember : m
+    );
+  }, [scope, squadLeaderboard, allMembers, currentUserMember]);
+
+  const sortedMembers = useMemo(
+    () =>
+      [...sourceMembers].sort(
+        (a, b) => getMetric(b, sortMode) - getMetric(a, sortMode)
+      ),
+    [sourceMembers, sortMode]
+  );
+
+  const ranked = scope === 'squad' ? sortedMembers.slice(0, 4) : sortedMembers;
   const activeRank = Math.max(
     1,
     ranked.findIndex((m) => m.isCurrentUser) + 1
@@ -54,15 +100,50 @@ export const LeaderboardModule: React.FC = () => {
   );
   const unitLabel = sortMode === 'streakDays' ? 'days' : 'XP';
 
+  const rivalPool = useMemo(
+    () =>
+      scope === 'squad'
+        ? state.friends
+        : ranked.filter((m) => !m.isCurrentUser),
+    [scope, state.friends, ranked]
+  );
   const selectedRival =
-    state.friends.find((f) => f.id === rivalId) ?? state.friends[0];
+    rivalPool.find((f) => f.id === rivalId) ?? rivalPool[0];
 
   return (
     <div>
       <ModuleHeader
-        eyebrow={state.settings.squadName}
-        title="Top 4 Leaderboard"
-        subtitle="Top 4 squad standings across All-Time, Monthly, Weekly, and Streak."
+        eyebrow={scope === 'squad' ? state.settings.squadName : 'All Members'}
+        title={scope === 'squad' ? 'Top 4 Leaderboard' : 'All Leaderboard'}
+        subtitle={
+          scope === 'squad'
+            ? 'Top 4 squad standings across All-Time, Monthly, Weekly, and Streak.'
+            : 'All-user standings across All-Time, Monthly, Weekly, and Streak.'
+        }
+        actions={
+          <div
+            role="tablist"
+            aria-label="Leaderboard scope"
+            className="neu-inset rounded-xl p-1 inline-flex items-center gap-1"
+          >
+            {(['squad', 'all'] as const).map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                role="tab"
+                aria-selected={scope === opt}
+                onClick={() => setScope(opt)}
+                className={`px-3.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors duration-75 ${
+                  scope === opt
+                    ? 'neu-card text-zeqon-accent'
+                    : 'text-zeqon-muted hover:text-zeqon-ink'
+                }`}
+              >
+                {opt === 'squad' ? 'Squad' : 'All'}
+              </button>
+            ))}
+          </div>
+        }
       />
 
       {/* Compact Competitive Chase Banner */}
@@ -77,7 +158,7 @@ export const LeaderboardModule: React.FC = () => {
           </div>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-subtle">
-              {SORT_LABELS[sortMode]} Standing: #{activeRank} of 4
+              {SORT_LABELS[sortMode]} Standing: #{activeRank} of {ranked.length}
             </p>
             <h2 className="font-bold tracking-tight text-xl sm:text-2xl text-zeqon-ink leading-tight">
               {activeRank === 1
@@ -104,13 +185,37 @@ export const LeaderboardModule: React.FC = () => {
         </div>
       </div>
 
-      {/* 4-Player Ladder + Head-to-Head */}
+      {/* Ladder + Head-to-Head */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-7 space-y-2.5">
-          {ranked.map((member, index) => {
+          {scope === 'all' && allLoading && (
+            <div className="neu-card rounded-2xl p-6 flex flex-col items-center justify-center gap-3">
+              <div className="zeqon-boot-bar" />
+              <p className="text-xs text-zeqon-muted">
+                Loading all leaderboard standings...
+              </p>
+            </div>
+          )}
+
+          {scope === 'all' && allError && (
+            <div className="neu-card rounded-2xl p-4 flex items-center justify-between gap-3">
+              <p className="text-xs text-red-500 font-medium">{allError}</p>
+              <button
+                type="button"
+                onClick={() => void loadAllLeaderboard()}
+                className="neu-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-zeqon-ink"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!(scope === 'all' && allLoading) &&
+            ranked.map((member, index) => {
             const rankInfo = getRankTitle(member.totalXp);
             const isNudged = state.nudgedFriendIds.includes(member.id);
             const isMe = member.isCurrentUser;
+            const canNudge = !isMe && squadMemberIds.has(member.id);
 
             return (
               <div
@@ -209,7 +314,7 @@ export const LeaderboardModule: React.FC = () => {
                       </p>
                     </div>
 
-                    {!isMe && (
+                    {canNudge && (
                       <button
                         onClick={() => nudgeFriend(member.id)}
                         disabled={isNudged}
@@ -250,7 +355,7 @@ export const LeaderboardModule: React.FC = () => {
                   onChange={(e) => setRivalId(e.target.value)}
                   className="neu-inset rounded-lg px-2.5 py-1 text-[11px] font-semibold text-zeqon-ink outline-none"
                 >
-                  {state.friends.map((f) => (
+                  {rivalPool.map((f) => (
                     <option key={f.id} value={f.id}>
                       vs {f.name}
                     </option>
