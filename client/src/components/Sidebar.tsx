@@ -109,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   Zeqon
                 </div>
                 <div className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zeqon-subtle mt-0.5">
-                  Transform OS
+                  Rewire OS
                 </div>
               </div>
             )}
