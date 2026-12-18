@@ -1,46 +1,54 @@
-# Zeqon
+Zeqon | Rewire OS
 
-**Zeqon** is a holistic self-transformation SaaS operating system across 6 default (and customizable) life pillars (**Physical, Mental, Business & Career, Skill Mastery, Discipline, Productivity**) built for individuals and Top-4 competitive squads.
+This tool is made for a simple purpose... Help you transform yourself, rewire your brain.
 
-## Modules
+🧠 Why Zeqon?
 
-1. **Dashboard** — Click-to-pin 24-block overall & per-pillar progress dial, weekly XP bar chart, quick daily protocol checklist, squad ladder snapshot, and priority gap alert.
-2. **Habit Tracker** — Google Sheets-style habit matrix keyed to exact calendar dates (`YYYY-MM-DD`) with month/year calendar sync, per-habit editing, and live XP awards.
-3. **Workout Logger** — Clean **Calisthenics** and **Yoga** session logger with automatic Personal Best (PR) detection and intensity-scaled XP.
-4. **Goals** — Outcome milestones across life pillars with XP bounties and automatic completion tracking.
-5. **Gaps** — Interactive **Current vs. Target Self** benchmark cards with **Auto-Detected Consistency Leaks** and direct module actions.
-6. **Leaderboard** — Top-4 squad competition across **All-Time**, **Monthly**, **Weekly**, and **Streak** views with head-to-head pillar comparison and competitive nudges.
-7. **Achievements** — 25 progression milestones from Small Wins to Apex Mastery, each awarding bonus XP upon unlock.
-8. **Settings** — Identity, custom pillars & colors, habit edits, Mineral Ceramic (Light) / Obsidian Glass (Dark) themes, data reset/clear, and **Neon Postgres & Squad Sync**.
+Most productivity tools focus on managing tasks. Rewire OS focuses on upgrading the operator. Built on principles of neuroplasticity, habit loops, and intentional focus, Zeqon acts as a personal operating system designed to break automatic patterns and build deliberate routines.
 
-## Architecture
+⚡ Core Features
 
-- `client/` — React + TypeScript + Vite + Tailwind CSS (Neumorphism + Liquid Glass UI, **SF Pro / SFNS Pro** + **Bree Serif**, Login / Sign Up + Local Mode fallback)
-- `server/` — Express API backed by **Neon Postgres (Free Tier)** using `pg`, `scrypt` password hashing, HMAC-SHA256 JWT auth, and auto-migrated schema (`server/sql/schema.sql`).
+• Pattern Interruption: Identify and break negative cognitive or behavioral loops before they take over your day.
+• Habit Architecture: Build daily micro-routines engineered for long-term neural rewiring rather than short-term willpower.
+• Deep Focus Protocols: Eliminate digital noise with structured work sprints and intentional rest cycles.
+• Self-Audit & Reflection: Track mental clarity, energy levels, and behavioral shifts over time.
 
-## Neon Postgres Setup (Free Tier)
+🚀 Getting Started
 
-1. Create a free project in Neon and copy your pooled connection string.
-2. Create `server/.env` from `server/.env.example`:
 
-```bash
-cp server/.env.example server/.env
-```
+Prerequisites
 
-3. Set `DATABASE_URL` and `JWT_SECRET` in `server/.env`:
+• [Add requirement, e.g., Node.js v18+ / Python 3.10+ / Notion / Browser]
 
-```env
-PORT=4000
-DATABASE_URL=postgresql://<user>:<password>@<host>/<dbname>?sslmode=require
-JWT_SECRET=replace-with-a-long-random-secret
-```
+Installation
 
-4. Start the backend and frontend:
+bash
+# Clone the repository
+git clone https://github.com
 
-```bash
-npm run dev:server # Starts Express + Neon Postgres API on http://localhost:4000
-npm run dev        # Starts React client on http://localhost:5173
-npm run build      # Type-checks and builds production client bundle
-```
+# Navigate into the directory
+cd zeqon-rewire-os
 
-On first request against a configured `DATABASE_URL`, `server/src/lib/db.js` automatically applies `server/sql/schema.sql`. You can also click **Continue in Local Mode** on the Login page to run completely offline in browser `localStorage`.
+# Install dependencies
+npm install
+Use code with caution.
+
+Usage
+
+bash
+# Start Zeqon
+npm start
+Use code with caution.
+
+🛠️ Philosophy
+
+"You do not rise to the level of your goals. You fall to the level of your systems."
+Zeqon is designed to be lightweight, distraction-free, and strictly utilitarian—giving you the exact framework needed to take control of your focus and mindset without getting lost in endless configuration.
+
+🤝 Contributing
+
+Contributions, ideas, and feedback are welcome. Feel free to open an issue or submit a pull request.
+
+📄 License
+
+Distributed under the MIT License. See LICENSE for more information.
