@@ -4,6 +4,7 @@ import { ModuleId } from '../types/zeqon';
 import { GlossIcon } from './icons/GlossIcon';
 import { GlossIconName } from './icons/glosslineData';
 import { ZeqonLogo } from './icons/ZeqonLogo';
+import { HardwareThemeButton, LiquidThemeSwitch } from './ui/TactileControls';
 
 interface NavItem {
   id: ModuleId;
@@ -261,47 +262,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </button>
 
-        <button
-          onClick={() =>
-            updateSettings({
-              theme: state.settings.theme === 'light' ? 'dark' : 'light',
-            })
-          }
-          className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-ink ${
-            collapsed
-              ? 'w-11 h-11 mx-auto justify-center'
-              : 'w-full py-2 px-3 justify-between'
-          }`}
-          title={
-            collapsed
-              ? `Switch to ${
-                  state.settings.theme === 'light' ? 'Obsidian' : 'Mineral'
-                } theme`
-              : undefined
-          }
-        >
-          <span className="flex items-center gap-2">
-            <GlossIcon
-              name={state.settings.theme === 'light' ? 'moon' : 'sun'}
-              size={14}
-              className={
-                state.settings.theme === 'light'
-                  ? 'text-zeqon-accent'
-                  : 'text-zeqon-warm'
-              }
-            />
-            {!collapsed && (
-              <span>
-                {state.settings.theme === 'light' ? 'Obsidian' : 'Mineral'}
-              </span>
-            )}
-          </span>
-          {!collapsed && (
-            <span className="text-[10px] uppercase tracking-wider text-zeqon-subtle">
-              Theme
-            </span>
-          )}
-        </button>
+        {collapsed ? (
+          <HardwareThemeButton
+            theme={state.settings.theme}
+            onToggle={() =>
+              updateSettings({
+                theme: state.settings.theme === 'light' ? 'dark' : 'light',
+              })
+            }
+            className="mx-auto"
+          />
+        ) : (
+          <LiquidThemeSwitch
+            theme={state.settings.theme}
+            onChange={(theme) => updateSettings({ theme })}
+          />
+        )}
 
         <button
           onClick={logoutAccount}

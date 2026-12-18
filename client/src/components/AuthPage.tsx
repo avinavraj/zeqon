@@ -3,6 +3,7 @@ import { useZeqon } from '../context/ZeqonContext';
 import { ApiError } from '../lib/api';
 import { GlossIcon } from './icons/GlossIcon';
 import { ZeqonLogo } from './icons/ZeqonLogo';
+import { HardwareThemeButton } from './ui/TactileControls';
 
 type TabMode = 'login' | 'signup';
 
@@ -72,32 +73,16 @@ export const AuthPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-zeqon-bg text-zeqon-ink relative flex items-center justify-center px-4 py-10">
-      {/* Subtle Theme Switch */}
-      <button
-        type="button"
-        onClick={() =>
+      {/* Hardware Push-Button Theme Switch */}
+      <HardwareThemeButton
+        theme={state.settings.theme}
+        onToggle={() =>
           updateSettings({
             theme: state.settings.theme === 'light' ? 'dark' : 'light',
           })
         }
-        className="fixed top-5 right-5 neu-btn w-10 h-10 rounded-xl flex items-center justify-center text-zeqon-ink"
-        title={
-          state.settings.theme === 'light'
-            ? 'Switch to Obsidian'
-            : 'Switch to Mineral'
-        }
-        aria-label="Toggle theme"
-      >
-        <GlossIcon
-          name={state.settings.theme === 'light' ? 'moon' : 'sun'}
-          size={15}
-          className={
-            state.settings.theme === 'light'
-              ? 'text-zeqon-accent'
-              : 'text-zeqon-warm'
-          }
-        />
-      </button>
+        className="fixed top-5 right-5"
+      />
 
       <div className="w-full max-w-[390px] space-y-6 animate-enter">
         {/* Minimal Brand Mark */}

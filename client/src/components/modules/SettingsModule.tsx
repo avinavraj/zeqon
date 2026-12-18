@@ -5,6 +5,7 @@ import { storageApi, StorageItem } from '../../lib/api';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader } from '../ui/Primitives';
+import { ScenicThemeToggle, TactileToggle } from '../ui/TactileControls';
 
 function readFileBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -27,34 +28,6 @@ const PILLAR_SWATCHES = [
   '#64748b',
   '#e11d48',
 ];
-
-const GrooveToggle: React.FC<{
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-}> = ({ checked, onChange, label }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
-    aria-label={label}
-    onClick={() => onChange(!checked)}
-    className={`relative w-12 h-6 rounded-full p-0.5 transition-colors duration-150 flex-shrink-0 ${checked ? 'bg-zeqon-accent/25 neu-inset' : 'neu-inset'
-      }`}
-  >
-    <span
-      className={`block w-5 h-5 rounded-full neu-card flex items-center justify-center transition-transform duration-150 ${checked ? 'translate-x-6' : 'translate-x-0'
-        }`}
-    >
-      <span
-        className={`w-1.5 h-1.5 rounded-full transition-colors duration-150 ${checked
-          ? 'bg-zeqon-accent shadow-[0_0_6px_var(--accent-primary)]'
-          : 'bg-zeqon-subtle/45'
-          }`}
-      />
-    </span>
-  </button>
-);
 
 export const SettingsModule: React.FC = () => {
   const {
@@ -516,34 +489,10 @@ export const SettingsModule: React.FC = () => {
                   Switch between Mineral Light & Obsidian Dark
                 </p>
               </div>
-              <button
-                onClick={() =>
-                  updateSettings({
-                    theme: state.settings.theme === 'light' ? 'dark' : 'light',
-                  })
-                }
-                className="neu-btn px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 text-zeqon-ink"
-              >
-                {state.settings.theme === 'light' ? (
-                  <>
-                    <GlossIcon
-                      name="moon"
-                      size={14}
-                      className="text-zeqon-accent"
-                    />{' '}
-                    Obsidian
-                  </>
-                ) : (
-                  <>
-                    <GlossIcon
-                      name="sun"
-                      size={14}
-                      className="text-zeqon-warm"
-                    />{' '}
-                    Mineral
-                  </>
-                )}
-              </button>
+              <ScenicThemeToggle
+                theme={state.settings.theme}
+                onChange={(theme) => updateSettings({ theme })}
+              />
             </div>
 
             <div className="flex items-center justify-between pt-3 border-t border-black/5 dark:border-white/5">
@@ -580,7 +529,7 @@ export const SettingsModule: React.FC = () => {
                   Keep navigation collapsed to icon rail by default.
                 </p>
               </div>
-              <GrooveToggle
+              <TactileToggle
                 checked={state.settings.compactSidebar}
                 onChange={(compactSidebar) => updateSettings({ compactSidebar })}
                 label="Toggle compact sidebar"
@@ -596,7 +545,7 @@ export const SettingsModule: React.FC = () => {
                   Show live accountability nudges from your squad.
                 </p>
               </div>
-              <GrooveToggle
+              <TactileToggle
                 checked={state.settings.nudgeNotifications}
                 onChange={(nudgeNotifications) =>
                   updateSettings({ nudgeNotifications })
