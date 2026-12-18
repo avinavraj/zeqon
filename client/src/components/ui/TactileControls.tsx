@@ -46,10 +46,10 @@ export const TactileToggle: React.FC<{
     aria-checked={checked}
     aria-label={label}
     onClick={() => onChange(!checked)}
-    className="tactile-track relative w-[54px] h-[26px] rounded-full p-[3px] flex items-center flex-shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
+    className="tactile-track relative w-[54px] h-[26px] rounded-full p-[3px] flex items-center flex-shrink-0 cursor-pointer active:scale-[0.97] transition-transform duration-150 focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40"
   >
     <span
-      className={`absolute left-2 text-[8.5px] font-extrabold tracking-wider transition-opacity duration-150 select-none ${
+      className={`absolute left-2 text-[8.5px] font-extrabold tracking-wider transition-opacity duration-200 select-none ${
         checked
           ? 'opacity-100 text-zeqon-accent drop-shadow-[0_0_6px_rgba(32,129,249,0.55)]'
           : 'opacity-0'
@@ -58,15 +58,15 @@ export const TactileToggle: React.FC<{
       ON
     </span>
     <span
-      className={`absolute right-1.5 text-[8.5px] font-bold tracking-wider transition-opacity duration-150 select-none text-zeqon-subtle ${
+      className={`absolute right-1.5 text-[8.5px] font-bold tracking-wider transition-opacity duration-200 select-none text-zeqon-subtle ${
         checked ? 'opacity-0' : 'opacity-85'
       }`}
     >
       OFF
     </span>
     <span
-      className={`tactile-metal-knob relative z-10 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-transform duration-150 ease-out ${
-        checked ? 'translate-x-[28px]' : 'translate-x-0'
+      className={`tactile-metal-knob relative z-10 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        checked ? 'translate-x-[28px] rotate-90' : 'translate-x-0 rotate-0'
       }`}
     >
       <span
@@ -185,7 +185,7 @@ export const ScenicThemeToggle: React.FC<{
         aria-checked={isDark}
         aria-label={isDark ? 'Switch to Mineral Light theme' : 'Switch to Obsidian Dark theme'}
         onClick={() => onChange(isDark ? 'light' : 'dark')}
-        className="relative w-[58px] h-[28px] rounded-full p-[3px] overflow-hidden cursor-pointer flex items-center focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40 transition-colors duration-200"
+        className="relative w-[58px] h-[28px] rounded-full p-[3px] overflow-hidden cursor-pointer flex items-center active:scale-[0.97] focus:outline-none focus:ring-2 focus:ring-zeqon-accent/40 transition-[background,border-color,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           background: isDark
             ? 'linear-gradient(135deg, #1b2231 0%, #273248 100%)'
@@ -211,8 +211,8 @@ export const ScenicThemeToggle: React.FC<{
         <svg
           viewBox="0 0 64 32"
           aria-hidden="true"
-          className={`pointer-events-none absolute right-0 bottom-0 w-10 h-5 transition-opacity duration-200 ${
-            isDark ? 'opacity-0' : 'opacity-95'
+          className={`pointer-events-none absolute right-0 bottom-0 w-10 h-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isDark ? 'opacity-0 translate-x-2' : 'opacity-95 translate-x-0'
           }`}
         >
           <path
@@ -229,8 +229,8 @@ export const ScenicThemeToggle: React.FC<{
         <svg
           viewBox="0 0 52 32"
           aria-hidden="true"
-          className={`pointer-events-none absolute left-1 top-0.5 w-8 h-5 transition-opacity duration-200 ${
-            isDark ? 'opacity-95' : 'opacity-0'
+          className={`pointer-events-none absolute left-1 top-0.5 w-8 h-5 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isDark ? 'opacity-95 translate-x-0' : 'opacity-0 -translate-x-2'
           }`}
         >
           <path d="M12 6l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3Z" fill="#ffffff" />
@@ -241,8 +241,8 @@ export const ScenicThemeToggle: React.FC<{
 
         {/* Sliding Sun / Cratered Moon Thumb */}
         <span
-          className={`relative z-10 w-5 h-5 rounded-full transition-transform duration-200 ease-out flex items-center justify-center ${
-            isDark ? 'translate-x-[30px]' : 'translate-x-0'
+          className={`relative z-10 w-5 h-5 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center justify-center ${
+            isDark ? 'translate-x-[30px] rotate-0' : 'translate-x-0 -rotate-45'
           }`}
           style={{
             background: isDark

@@ -69,7 +69,9 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color 240ms ease, color 240ms ease;
+  transition:
+    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms ease;
 }
 
 .tabular-nums {
@@ -85,7 +87,9 @@ body {
     -3px -3px 8px var(--neu-light),
     0 1px 2px var(--neu-shadow-ambient),
     3px 6px 14px -2px var(--neu-dark);
-  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .neu-card-hover:hover {
@@ -116,7 +120,9 @@ body {
     -2px -2px 5px var(--neu-light),
     0 1px 2px var(--neu-shadow-ambient),
     2px 3px 8px -2px var(--neu-dark);
-  transition: transform 110ms ease;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .neu-btn:hover {
@@ -139,7 +145,10 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     0 1px 2px rgba(15, 23, 42, 0.18),
     0 6px 16px -4px rgba(32, 129, 249, 0.42);
-  transition: transform 110ms ease, opacity 110ms ease;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease,
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .neu-action:hover {
@@ -224,16 +233,40 @@ html.dark .dial-block-empty {
 @keyframes zeqonEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 4px, 0);
+    transform: translate3d(0, 6px, 0) scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .animate-enter {
-  animation: zeqonEnter 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: zeqonEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes zeqonFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: zeqonFadeIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-enter,
+  .animate-fade-in,
+  .skeleton-shimmer::after {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @keyframes zeqonShimmer {

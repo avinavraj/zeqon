@@ -442,7 +442,7 @@ export const HabitsModule: React.FC = () => {
                               type="button"
                               onClick={() => toggleHabitDate(habit.id, d.key)}
                               aria-label={`${habit.title} — ${d.key}`}
-                              className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center transition-colors duration-75 ${checked
+                              className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${checked
                                 ? d.isToday
                                   ? 'habit-checked-today shadow-sm'
                                   : 'habit-checked-past'

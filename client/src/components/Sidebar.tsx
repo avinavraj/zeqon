@@ -73,7 +73,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const sidebarBody = (
     <div
-      className={`h-full flex flex-col justify-between p-3.5 transition-[width] duration-150 ${
+      className={`h-full flex flex-col justify-between p-3.5 transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         collapsed ? 'w-[78px]' : 'w-[228px]'
       }`}
     >
@@ -202,7 +202,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
                 title={collapsed ? item.label : undefined}
-                className={`flex items-center transition-colors duration-100 ${
+                className={`flex items-center transition-[transform,color] duration-150 active:scale-[0.98] ${
                   collapsed
                     ? 'w-11 h-11 mx-auto justify-center rounded-xl'
                     : 'w-full justify-between px-3 py-2 rounded-xl text-[12.5px]'
@@ -269,7 +269,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 theme: state.settings.theme === 'light' ? 'dark' : 'light',
               })
             }
-            className="w-11 h-11 mx-auto rounded-xl neu-btn flex items-center justify-center text-zeqon-ink"
+            className="w-11 h-11 mx-auto rounded-xl neu-btn flex items-center justify-center text-zeqon-ink active:scale-95 transition-transform duration-150"
             title={`Switch to ${
               state.settings.theme === 'light' ? 'Obsidian' : 'Mineral'
             } theme`}
@@ -278,26 +278,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <GlossIcon
               name={state.settings.theme === 'light' ? 'moon' : 'sun'}
               size={16}
-              className={
+              className={`transition-transform duration-200 ${
                 state.settings.theme === 'light'
                   ? 'text-zeqon-accent'
                   : 'text-zeqon-warm'
-              }
+              }`}
             />
           </button>
         ) : (
           <div
             role="group"
             aria-label="Theme switcher"
-            className="neu-inset rounded-xl p-1 grid grid-cols-2 gap-1"
+            className="relative neu-inset rounded-xl p-1 grid grid-cols-2"
           >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg neu-card transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                state.settings.theme === 'dark' ? 'translate-x-full' : 'translate-x-0'
+              }`}
+            />
             <button
               type="button"
               onClick={() => updateSettings({ theme: 'light' })}
               aria-pressed={state.settings.theme === 'light'}
-              className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-75 ${
+              className={`relative z-10 py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 ${
                 state.settings.theme === 'light'
-                  ? 'neu-card text-zeqon-ink'
+                  ? 'text-zeqon-ink'
                   : 'text-zeqon-muted hover:text-zeqon-ink'
               }`}
             >
@@ -314,9 +320,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               onClick={() => updateSettings({ theme: 'dark' })}
               aria-pressed={state.settings.theme === 'dark'}
-              className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-75 ${
+              className={`relative z-10 py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors duration-150 ${
                 state.settings.theme === 'dark'
-                  ? 'neu-card text-zeqon-ink'
+                  ? 'text-zeqon-ink'
                   : 'text-zeqon-muted hover:text-zeqon-ink'
               }`}
             >

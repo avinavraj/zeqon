@@ -133,7 +133,7 @@ export const CommandPalette: React.FC<{
       onKeyDown={handleKeyDown}
     >
       <div
-        className="fixed inset-0 bg-black/45"
+        className="fixed inset-0 bg-black/45 animate-fade-in"
         onClick={onClose}
       />
       <div className="relative z-10 w-full max-w-lg liquid-glass-strong rounded-2xl overflow-hidden animate-enter">
