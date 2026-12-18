@@ -76,7 +76,7 @@ export const AuthPage: React.FC = () => {
       {/* Full-bleed twilight backdrop in Zeqon accent palette */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat scale-[1.01]"
+        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
         style={{ backgroundImage: "url('/auth-bg.webp')" }}
       />
       {/* Subtle atmospheric vignette for contrast & edge calm */}
