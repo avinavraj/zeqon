@@ -30,7 +30,8 @@ Built as a personal operating system for mental clarity, habit architecture, and
 ## 🖼️ Preview
 
 > *Tip: Drop a clean screenshot or GIF of your dashboard right here to hook visitors immediately.*
-> `![Zeqon Dashboard Preview](your-screenshot-link-here)`
+> <img width="1832" height="894" alt="image" src="https://github.com/user-attachments/assets/2c9e1a3b-64ec-4b04-a07e-a7923e82b535" />
+
 
 ---
 
