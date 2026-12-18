@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
-import { LifePillar, ModuleId } from '../../types/zeqon';
+import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import {
   DistributionPieChart,
   WeeklyExecutionBarChart,
@@ -26,10 +26,13 @@ export const DashboardModule: React.FC<{
     joinSquadByCode,
     createSquad,
     leaveSquad,
-    toggleHabitToday,
+    toggleTodo,
+    addTodo,
   } = useZeqon();
 
   const [pinnedPillar, setPinnedPillar] = useState<LifePillar | null>(null);
+  const [todoHorizon, setTodoHorizon] = useState<TodoHorizon>('weekly');
+  const [quickTodoTitle, setQuickTodoTitle] = useState('');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [squadPanel, setSquadPanel] = useState<'create' | 'join' | null>(null);
   const [squadInput, setSquadInput] = useState('');
@@ -37,9 +40,30 @@ export const DashboardModule: React.FC<{
   const [squadErr, setSquadErr] = useState('');
 
   const rank = getRankTitle(userTotalXp);
-  const protocolHabits = pinnedPillar
-    ? state.habits.filter((h) => h.pillar === pinnedPillar)
-    : state.habits;
+  const allTodos = state.todos ?? [];
+  const horizonTodos = allTodos.filter((t) => {
+    const horizonMatch = t.horizon === todoHorizon;
+    const pillarMatch = !pinnedPillar || t.pillar === pinnedPillar;
+    return horizonMatch && pillarMatch;
+  });
+  const sortedHorizonTodos = [
+    ...horizonTodos.filter((t) => !t.done),
+    ...horizonTodos.filter((t) => t.done),
+  ];
+  const openCountForHorizon = (h: TodoHorizon) =>
+    allTodos.filter((t) => t.horizon === h && !t.done).length;
+
+  const handleQuickTodoAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickTodoTitle.trim()) return;
+    addTodo({
+      title: quickTodoTitle.trim(),
+      horizon: todoHorizon,
+      priority: 'medium',
+      pillar: pinnedPillar ?? 'productivity',
+    });
+    setQuickTodoTitle('');
+  };
   const dailyPct = Math.min(
     100,
     Math.round((todayXpEarned / Math.max(1, state.settings.dailyXpTarget)) * 100)
@@ -456,84 +480,150 @@ export const DashboardModule: React.FC<{
 
       {/* Row 4: Execution Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 neu-card rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
-                Today’s Protocol
-              </h3>
-              {pinnedPillar && pillars[pinnedPillar] && (
-                <button
-                  type="button"
-                  onClick={() => setPinnedPillar(null)}
-                  className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold text-zeqon-accent"
-                >
-                  {pillars[pinnedPillar].shortLabel} ×
-                </button>
+        <div className="lg:col-span-5 neu-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
+                  To-Do List
+                </h3>
+                {pinnedPillar && pillars[pinnedPillar] && (
+                  <button
+                    type="button"
+                    onClick={() => setPinnedPillar(null)}
+                    className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold text-zeqon-accent"
+                  >
+                    {pillars[pinnedPillar].shortLabel} ×
+                  </button>
+                )}
+              </div>
+              <button
+                onClick={() => onNavigate('todos')}
+                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
+              >
+                Open List ({allTodos.filter((t) => !t.done).length})
+              </button>
+            </div>
+
+            {/* Horizon Switcher */}
+            <div className="neu-inset rounded-xl p-1 grid grid-cols-4 gap-1 mb-2.5">
+              {(
+                [
+                  { id: 'weekly', label: 'Weekly' },
+                  { id: 'monthly', label: 'Monthly' },
+                  { id: 'yearly', label: 'Yearly' },
+                  { id: 'lifetime', label: 'Lifetime' },
+                ] as const
+              ).map((h) => {
+                const openCnt = openCountForHorizon(h.id);
+                const active = todoHorizon === h.id;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => setTodoHorizon(h.id)}
+                    className={`py-1 px-1.5 rounded-lg text-[10.5px] font-semibold transition-colors duration-100 truncate ${
+                      active
+                        ? 'neu-card text-zeqon-accent'
+                        : 'text-zeqon-muted hover:text-zeqon-ink'
+                    }`}
+                  >
+                    {h.label}
+                    {openCnt > 0 ? ` (${openCnt})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2">
+              {sortedHorizonTodos.length === 0 ? (
+                <div className="neu-inset rounded-xl p-4 text-center space-y-1.5">
+                  <p className="text-xs text-zeqon-muted">
+                    No {todoHorizon} tasks
+                    {pinnedPillar && pillars[pinnedPillar]
+                      ? ` in ${pillars[pinnedPillar].label}`
+                      : ''}{' '}
+                    yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('todos')}
+                    className="text-[11px] font-semibold text-zeqon-accent hover:underline"
+                  >
+                    Open full To-Do planner →
+                  </button>
+                </div>
+              ) : (
+                sortedHorizonTodos.slice(0, 5).map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => toggleTodo(task.id)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-[background-color,opacity] duration-150 ${
+                      task.done ? 'neu-inset opacity-80' : 'neu-btn'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 active:scale-90 transition-[transform,background-color] duration-150 ${
+                          task.done
+                            ? 'bg-zeqon-accent text-white'
+                            : 'neu-inset text-transparent'
+                        }`}
+                      >
+                        {task.done && (
+                          <GlossIcon name="check" size={13} strokeWidth={15} />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p
+                          className={`text-xs font-medium truncate ${
+                            task.done
+                              ? 'line-through text-zeqon-subtle'
+                              : 'text-zeqon-ink'
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                        <p className="text-[10px] text-zeqon-subtle capitalize">
+                          {pillars[task.pillar]?.label ?? 'General'} •{' '}
+                          {task.priority}
+                          {task.dueDate ? ` • ${task.dueDate}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-semibold uppercase tracking-wider ml-2 flex-shrink-0 ${
+                        task.priority === 'high'
+                          ? 'text-zeqon-warm'
+                          : 'text-zeqon-subtle'
+                      }`}
+                    >
+                      {task.priority}
+                    </span>
+                  </button>
+                ))
               )}
             </div>
+          </div>
+
+          <form onSubmit={handleQuickTodoAdd} className="flex items-center gap-1.5 pt-1">
+            <input
+              type="text"
+              value={quickTodoTitle}
+              onChange={(e) => setQuickTodoTitle(e.target.value)}
+              maxLength={140}
+              placeholder={`Quick add ${todoHorizon} task...`}
+              className="flex-1 min-w-0 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle outline-none"
+            />
             <button
-              onClick={() => onNavigate('habits')}
-              className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
+              type="submit"
+              disabled={!quickTodoTitle.trim()}
+              className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold flex-shrink-0 disabled:opacity-50"
             >
-              Open Sheet ({state.habits.length})
+              Add
             </button>
-          </div>
-          <div className="space-y-2">
-            {protocolHabits.length === 0 ? (
-              <div className="neu-inset rounded-xl p-4 text-center space-y-2">
-                <p className="text-xs text-zeqon-muted">
-                  {pinnedPillar
-                    ? `No habits in ${pillars[pinnedPillar]?.label ?? 'this pillar'} yet.`
-                    : 'No daily habits yet. Add your non-negotiables to start earning XP.'}
-                </p>
-                <button
-                  onClick={() => onNavigate('habits')}
-                  className="neu-action px-3.5 py-1.5 rounded-xl text-[11px] font-semibold"
-                >
-                  Add Habit
-                </button>
-              </div>
-            ) : (
-              protocolHabits.slice(0, 5).map((habit) => (
-                <button
-                  key={habit.id}
-                  onClick={() => toggleHabitToday(habit.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-colors duration-75 ${habit.completedToday ? 'neu-inset opacity-85' : 'neu-btn'
-                    }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${habit.completedToday
-                        ? 'bg-zeqon-accent text-white'
-                        : 'neu-inset text-transparent'
-                        }`}
-                    >
-                      {habit.completedToday && (
-                        <GlossIcon name="check" size={13} strokeWidth={15} />
-                      )}
-                    </span>
-                    <div className="min-w-0">
-                      <p
-                        className={`text-xs font-medium truncate ${habit.completedToday
-                          ? 'line-through text-zeqon-subtle'
-                          : 'text-zeqon-ink'
-                          }`}
-                      >
-                        {habit.title}
-                      </p>
-                      <p className="text-[10px] text-zeqon-subtle">
-                        {pillars[habit.pillar]?.label ?? 'General'} • {habit.streak}d
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-medium text-zeqon-muted ml-2 flex-shrink-0 tabular-nums">
-                    +{habit.xp} XP
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
+          </form>
         </div>
 
         <div className="lg:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">

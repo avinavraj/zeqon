@@ -95,6 +95,7 @@ export const getInitialState = (): ZeqonState => ({
   workouts: [],
   goals: [],
   benchmarks: [],
+  todos: [],
   friends: [],
 });
 
@@ -404,6 +405,48 @@ export const getDemoState = (): ZeqonState => ({
       current: 74,
       target: 92,
       actionStep: 'Hard 22:30 screen cutoff 6 nights/week.',
+    },
+  ],
+  todos: [
+    {
+      id: 'todo-1',
+      title: 'Finalize deep-work sprint deliverables',
+      horizon: 'weekly',
+      pillar: 'productivity',
+      priority: 'high',
+      done: false,
+    },
+    {
+      id: 'todo-2',
+      title: 'Hit 3 calisthenics + 2 mobility sessions',
+      horizon: 'weekly',
+      pillar: 'physical',
+      priority: 'medium',
+      done: false,
+    },
+    {
+      id: 'todo-3',
+      title: 'Ship monthly client growth review',
+      horizon: 'monthly',
+      pillar: 'business',
+      priority: 'high',
+      done: false,
+    },
+    {
+      id: 'todo-4',
+      title: 'Master 30s freestanding handstand hold',
+      horizon: 'yearly',
+      pillar: 'physical',
+      priority: 'medium',
+      done: false,
+    },
+    {
+      id: 'todo-5',
+      title: 'Build an autonomous financial runway',
+      horizon: 'lifetime',
+      pillar: 'business',
+      priority: 'high',
+      done: false,
     },
   ],
   friends: [

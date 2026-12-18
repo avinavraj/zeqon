@@ -143,6 +143,19 @@ CREATE TABLE IF NOT EXISTS media_uploads (
   kind TEXT NOT NULL DEFAULT 'attachment',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS todos (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  horizon TEXT NOT NULL DEFAULT 'weekly' CHECK (horizon IN ('weekly', 'monthly', 'yearly', 'lifetime')),
+  pillar TEXT NOT NULL DEFAULT 'productivity',
+  priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
+  done BOOLEAN NOT NULL DEFAULT FALSE,
+  due_date DATE,
+  notes TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_reset_tokens_user ON password_reset_tokens(user_id);
@@ -152,6 +165,7 @@ CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts(user_id, date_iso)
 CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id);
 CREATE INDEX IF NOT EXISTS idx_benchmarks_user ON benchmarks(user_id);
 CREATE INDEX IF NOT EXISTS idx_media_uploads_user ON media_uploads(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_todos_user ON todos(user_id);
 `;
 
 function loadSchemaSql(): string {
@@ -229,6 +243,7 @@ export async function ensureSchema(): Promise<void> {
         const probe = await getPool().query<{ ready: boolean }>(
           `SELECT (
              to_regclass('public.media_uploads') IS NOT NULL
+             AND to_regclass('public.todos') IS NOT NULL
              AND EXISTS (
                SELECT 1 FROM information_schema.columns
                WHERE table_schema = 'public'

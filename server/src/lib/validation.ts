@@ -136,12 +136,24 @@ const settingsSchema = z.object({
   compactSidebar: z.boolean().default(false),
 });
 
+const todoSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  title: safeText(1, 140),
+  horizon: z.enum(['weekly', 'monthly', 'yearly', 'lifetime']).default('weekly'),
+  pillar: z.string().regex(SAFE_ID_REGEX).default('productivity'),
+  priority: z.enum(['low', 'medium', 'high']).default('medium'),
+  done: z.boolean().default(false),
+  dueDate: z.string().regex(ISO_DATE_REGEX).optional(),
+  notes: safeText(0, 300).optional(),
+});
+
 export const workspaceSchema = z.object({
   state: z.object({
     habits: z.array(habitSchema).max(100).default([]),
     workouts: z.array(workoutSchema).max(500).default([]),
     goals: z.array(goalSchema).max(100).default([]),
     benchmarks: z.array(benchmarkSchema).max(100).default([]),
+    todos: z.array(todoSchema).max(200).default([]),
     settings: settingsSchema.optional(),
   }),
 });

@@ -25,6 +25,8 @@ import {
   PillarMeta,
   SelfGapBenchmark,
   SquadMember,
+  TodoHorizon,
+  TodoItem,
   UserSettings,
   WorkoutSession,
   ZeqonState,
@@ -502,6 +504,17 @@ interface ZeqonContextValue {
   updateBenchmark: (id: string, current: number, target?: number) => void;
   addBenchmark: (benchmark: Omit<SelfGapBenchmark, 'id'>) => void;
   deleteBenchmark: (id: string) => void;
+  addTodo: (todo: Omit<TodoItem, 'id' | 'done'>) => void;
+  toggleTodo: (id: string) => void;
+  updateTodo: (id: string, patch: Partial<Omit<TodoItem, 'id'>>) => void;
+  reorderTodos: (sourceId: string, targetId: string) => void;
+  moveTodo: (
+    id: string,
+    direction: 'up' | 'down',
+    visibleIds?: string[]
+  ) => void;
+  deleteTodo: (id: string) => void;
+  clearCompletedTodos: (horizon?: TodoHorizon) => void;
   nudgeFriend: (friendId: string) => void;
   updateSettings: (partial: Partial<UserSettings>) => void;
   updatePillarConfig: (id: LifePillar, patch: Partial<PillarConfig>) => void;
@@ -585,12 +598,34 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
       })
     : fresh.goals;
 
+  const hydratedTodos: TodoItem[] = Array.isArray(parsed.todos)
+    ? parsed.todos.map((t) => ({
+        id: String(t.id),
+        title: String(t.title ?? '').trim(),
+        horizon:
+          t.horizon === 'monthly' ||
+          t.horizon === 'yearly' ||
+          t.horizon === 'lifetime'
+            ? t.horizon
+            : 'weekly',
+        pillar: t.pillar || 'productivity',
+        priority:
+          t.priority === 'low' || t.priority === 'high'
+            ? t.priority
+            : 'medium',
+        done: Boolean(t.done),
+        dueDate: t.dueDate || undefined,
+        notes: t.notes || undefined,
+      }))
+    : fresh.todos;
+
   return {
     ...fresh,
     ...parsed,
     habits: hydratedHabits,
     workouts: hydratedWorkouts,
     goals: hydratedGoals,
+    todos: hydratedTodos,
     baseXp: typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
     baseMonthlyXp:
       typeof parsed.baseMonthlyXp === 'number'
@@ -1410,6 +1445,101 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     }));
   };
 
+  const addTodo = (todo: Omit<TodoItem, 'id' | 'done'>) => {
+    const cleanTitle = todo.title.trim();
+    if (!cleanTitle) return;
+    const created: TodoItem = {
+      ...todo,
+      title: cleanTitle,
+      id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      done: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      todos: [created, ...(prev.todos ?? [])],
+    }));
+    notify(`Added ${todo.horizon} task: "${cleanTitle}"`);
+  };
+
+  const toggleTodo = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      todos: (prev.todos ?? []).map((t) =>
+        t.id === id ? { ...t, done: !t.done } : t
+      ),
+    }));
+  };
+
+  const updateTodo = (id: string, patch: Partial<Omit<TodoItem, 'id'>>) => {
+    setState((prev) => ({
+      ...prev,
+      todos: (prev.todos ?? []).map((t) =>
+        t.id === id ? { ...t, ...patch } : t
+      ),
+    }));
+  };
+
+  const reorderTodos = (sourceId: string, targetId: string) => {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    setState((prev) => {
+      const list = [...(prev.todos ?? [])];
+      const fromIdx = list.findIndex((t) => t.id === sourceId);
+      const toIdx = list.findIndex((t) => t.id === targetId);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      return { ...prev, todos: list };
+    });
+  };
+
+  const moveTodo = (
+    id: string,
+    direction: 'up' | 'down',
+    visibleIds?: string[]
+  ) => {
+    setState((prev) => {
+      const next = [...(prev.todos ?? [])];
+      if (visibleIds && visibleIds.length > 1) {
+        const visIdx = visibleIds.indexOf(id);
+        const swapVisIdx = direction === 'up' ? visIdx - 1 : visIdx + 1;
+        if (visIdx < 0 || swapVisIdx < 0 || swapVisIdx >= visibleIds.length) {
+          return prev;
+        }
+        const aIdx = next.findIndex((t) => t.id === id);
+        const bIdx = next.findIndex((t) => t.id === visibleIds[swapVisIdx]);
+        if (aIdx < 0 || bIdx < 0) return prev;
+        [next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]];
+        return { ...prev, todos: next };
+      }
+      const idx = next.findIndex((t) => t.id === id);
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= next.length) return prev;
+      [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+      return { ...prev, todos: next };
+    });
+  };
+
+  const deleteTodo = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      todos: (prev.todos ?? []).filter((t) => t.id !== id),
+    }));
+  };
+
+  const clearCompletedTodos = (horizon?: TodoHorizon) => {
+    setState((prev) => ({
+      ...prev,
+      todos: (prev.todos ?? []).filter(
+        (t) => !(t.done && (!horizon || t.horizon === horizon))
+      ),
+    }));
+    notify(
+      horizon
+        ? `Cleared completed ${horizon} tasks`
+        : 'Cleared all completed tasks'
+    );
+  };
+
   const nudgeFriend = (friendId: string) => {
     const friend = state.friends.find((f) => f.id === friendId);
     if (!friend) return;
@@ -1514,6 +1644,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         benchmarks: prev.benchmarks.map((b) =>
           b.pillar === id ? { ...b, pillar: fallback } : b
         ),
+        todos: (prev.todos ?? []).map((t) =>
+          t.pillar === id ? { ...t, pillar: fallback } : t
+        ),
         settings: {
           ...prev.settings,
           pillarConfigs: nextConfigs,
@@ -1531,6 +1664,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       workouts: [],
       goals: [],
       benchmarks: [],
+      todos: [],
       friends: cleanFriends,
       baseXp: 0,
       baseMonthlyXp: 0,
@@ -1715,6 +1849,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         updateBenchmark,
         addBenchmark,
         deleteBenchmark,
+        addTodo,
+        toggleTodo,
+        updateTodo,
+        reorderTodos,
+        moveTodo,
+        deleteTodo,
+        clearCompletedTodos,
         nudgeFriend,
         updateSettings,
         updatePillarConfig,

@@ -1,5 +1,6 @@
 export type ModuleId =
   | 'dashboard'
+  | 'todos'
   | 'habits'
   | 'leaderboard'
   | 'achievements'
@@ -161,11 +162,26 @@ export interface UserSettings {
   compactSidebar: boolean;
 }
 
+export type TodoHorizon = 'weekly' | 'monthly' | 'yearly' | 'lifetime';
+export type TodoPriority = 'low' | 'medium' | 'high';
+
+export interface TodoItem {
+  id: string;
+  title: string;
+  horizon: TodoHorizon;
+  pillar: LifePillar;
+  priority: TodoPriority;
+  done: boolean;
+  dueDate?: string;
+  notes?: string;
+}
+
 export interface ZeqonState {
   habits: Habit[];
   workouts: WorkoutSession[];
   goals: Goal[];
   benchmarks: SelfGapBenchmark[];
+  todos: TodoItem[];
   friends: SquadMember[];
   baseXp: number;
   baseMonthlyXp: number;

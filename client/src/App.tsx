@@ -12,6 +12,7 @@ import { GoalsModule } from './components/modules/GoalsModule';
 import { HabitsModule } from './components/modules/HabitsModule';
 import { LeaderboardModule } from './components/modules/LeaderboardModule';
 import { SettingsModule } from './components/modules/SettingsModule';
+import { TodosModule } from './components/modules/TodosModule';
 import { WorkoutsModule } from './components/modules/WorkoutsModule';
 import { ZeqonProvider, useZeqon } from './context/ZeqonContext';
 import { ModuleId } from './types/zeqon';
@@ -96,6 +97,8 @@ const ZeqonShell: React.FC = () => {
     switch (activeModule) {
       case 'dashboard':
         return <DashboardModule onNavigate={setActiveModule} />;
+      case 'todos':
+        return <TodosModule />;
       case 'habits':
         return <HabitsModule />;
       case 'workouts':

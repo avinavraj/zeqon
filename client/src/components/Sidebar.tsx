@@ -14,6 +14,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'home' },
   { id: 'habits', label: 'Habit Tracker', icon: 'calendar-check' },
+  { id: 'todos', label: 'To-Do List', icon: 'check' },
   { id: 'workouts', label: 'Workout Logger', icon: 'activity' },
   { id: 'goals', label: 'Goals', icon: 'compass' },
   { id: 'gaps', label: 'Gaps', icon: 'chart-line' },
@@ -51,6 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const collapsed = state.settings.compactSidebar;
   const rank = getRankTitle(userTotalXp);
   const remainingHabits = state.habits.filter((h) => !h.completedToday).length;
+  const openTodos = (state.todos ?? []).filter((t) => !t.done).length;
   const initials =
     state.settings.displayName
       .trim()
@@ -61,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const getBadge = (id: ModuleId): string | null => {
     if (id === 'habits' && remainingHabits > 0) return `${remainingHabits}`;
+    if (id === 'todos' && openTodos > 0) return `${openTodos}`;
     if (id === 'gaps' && detectedGaps.length > 0) return `${detectedGaps.length}`;
     if (id === 'leaderboard') return `#${currentUserRank}`;
     return null;

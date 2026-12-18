@@ -6,7 +6,7 @@ import { GlossIconName } from './icons/glosslineData';
 
 interface CommandItem {
   id: string;
-  group: 'Modules' | 'Habits' | 'Actions';
+  group: 'Modules' | 'Habits' | 'To-Do' | 'Actions';
   label: string;
   hint?: string;
   icon: GlossIconName;
@@ -17,6 +17,7 @@ interface CommandItem {
 const MODULE_COMMANDS: Array<{ id: ModuleId; label: string; icon: GlossIconName }> = [
   { id: 'dashboard', label: 'Dashboard', icon: 'home' },
   { id: 'habits', label: 'Habit Tracker', icon: 'calendar-check' },
+  { id: 'todos', label: 'To-Do List', icon: 'check' },
   { id: 'workouts', label: 'Workout Logger', icon: 'activity' },
   { id: 'goals', label: 'Goals', icon: 'compass' },
   { id: 'gaps', label: 'Gaps', icon: 'chart-line' },
@@ -30,7 +31,7 @@ export const CommandPalette: React.FC<{
   onClose: () => void;
   onNavigate: (id: ModuleId) => void;
 }> = memo(({ open, onClose, onNavigate }) => {
-  const { state, pillars, toggleHabitToday, updateSettings } = useZeqon();
+  const { state, pillars, toggleHabitToday, toggleTodo, updateSettings } = useZeqon();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -74,6 +75,20 @@ export const CommandPalette: React.FC<{
       });
     });
 
+    (state.todos ?? []).forEach((t) => {
+      list.push({
+        id: `todo-${t.id}`,
+        group: 'To-Do',
+        label: `${t.done ? 'Reopen' : 'Complete'}: ${t.title}`,
+        hint: `${t.horizon} • ${t.priority}`,
+        icon: 'check',
+        active: t.done,
+        run: () => {
+          toggleTodo(t.id);
+        },
+      });
+    });
+
     list.push({
       id: 'act-theme',
       group: 'Actions',
@@ -96,7 +111,7 @@ export const CommandPalette: React.FC<{
         item.label.toLowerCase().includes(q) ||
         (item.hint?.toLowerCase().includes(q) ?? false)
     );
-  }, [query, state.habits, state.settings.theme, pillars, onNavigate, onClose, toggleHabitToday, updateSettings]);
+  }, [query, state.habits, state.todos, state.settings.theme, pillars, onNavigate, onClose, toggleHabitToday, toggleTodo, updateSettings]);
 
   useEffect(() => {
     if (selectedIdx >= items.length) {

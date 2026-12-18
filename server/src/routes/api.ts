@@ -220,8 +220,9 @@ async function buildSquadFriends(currentUserId: string) {
 
 apiRouter.get('/workspace', async (req: Request, res: Response) => {
   try {
+    await ensureSchema();
     const uid = req.user!.id;
-    const [uRes, setRes, habRes, logRes, woRes, goalRes, benchRes, squadData] =
+    const [uRes, setRes, habRes, logRes, woRes, goalRes, benchRes, todoRes, squadData] =
       await Promise.all([
         query<{ display_name: string; handle: string }>(
           'SELECT display_name, handle FROM users WHERE id = $1',
@@ -296,6 +297,21 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
            FROM benchmarks WHERE user_id = $1 ORDER BY created_at DESC`,
           [uid]
         ),
+        query<{
+          id: string;
+          title: string;
+          horizon: string;
+          pillar: string;
+          priority: string;
+          done: boolean;
+          due_date: string | null;
+          notes: string | null;
+        }>(
+          `SELECT id, title, horizon, pillar, priority, done,
+                  TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date, notes
+           FROM todos WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
+          [uid]
+        ),
         buildSquadFriends(uid),
       ]);
 
@@ -366,6 +382,17 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
       actionStep: b.action_step,
     }));
 
+    const todos = todoRes.rows.map((t) => ({
+      id: t.id,
+      title: t.title,
+      horizon: t.horizon,
+      pillar: t.pillar,
+      priority: t.priority,
+      done: Boolean(t.done),
+      dueDate: t.due_date || undefined,
+      notes: t.notes || undefined,
+    }));
+
     res.json({
       squad: squadData.squad,
       state: {
@@ -378,6 +405,7 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
         workouts,
         goals,
         benchmarks,
+        todos,
         friends: squadData.friends,
         settings: {
           displayName: userRow?.display_name ?? req.user!.displayName,
@@ -431,6 +459,7 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
         ['workouts', state.workouts.map((w) => w.id)],
         ['goals', state.goals.map((g) => g.id)],
         ['benchmarks', state.benchmarks.map((b) => b.id)],
+        ['todos', state.todos.map((t) => t.id)],
       ];
 
       for (const [table, ids] of checks) {
@@ -578,6 +607,26 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
             b.current,
             b.target,
             b.actionStep,
+          ]
+        );
+      }
+
+      await client.query('DELETE FROM todos WHERE user_id = $1', [uid]);
+      for (const [idx, t] of state.todos.entries()) {
+        await client.query(
+          `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, notes, sort_order)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [
+            t.id,
+            uid,
+            t.title,
+            t.horizon,
+            t.pillar,
+            t.priority,
+            t.done,
+            t.dueDate || null,
+            t.notes || null,
+            idx,
           ]
         );
       }
