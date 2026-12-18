@@ -53,6 +53,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const rank = getRankTitle(userTotalXp);
   const remainingHabits = state.habits.filter((h) => !h.completedToday).length;
   const openTodos = (state.todos ?? []).filter((t) => !t.done).length;
+  const weeklyPulse = Array.from({ length: 7 }, (_, dayIdx) => {
+    if (state.habits.length === 0) return 0;
+    const hits = state.habits.filter((h) => h.history7d[dayIdx]).length;
+    return hits / state.habits.length;
+  });
   const initials =
     state.settings.displayName
       .trim()
@@ -134,44 +139,89 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {/* User Status Capsule */}
+        {/* User Status Card (Spline-inspired staggered pulse when expanded) */}
         {!collapsed ? (
-          <div className="neu-inset rounded-2xl p-3 mb-4">
-            <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="neu-pulse-card rounded-2xl p-3.5 mb-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {authUser?.avatarUrl && (
                   <img
                     src={authUser.avatarUrl}
                     alt={state.settings.displayName}
-                    className="w-7 h-7 rounded-xl object-cover flex-shrink-0 border border-zeqon-border"
+                    className="w-5 h-5 rounded-lg object-cover flex-shrink-0 border border-zeqon-border"
                   />
                 )}
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-zeqon-ink truncate">
-                    {state.settings.displayName}
-                  </p>
-                  <p className="text-[11px] font-medium text-zeqon-muted">
-                    Lvl {rank.level} • {rank.tier}
-                  </p>
-                </div>
+                <span className="text-[11px] font-semibold text-zeqon-muted truncate">
+                  {state.settings.displayName}
+                </span>
               </div>
-              <div className="flex items-center gap-1 px-2 py-0.5 rounded-full neu-inset text-[11px] font-semibold text-zeqon-warm tabular-nums flex-shrink-0">
-                <GlossIcon name="sparkles" size={12} />
+              <div className="flex items-center gap-1 px-2 py-0.5 rounded-full neu-inset text-[10.5px] font-semibold text-zeqon-warm tabular-nums flex-shrink-0">
+                <GlossIcon name="sparkles" size={11} />
                 {userStreak}d
               </div>
             </div>
-            <div className="w-full h-1.5 rounded-full neu-inset overflow-hidden">
-              <div
-                className="h-full rounded-full transition-[width] duration-300"
-                style={{
-                  width: `${rank.levelProgressPct}%`,
-                  backgroundColor: 'var(--accent-primary)',
-                }}
-              />
+
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-[20px] font-bold tracking-tight text-zeqon-ink leading-none tabular-nums">
+                {userTotalXp.toLocaleString()}
+                <span className="text-[11px] font-semibold text-zeqon-muted ml-1">
+                  XP
+                </span>
+              </p>
+              <span className="text-[10px] font-medium text-zeqon-subtle tabular-nums">
+                {rank.nextLevelXp.toLocaleString()} next
+              </span>
             </div>
-            <div className="flex justify-between text-[10px] text-zeqon-subtle mt-1.5 font-medium tabular-nums">
-              <span>{userTotalXp.toLocaleString()} XP</span>
-              <span>{rank.nextLevelXp.toLocaleString()} next</span>
+
+            {/* Staggered 7-Day Momentum Spark Bars */}
+            <div
+              className="h-7 flex items-end gap-1.5 pt-0.5"
+              title="7-day habit consistency pulse"
+            >
+              {weeklyPulse.map((ratio, idx) => {
+                const isToday = idx === 6;
+                const scale = ratio > 0 ? Math.max(0.24, ratio) : 0.18;
+                const opacity =
+                  ratio > 0
+                    ? 0.4 + (idx / 6) * 0.58
+                    : 0.14 + (idx / 6) * 0.18;
+                return (
+                  <div key={idx} className="flex-1 h-full flex items-end">
+                    <span
+                      className="block w-full h-full rounded-[4px] origin-bottom transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      style={{
+                        transform: `scaleY(${scale.toFixed(2)})`,
+                        opacity: Number(opacity.toFixed(2)),
+                        backgroundColor:
+                          ratio > 0 || isToday
+                            ? 'var(--accent-primary)'
+                            : 'var(--text-muted)',
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="w-full h-1 rounded-full neu-inset overflow-hidden">
+                <div
+                  className="h-full w-full rounded-full origin-left transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{
+                    transform: `scaleX(${Math.max(
+                      0,
+                      Math.min(1, rank.levelProgressPct / 100)
+                    ).toFixed(3)})`,
+                    backgroundColor: 'var(--accent-primary)',
+                  }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-medium text-zeqon-muted">
+                <span>
+                  Lvl {rank.level} • {rank.tier}
+                </span>
+                <span className="tabular-nums">7D Pulse</span>
+              </div>
             </div>
           </div>
         ) : (
