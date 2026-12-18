@@ -172,8 +172,6 @@ export const SettingsModule: React.FC = () => {
       const payload = await prepareAvatarUpload(file);
       const res = await storageApi.uploadAvatar(payload);
       setAvatarUrl(res.url);
-      const list = await storageApi.listFiles();
-      setStorageFiles(list.items);
     } catch (err) {
       setStorageError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -187,8 +185,6 @@ export const SettingsModule: React.FC = () => {
     try {
       await storageApi.removeAvatar();
       setAvatarUrl(null);
-      const list = await storageApi.listFiles();
-      setStorageFiles(list.items);
     } catch (err) {
       setStorageError(
         err instanceof Error ? err.message : 'Could not remove photo'
@@ -1012,7 +1008,7 @@ export const SettingsModule: React.FC = () => {
 
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-zeqon-border/50">
                     <span className="text-[10px] text-zeqon-subtle">
-                      {storageFiles.length} stored object
+                      {storageFiles.length} attachment
                       {storageFiles.length === 1 ? '' : 's'}
                     </span>
                     <label className="text-[11px] font-semibold text-zeqon-accent cursor-pointer hover:underline">

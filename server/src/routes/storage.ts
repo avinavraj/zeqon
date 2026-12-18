@@ -97,6 +97,14 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
     const url = await getPresignedUrl(objectKey, 3600);
     const uploadId = `media-${crypto.randomUUID()}`;
 
+    const prevAvatarsRes = await query<{ object_key: string }>(
+      `SELECT object_key FROM media_uploads WHERE user_id = $1 AND kind = 'avatar'`,
+      [uid]
+    );
+    const staleKeys = new Set<string>(prevAvatarsRes.rows.map((r) => r.object_key));
+    if (prevAvatarKey) staleKeys.add(prevAvatarKey);
+    staleKeys.delete(objectKey);
+
     await query(
       `INSERT INTO media_uploads (id, user_id, bucket, object_key, filename, content_type, byte_size, kind)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'avatar')`,
@@ -107,13 +115,13 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
       uid,
     ]);
 
-    if (prevAvatarKey && prevAvatarKey !== objectKey) {
+    if (staleKeys.size > 0) {
       await Promise.allSettled([
-        deleteObject(prevAvatarKey),
-        query('DELETE FROM media_uploads WHERE user_id = $1 AND object_key = $2', [
-          uid,
-          prevAvatarKey,
-        ]),
+        ...Array.from(staleKeys).map((k) => deleteObject(k)),
+        query(
+          `DELETE FROM media_uploads WHERE user_id = $1 AND kind = 'avatar' AND object_key <> $2`,
+          [uid, objectKey]
+        ),
       ]);
     }
 
@@ -139,19 +147,21 @@ storageRouter.delete('/avatar', async (req: Request, res: Response) => {
     );
     const prevAvatarKey = prevRes.rows[0]?.avatar_key || null;
 
+    const prevAvatarsRes = await query<{ object_key: string }>(
+      `SELECT object_key FROM media_uploads WHERE user_id = $1 AND kind = 'avatar'`,
+      [uid]
+    );
+    const keysToDelete = new Set<string>(prevAvatarsRes.rows.map((r) => r.object_key));
+    if (prevAvatarKey) keysToDelete.add(prevAvatarKey);
+
     await query('UPDATE users SET avatar_key = NULL WHERE id = $1', [uid]);
 
-    if (prevAvatarKey) {
-      const cleanup: Promise<unknown>[] = [
-        query('DELETE FROM media_uploads WHERE user_id = $1 AND object_key = $2', [
-          uid,
-          prevAvatarKey,
-        ]),
-      ];
-      if (isStorageConfigured()) {
-        cleanup.push(deleteObject(prevAvatarKey));
-      }
-      await Promise.allSettled(cleanup);
+    await query(
+      `DELETE FROM media_uploads WHERE user_id = $1 AND kind = 'avatar'`,
+      [uid]
+    );
+    if (keysToDelete.size > 0 && isStorageConfigured()) {
+      await Promise.allSettled(Array.from(keysToDelete).map((k) => deleteObject(k)));
     }
 
     res.json({ ok: true });
@@ -245,7 +255,7 @@ storageRouter.get('/files', async (req: Request, res: Response) => {
     }>(
       `SELECT id, bucket, object_key, filename, content_type, byte_size, kind, created_at
        FROM media_uploads
-       WHERE user_id = $1
+       WHERE user_id = $1 AND kind <> 'avatar'
        ORDER BY created_at DESC
        LIMIT 30`,
       [req.user!.id]
