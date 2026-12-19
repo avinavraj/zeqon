@@ -4,22 +4,84 @@ import {
   FIXED_MILESTONE_XP,
   useZeqon,
 } from '../../context/ZeqonContext';
-import { LifePillar } from '../../types/zeqon';
+import { Goal, GoalMilestone, LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
 
 export const GoalsModule: React.FC = () => {
-  const { state, pillarList, toggleMilestone, addGoal, deleteGoal } = useZeqon();
+  const {
+    state,
+    pillarList,
+    toggleMilestone,
+    addGoal,
+    updateGoal,
+    deleteGoal,
+  } = useZeqon();
   const [showForm, setShowForm] = useState(false);
 
   const [title, setTitle] = useState('');
   const [pillar, setPillar] = useState<LifePillar>(
     () => pillarList[0]?.id ?? 'physical'
   );
-  const [targetDate, setTargetDate] = useState('2027-02-01');
+  const [targetDate, setTargetDate] = useState(() =>
+    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+  );
   const [milestonesText, setMilestonesText] = useState(
     'Define clear scope\nExecute 50% milestone\nShip final outcome'
   );
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editPillar, setEditPillar] = useState<LifePillar>('physical');
+  const [editDate, setEditDate] = useState('');
+  const [editMilestones, setEditMilestones] = useState<GoalMilestone[]>([]);
+  const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
+
+  const startEdit = (goal: Goal) => {
+    setEditingId(goal.id);
+    setEditTitle(goal.title);
+    setEditPillar(
+      pillarList.some((p) => p.id === goal.pillar)
+        ? goal.pillar
+        : pillarList[0]?.id ?? 'physical'
+    );
+    setEditDate(goal.targetDate);
+    setEditMilestones(goal.milestones.map((m) => ({ ...m })));
+    setNewMilestoneTitle('');
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId || !editTitle.trim() || !editDate) return;
+    const pendingExtra = newMilestoneTitle.trim()
+      ? [
+          ...editMilestones,
+          {
+            id: `ms-${Date.now()}-new`,
+            title: newMilestoneTitle.trim(),
+            done: false,
+          },
+        ]
+      : editMilestones;
+    updateGoal(editingId, {
+      title: editTitle.trim(),
+      pillar: editPillar,
+      targetDate: editDate,
+      milestones: pendingExtra,
+    });
+    setEditingId(null);
+    setNewMilestoneTitle('');
+  };
+
+  const handleAppendMilestone = () => {
+    const clean = newMilestoneTitle.trim();
+    if (!clean) return;
+    setEditMilestones((prev) => [
+      ...prev,
+      { id: `ms-${Date.now()}-${prev.length}`, title: clean, done: false },
+    ]);
+    setNewMilestoneTitle('');
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,6 +155,7 @@ export const GoalsModule: React.FC = () => {
             </label>
             <input
               type="date"
+              required
               value={targetDate}
               onChange={(e) => setTargetDate(e.target.value)}
               className="w-full neu-inset rounded-2xl px-3 py-2.5 text-xs text-zeqon-ink outline-none"
@@ -153,11 +216,182 @@ export const GoalsModule: React.FC = () => {
         )}
 
         {state.goals.map((goal) => {
+          const isEditing = editingId === goal.id;
           const doneCount = goal.milestones.filter((m) => m.done).length;
           const pct =
             goal.milestones.length > 0
               ? Math.round((doneCount / goal.milestones.length) * 100)
               : 0;
+
+          if (isEditing) {
+            return (
+              <form
+                key={goal.id}
+                onSubmit={handleSaveEdit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setEditingId(null);
+                }}
+                className="neu-card rounded-2xl p-4 sm:p-5 space-y-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-accent">
+                    Edit Goal &amp; Deadline
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="p-1 text-zeqon-subtle hover:text-zeqon-ink"
+                    title="Cancel editing"
+                    aria-label="Cancel editing"
+                  >
+                    <GlossIcon name="close" size={14} />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+                    Goal Title
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="w-full neu-inset rounded-xl px-3.5 py-2 text-sm text-zeqon-ink outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+                      Life Pillar
+                    </label>
+                    <select
+                      value={editPillar}
+                      onChange={(e) =>
+                        setEditPillar(e.target.value as LifePillar)
+                      }
+                      className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
+                    >
+                      {pillarList.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+                      Deadline (Target Date)
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={editDate}
+                      onChange={(e) => setEditDate(e.target.value)}
+                      className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Milestones
+                  </label>
+                  {editMilestones.map((ms, idx) => (
+                    <div key={ms.id} className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditMilestones((prev) =>
+                            prev.map((m, i) =>
+                              i === idx ? { ...m, done: !m.done } : m
+                            )
+                          )
+                        }
+                        aria-label={`Toggle milestone ${ms.title}`}
+                        className={`w-5 h-5 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                          ms.done
+                            ? 'bg-zeqon-accent text-white'
+                            : 'neu-inset text-transparent'
+                        }`}
+                      >
+                        {ms.done && (
+                          <GlossIcon name="check" size={12} strokeWidth={15} />
+                        )}
+                      </button>
+                      <input
+                        type="text"
+                        value={ms.title}
+                        onChange={(e) =>
+                          setEditMilestones((prev) =>
+                            prev.map((m, i) =>
+                              i === idx ? { ...m, title: e.target.value } : m
+                            )
+                          )
+                        }
+                        placeholder="Milestone title"
+                        className="flex-1 min-w-0 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditMilestones((prev) =>
+                            prev.filter((_, i) => i !== idx)
+                          )
+                        }
+                        className="p-1 text-zeqon-subtle hover:text-red-500"
+                        title="Remove milestone"
+                        aria-label="Remove milestone"
+                      >
+                        <GlossIcon name="close" size={13} />
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={newMilestoneTitle}
+                      onChange={(e) => setNewMilestoneTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAppendMilestone();
+                        }
+                      }}
+                      placeholder="Add milestone..."
+                      className="flex-1 min-w-0 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAppendMilestone}
+                      disabled={!newMilestoneTitle.trim()}
+                      className="neu-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink disabled:opacity-50"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/5 dark:border-white/5">
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="neu-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-zeqon-muted hover:text-zeqon-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="neu-action px-4 py-2 rounded-xl text-xs font-bold"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+            );
+          }
 
           return (
             <div
@@ -172,10 +406,15 @@ export const GoalsModule: React.FC = () => {
                 <div>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <PillarBadge pillar={goal.pillar} />
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zeqon-subtle">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(goal)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-zeqon-subtle hover:text-zeqon-accent transition-colors duration-75"
+                      title="Edit deadline & goal"
+                    >
                       <GlossIcon name="calendar" size={13} />
                       {goal.targetDate}
-                    </span>
+                    </button>
                     {goal.status === 'completed' && (
                       <span className="px-2.5 py-0.5 rounded-full neu-inset text-zeqon-accent text-[11px] font-bold">
                         Completed
@@ -187,14 +426,25 @@ export const GoalsModule: React.FC = () => {
                   </h3>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <span className="px-3 py-1 rounded-full neu-inset text-xs font-semibold text-zeqon-ink tabular-nums">
                     +{goal.xpReward} XP
                   </span>
                   <button
+                    type="button"
+                    onClick={() => startEdit(goal)}
+                    className="p-1.5 text-zeqon-subtle hover:text-zeqon-accent"
+                    title="Edit goal & deadline"
+                    aria-label={`Edit ${goal.title}`}
+                  >
+                    <GlossIcon name="sliders" size={14} />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => deleteGoal(goal.id)}
                     className="p-1.5 text-zeqon-subtle hover:text-red-500"
                     title="Delete goal"
+                    aria-label={`Delete ${goal.title}`}
                   >
                     <GlossIcon name="trash" size={15} />
                   </button>

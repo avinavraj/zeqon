@@ -19,6 +19,7 @@ import {
   DetectedGap,
   ExerciseEntry,
   Goal,
+  GoalMilestone,
   Habit,
   LifePillar,
   PillarConfig,
@@ -503,6 +504,15 @@ interface ZeqonContextValue {
     metricLabel?: string;
     targetValue?: number;
   }) => void;
+  updateGoal: (
+    goalId: string,
+    patch: {
+      title?: string;
+      pillar?: LifePillar;
+      targetDate?: string;
+      milestones?: GoalMilestone[];
+    }
+  ) => void;
   deleteGoal: (goalId: string) => void;
   updateBenchmark: (id: string, current: number, target?: number) => void;
   addBenchmark: (benchmark: Omit<SelfGapBenchmark, 'id'>) => void;
@@ -1441,6 +1451,52 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify(`Goal locked: "${goal.title}"`);
   };
 
+  const updateGoal = (
+    goalId: string,
+    patch: {
+      title?: string;
+      pillar?: LifePillar;
+      targetDate?: string;
+      milestones?: GoalMilestone[];
+    }
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => {
+        if (g.id !== goalId) return g;
+        const nextTitle =
+          patch.title !== undefined && patch.title.trim()
+            ? patch.title.trim()
+            : g.title;
+        const nextDate =
+          patch.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(patch.targetDate)
+            ? patch.targetDate
+            : g.targetDate;
+        const nextMilestones =
+          patch.milestones !== undefined
+            ? patch.milestones
+                .map((m, i) => ({
+                  id: m.id || `ms-${Date.now()}-${i}`,
+                  title: m.title.trim(),
+                  done: Boolean(m.done),
+                }))
+                .filter((m) => m.title.length > 0)
+            : g.milestones;
+        const allDone =
+          nextMilestones.length > 0 && nextMilestones.every((m) => m.done);
+        return {
+          ...g,
+          title: nextTitle,
+          pillar: patch.pillar ?? g.pillar,
+          targetDate: nextDate,
+          milestones: nextMilestones,
+          status: allDone ? 'completed' : 'active',
+        };
+      }),
+    }));
+    notify('Goal updated');
+  };
+
   const deleteGoal = (goalId: string) => {
     setState((prev) => ({
       ...prev,
@@ -1894,6 +1950,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         deleteWorkout,
         toggleMilestone,
         addGoal,
+        updateGoal,
         deleteGoal,
         updateBenchmark,
         addBenchmark,
