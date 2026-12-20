@@ -616,11 +616,13 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
         id: String(t.id),
         title: String(t.title ?? '').trim(),
         horizon:
+          t.horizon === 'daily' ||
+          t.horizon === 'weekly' ||
           t.horizon === 'monthly' ||
           t.horizon === 'yearly' ||
           t.horizon === 'lifetime'
             ? t.horizon
-            : 'weekly',
+            : 'daily',
         pillar: t.pillar || 'productivity',
         priority:
           t.priority === 'low' || t.priority === 'high'

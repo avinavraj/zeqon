@@ -6,7 +6,6 @@ import {
   WeeklyExecutionBarChart,
 } from '../charts/DashboardCharts';
 import { GlossIcon } from '../icons/GlossIcon';
-import { ZeqonLogo } from '../icons/ZeqonLogo';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
 
 export const DashboardModule: React.FC<{
@@ -16,10 +15,8 @@ export const DashboardModule: React.FC<{
     state,
     pillars,
     userTotalXp,
-    todayXpEarned,
     userStreak,
     squadLeaderboard,
-    currentUserRank,
     detectedGaps,
     pillarScores,
     squadInfo,
@@ -31,7 +28,7 @@ export const DashboardModule: React.FC<{
   } = useZeqon();
 
   const [pinnedPillar, setPinnedPillar] = useState<LifePillar | null>(null);
-  const [todoHorizon, setTodoHorizon] = useState<TodoHorizon>('weekly');
+  const [todoHorizon, setTodoHorizon] = useState<TodoHorizon>('daily');
   const [quickTodoTitle, setQuickTodoTitle] = useState('');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [squadPanel, setSquadPanel] = useState<'create' | 'join' | null>(null);
@@ -64,13 +61,6 @@ export const DashboardModule: React.FC<{
     });
     setQuickTodoTitle('');
   };
-  const dailyPct = Math.min(
-    100,
-    Math.round((todayXpEarned / Math.max(1, state.settings.dailyXpTarget)) * 100)
-  );
-  const habitsDone = state.habits.filter((h) => h.completedToday).length;
-  const leader = squadLeaderboard[0];
-  const xpToFirst = Math.max(0, leader.totalXp - userTotalXp);
   const topGap = detectedGaps[0];
   const openSlots = Math.max(0, 4 - squadLeaderboard.length);
   const activeGoals = state.goals.filter((g) => g.status !== 'completed');
@@ -126,62 +116,222 @@ export const DashboardModule: React.FC<{
         }
       />
 
-      {/* Row 1: Compact Hero + Squad Ladder */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 mb-4">
-        <div className="xl:col-span-8 liquid-glass rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-2 max-w-md">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-semibold uppercase tracking-wider text-zeqon-muted">
-              <ZeqonLogo size={12} className="text-zeqon-accent" />
-              Level {rank.level} • {rank.tier}
+      {/* Row 1: To-Do List + Active Goals + Squad Ladder */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
+        <div className="lg:col-span-6 xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
+                  To-Do List
+                </h3>
+                {pinnedPillar && pillars[pinnedPillar] && (
+                  <button
+                    type="button"
+                    onClick={() => setPinnedPillar(null)}
+                    className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold text-zeqon-accent"
+                  >
+                    {pillars[pinnedPillar].shortLabel} ×
+                  </button>
+                )}
+              </div>
+              <button
+                onClick={() => onNavigate('todos')}
+                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
+              >
+                Open List ({allTodos.filter((t) => !t.done).length})
+              </button>
             </div>
-            <h2 className="font-bold tracking-tight text-xl sm:text-2xl text-zeqon-ink leading-snug">
-              {dailyPct >= 100
-                ? 'Daily XP Target Locked.'
-                : `${Math.max(
-                  0,
-                  state.settings.dailyXpTarget - todayXpEarned
-                )} XP left to lock today’s target.`}
-            </h2>
-            <p className="text-xs text-zeqon-muted leading-relaxed">
-              {!squadInfo
-                ? 'Solo mode — join a squad by invite code or create one on the right.'
-                : currentUserRank === 1
-                ? 'You hold #1 in the squad right now. Defend your lead.'
-                : `You’re #${currentUserRank} in ${state.settings.squadName} — ${xpToFirst} XP behind ${leader.name}.`}
-            </p>
+
+            {/* Horizon Switcher (Daily / Weekly / Monthly on Dashboard) */}
+            <div className="neu-inset rounded-xl p-1 grid grid-cols-3 gap-1 mb-2.5">
+              {(
+                [
+                  { id: 'daily', label: 'Daily' },
+                  { id: 'weekly', label: 'Weekly' },
+                  { id: 'monthly', label: 'Monthly' },
+                ] as const
+              ).map((h) => {
+                const openCnt = openCountForHorizon(h.id);
+                const active = todoHorizon === h.id;
+                return (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => setTodoHorizon(h.id)}
+                    className={`py-1 px-1.5 rounded-lg text-[10.5px] font-semibold transition-colors duration-100 truncate ${
+                      active
+                        ? 'neu-card text-zeqon-accent'
+                        : 'text-zeqon-muted hover:text-zeqon-ink'
+                    }`}
+                  >
+                    {h.label}
+                    {openCnt > 0 ? ` (${openCnt})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2">
+              {sortedHorizonTodos.length === 0 ? (
+                <div className="neu-inset rounded-xl p-4 text-center space-y-1.5">
+                  <p className="text-xs text-zeqon-muted">
+                    No {todoHorizon} tasks
+                    {pinnedPillar && pillars[pinnedPillar]
+                      ? ` in ${pillars[pinnedPillar].label}`
+                      : ''}{' '}
+                    yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('todos')}
+                    className="text-[11px] font-semibold text-zeqon-accent hover:underline"
+                  >
+                    Open full To-Do planner →
+                  </button>
+                </div>
+              ) : (
+                sortedHorizonTodos.slice(0, 5).map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => toggleTodo(task.id)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-[background-color,opacity] duration-150 ${
+                      task.done ? 'neu-inset opacity-80' : 'neu-btn'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 active:scale-90 transition-[transform,background-color] duration-150 ${
+                          task.done
+                            ? 'bg-zeqon-accent text-white'
+                            : 'neu-inset text-transparent'
+                        }`}
+                      >
+                        {task.done && (
+                          <GlossIcon name="check" size={13} strokeWidth={15} />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p
+                          className={`text-xs font-medium truncate ${
+                            task.done
+                              ? 'line-through text-zeqon-subtle'
+                              : 'text-zeqon-ink'
+                          }`}
+                        >
+                          {task.title}
+                        </p>
+                        <p className="text-[10px] text-zeqon-subtle capitalize">
+                          {pillars[task.pillar]?.label ?? 'General'} •{' '}
+                          {task.priority}
+                          {task.dueDate ? ` • ${task.dueDate}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-semibold uppercase tracking-wider ml-2 flex-shrink-0 ${
+                        task.priority === 'high'
+                          ? 'text-zeqon-warm'
+                          : 'text-zeqon-subtle'
+                      }`}
+                    >
+                      {task.priority}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
           </div>
 
-          <div className="neu-card rounded-2xl p-4 min-w-[195px] flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-                Today’s Output
-              </span>
-              <GlossIcon name="chat-bolt" size={14} className="text-zeqon-warm" />
-            </div>
-            <div className="flex items-baseline gap-1.5 mb-2 tabular-nums">
-              <span className="text-2xl font-bold tracking-tight text-zeqon-ink">
-                {todayXpEarned}
-              </span>
-              <span className="text-[11px] font-semibold text-zeqon-subtle">
-                / {state.settings.dailyXpTarget} XP
-              </span>
-            </div>
-            <ProgressTrack
-              percent={dailyPct}
-              color="var(--accent-primary)"
-              height="sm"
+          <form onSubmit={handleQuickTodoAdd} className="flex items-center gap-1.5 pt-1">
+            <input
+              type="text"
+              value={quickTodoTitle}
+              onChange={(e) => setQuickTodoTitle(e.target.value)}
+              maxLength={140}
+              placeholder={`Quick add ${todoHorizon} task...`}
+              className="flex-1 min-w-0 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle outline-none"
             />
-            <div className="flex justify-between text-[10.5px] text-zeqon-muted mt-2 font-medium tabular-nums">
-              <span>{dailyPct}%</span>
-              <span>
-                {habitsDone}/{state.habits.length} habits
-              </span>
+            <button
+              type="submit"
+              disabled={!quickTodoTitle.trim()}
+              className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold flex-shrink-0 disabled:opacity-50"
+            >
+              Add
+            </button>
+          </form>
+        </div>
+
+        <div className="lg:col-span-6 xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <GlossIcon name="compass" size={15} className="text-zeqon-muted" />
+                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
+                  Active Goals
+                </h3>
+              </div>
+              <button
+                onClick={() => onNavigate('goals')}
+                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
+              >
+                All Goals ({state.goals.length})
+              </button>
             </div>
+
+            {displayGoals.length === 0 ? (
+              <div className="neu-inset rounded-xl p-4 text-center space-y-2">
+                <p className="text-xs text-zeqon-muted">
+                  No milestones underway yet. Lock a clear target with checkpoints.
+                </p>
+                <button
+                  onClick={() => onNavigate('goals')}
+                  className="neu-action px-3.5 py-1.5 rounded-xl text-[11px] font-semibold"
+                >
+                  Create Goal
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {displayGoals.map((goal) => {
+                  const doneMs = goal.milestones.filter((m) => m.done).length;
+                  const totalMs = Math.max(1, goal.milestones.length);
+                  const pct = Math.round((doneMs / totalMs) * 100);
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      onClick={() => onNavigate('goals')}
+                      className="w-full text-left neu-inset rounded-xl px-3 py-2.5 hover:opacity-95 transition-opacity duration-75"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-xs font-semibold text-zeqon-ink truncate">
+                          {goal.title}
+                        </span>
+                        <PillarBadge pillar={goal.pillar} compact />
+                      </div>
+                      <ProgressTrack
+                        percent={pct}
+                        color="var(--accent-primary)"
+                        height="sm"
+                      />
+                      <div className="flex items-center justify-between text-[10px] text-zeqon-subtle mt-1.5 tabular-nums">
+                        <span>
+                          {doneMs}/{goal.milestones.length} milestones
+                        </span>
+                        <span>+{goal.xpReward} XP</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Squad Ladder */}
-        <div className="xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between gap-2.5">
+        <div className="lg:col-span-12 xl:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between gap-2.5">
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center gap-2 min-w-0">
@@ -485,254 +635,41 @@ export const DashboardModule: React.FC<{
         </div>
       </div>
 
-      {/* Row 4: Execution Row */}
+      {/* Row 4: Priority Gap & Latest Practice */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 neu-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-6 liquid-glass rounded-2xl p-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-2.5">
-              <div className="flex items-center gap-2">
-                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
-                  To-Do List
-                </h3>
-                {pinnedPillar && pillars[pinnedPillar] && (
-                  <button
-                    type="button"
-                    onClick={() => setPinnedPillar(null)}
-                    className="px-2 py-0.5 rounded-full neu-inset text-[10px] font-semibold text-zeqon-accent"
-                  >
-                    {pillars[pinnedPillar].shortLabel} ×
-                  </button>
-                )}
-              </div>
-              <button
-                onClick={() => onNavigate('todos')}
-                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
-              >
-                Open List ({allTodos.filter((t) => !t.done).length})
-              </button>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-warm">
+                Priority Gap
+              </span>
+              {topGap && <PillarBadge pillar={topGap.pillar} compact />}
             </div>
-
-            {/* Horizon Switcher */}
-            <div className="neu-inset rounded-xl p-1 grid grid-cols-4 gap-1 mb-2.5">
-              {(
-                [
-                  { id: 'weekly', label: 'Weekly' },
-                  { id: 'monthly', label: 'Monthly' },
-                  { id: 'yearly', label: 'Yearly' },
-                  { id: 'lifetime', label: 'Lifetime' },
-                ] as const
-              ).map((h) => {
-                const openCnt = openCountForHorizon(h.id);
-                const active = todoHorizon === h.id;
-                return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => setTodoHorizon(h.id)}
-                    className={`py-1 px-1.5 rounded-lg text-[10.5px] font-semibold transition-colors duration-100 truncate ${
-                      active
-                        ? 'neu-card text-zeqon-accent'
-                        : 'text-zeqon-muted hover:text-zeqon-ink'
-                    }`}
-                  >
-                    {h.label}
-                    {openCnt > 0 ? ` (${openCnt})` : ''}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="space-y-2">
-              {sortedHorizonTodos.length === 0 ? (
-                <div className="neu-inset rounded-xl p-4 text-center space-y-1.5">
-                  <p className="text-xs text-zeqon-muted">
-                    No {todoHorizon} tasks
-                    {pinnedPillar && pillars[pinnedPillar]
-                      ? ` in ${pillars[pinnedPillar].label}`
-                      : ''}{' '}
-                    yet.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('todos')}
-                    className="text-[11px] font-semibold text-zeqon-accent hover:underline"
-                  >
-                    Open full To-Do planner →
-                  </button>
-                </div>
-              ) : (
-                sortedHorizonTodos.slice(0, 5).map((task) => (
-                  <button
-                    key={task.id}
-                    type="button"
-                    onClick={() => toggleTodo(task.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition-[background-color,opacity] duration-150 ${
-                      task.done ? 'neu-inset opacity-80' : 'neu-btn'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 active:scale-90 transition-[transform,background-color] duration-150 ${
-                          task.done
-                            ? 'bg-zeqon-accent text-white'
-                            : 'neu-inset text-transparent'
-                        }`}
-                      >
-                        {task.done && (
-                          <GlossIcon name="check" size={13} strokeWidth={15} />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <p
-                          className={`text-xs font-medium truncate ${
-                            task.done
-                              ? 'line-through text-zeqon-subtle'
-                              : 'text-zeqon-ink'
-                          }`}
-                        >
-                          {task.title}
-                        </p>
-                        <p className="text-[10px] text-zeqon-subtle capitalize">
-                          {pillars[task.pillar]?.label ?? 'General'} •{' '}
-                          {task.priority}
-                          {task.dueDate ? ` • ${task.dueDate}` : ''}
-                        </p>
-                      </div>
-                    </div>
-                    <span
-                      className={`text-[10px] font-semibold uppercase tracking-wider ml-2 flex-shrink-0 ${
-                        task.priority === 'high'
-                          ? 'text-zeqon-warm'
-                          : 'text-zeqon-subtle'
-                      }`}
-                    >
-                      {task.priority}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-
-          <form onSubmit={handleQuickTodoAdd} className="flex items-center gap-1.5 pt-1">
-            <input
-              type="text"
-              value={quickTodoTitle}
-              onChange={(e) => setQuickTodoTitle(e.target.value)}
-              maxLength={140}
-              placeholder={`Quick add ${todoHorizon} task...`}
-              className="flex-1 min-w-0 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink placeholder:text-zeqon-subtle outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!quickTodoTitle.trim()}
-              className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold flex-shrink-0 disabled:opacity-50"
-            >
-              Add
-            </button>
-          </form>
-        </div>
-
-        <div className="lg:col-span-4 neu-card rounded-2xl p-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <GlossIcon name="compass" size={15} className="text-zeqon-muted" />
-                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
-                  Active Goals
-                </h3>
-              </div>
-              <button
-                onClick={() => onNavigate('goals')}
-                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
-              >
-                All Goals ({state.goals.length})
-              </button>
-            </div>
-
-            {displayGoals.length === 0 ? (
-              <div className="neu-inset rounded-xl p-4 text-center space-y-2">
-                <p className="text-xs text-zeqon-muted">
-                  No milestones underway yet. Lock a clear target with checkpoints.
+            {topGap ? (
+              <>
+                <h4 className="text-sm font-semibold text-zeqon-ink mb-1">
+                  {topGap.title}
+                </h4>
+                <p className="text-xs text-zeqon-muted leading-relaxed">
+                  {topGap.suggestedFix}
                 </p>
-                <button
-                  onClick={() => onNavigate('goals')}
-                  className="neu-action px-3.5 py-1.5 rounded-xl text-[11px] font-semibold"
-                >
-                  Create Goal
-                </button>
-              </div>
+              </>
             ) : (
-              <div className="space-y-2.5">
-                {displayGoals.map((goal) => {
-                  const doneMs = goal.milestones.filter((m) => m.done).length;
-                  const totalMs = Math.max(1, goal.milestones.length);
-                  const pct = Math.round((doneMs / totalMs) * 100);
-                  return (
-                    <button
-                      key={goal.id}
-                      type="button"
-                      onClick={() => onNavigate('goals')}
-                      className="w-full text-left neu-inset rounded-xl px-3 py-2.5 hover:opacity-95 transition-opacity duration-75"
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="text-xs font-semibold text-zeqon-ink truncate">
-                          {goal.title}
-                        </span>
-                        <PillarBadge pillar={goal.pillar} compact />
-                      </div>
-                      <ProgressTrack
-                        percent={pct}
-                        color="var(--accent-primary)"
-                        height="sm"
-                      />
-                      <div className="flex items-center justify-between text-[10px] text-zeqon-subtle mt-1.5 tabular-nums">
-                        <span>
-                          {doneMs}/{goal.milestones.length} milestones
-                        </span>
-                        <span>+{goal.xpReward} XP</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <p className="text-xs text-zeqon-accent font-semibold">
+                Zero critical leaks detected today.
+              </p>
             )}
           </div>
+          <button
+            onClick={() => onNavigate('gaps')}
+            className="mt-3 w-full neu-btn py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
+          >
+            Open Gaps Engine
+          </button>
         </div>
 
-        <div className="lg:col-span-3 flex flex-col gap-4">
-          <div className="liquid-glass rounded-2xl p-4 flex-1 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-warm">
-                  Priority Gap
-                </span>
-                {topGap && <PillarBadge pillar={topGap.pillar} compact />}
-              </div>
-              {topGap ? (
-                <>
-                  <h4 className="text-sm font-semibold text-zeqon-ink mb-1">
-                    {topGap.title}
-                  </h4>
-                  <p className="text-xs text-zeqon-muted leading-relaxed">
-                    {topGap.suggestedFix}
-                  </p>
-                </>
-              ) : (
-                <p className="text-xs text-zeqon-accent font-semibold">
-                  Zero critical leaks detected today.
-                </p>
-              )}
-            </div>
-            <button
-              onClick={() => onNavigate('gaps')}
-              className="mt-3 w-full neu-btn py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
-            >
-              Open Gaps Engine
-            </button>
-          </div>
-
-          <div className="neu-card rounded-2xl p-4">
+        <div className="lg:col-span-6 neu-card rounded-2xl p-4 flex flex-col justify-between">
+          <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle flex items-center gap-1.5">
                 <GlossIcon
@@ -760,19 +697,19 @@ export const DashboardModule: React.FC<{
                 </p>
               </div>
             ) : (
-              <div className="space-y-2">
-                <p className="text-xs text-zeqon-muted">
-                  No Yoga or Calisthenics session logged yet.
-                </p>
-                <button
-                  onClick={() => onNavigate('workouts')}
-                  className="w-full neu-btn py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink"
-                >
-                  Log First Session
-                </button>
-              </div>
+              <p className="text-xs text-zeqon-muted">
+                No Yoga or Calisthenics session logged yet.
+              </p>
             )}
           </div>
+          {!latestWorkout && (
+            <button
+              onClick={() => onNavigate('workouts')}
+              className="mt-3 w-full neu-btn py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink"
+            >
+              Log First Session
+            </button>
+          )}
         </div>
       </div>
     </div>

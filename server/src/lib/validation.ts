@@ -140,7 +140,7 @@ const settingsSchema = z.object({
 const todoSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 140),
-  horizon: z.enum(['weekly', 'monthly', 'yearly', 'lifetime']).default('weekly'),
+  horizon: z.enum(['daily', 'weekly', 'monthly', 'yearly', 'lifetime']).default('daily'),
   pillar: z.string().regex(SAFE_ID_REGEX).default('productivity'),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
   done: z.boolean().default(false),

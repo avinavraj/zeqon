@@ -16,6 +16,12 @@ const HORIZONS: Array<{
   hint: string;
 }> = [
   {
+    id: 'daily',
+    label: 'Daily',
+    shortLabel: 'Day',
+    hint: 'Today’s focus & daily must-dos',
+  },
+  {
     id: 'weekly',
     label: 'Weekly',
     shortLabel: 'Week',
@@ -75,13 +81,13 @@ export const TodosModule: React.FC = () => {
     clearCompletedTodos,
   } = useZeqon();
 
-  const [horizonFilter, setHorizonFilter] = useState<TodoHorizon | 'all'>('weekly');
+  const [horizonFilter, setHorizonFilter] = useState<TodoHorizon | 'all'>('daily');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'done'>('all');
   const [query, setQuery] = useState('');
 
   // Quick-add form state
   const [newTitle, setNewTitle] = useState('');
-  const [newHorizon, setNewHorizon] = useState<TodoHorizon>('weekly');
+  const [newHorizon, setNewHorizon] = useState<TodoHorizon>('daily');
   const [newPriority, setNewPriority] = useState<TodoPriority>('medium');
   const [newPillar, setNewPillar] = useState<LifePillar>(
     () => pillarList[0]?.id ?? 'productivity'
@@ -95,7 +101,7 @@ export const TodosModule: React.FC = () => {
   // Inline edit state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
-  const [editHorizon, setEditHorizon] = useState<TodoHorizon>('weekly');
+  const [editHorizon, setEditHorizon] = useState<TodoHorizon>('daily');
   const [editPriority, setEditPriority] = useState<TodoPriority>('medium');
   const [editPillar, setEditPillar] = useState<LifePillar>('productivity');
   const [editDueDate, setEditDueDate] = useState('');
@@ -104,6 +110,7 @@ export const TodosModule: React.FC = () => {
 
   const horizonCounts = useMemo(() => {
     const map: Record<TodoHorizon, { total: number; done: number; open: number }> = {
+      daily: { total: 0, done: 0, open: 0 },
       weekly: { total: 0, done: 0, open: 0 },
       monthly: { total: 0, done: 0, open: 0 },
       yearly: { total: 0, done: 0, open: 0 },
@@ -205,8 +212,8 @@ export const TodosModule: React.FC = () => {
         }
       />
 
-      {/* 4-Horizon Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
+      {/* 5-Horizon Overview Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 mb-4">
         {HORIZONS.map((h) => {
           const stats = horizonCounts[h.id];
           const pct =

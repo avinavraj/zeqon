@@ -147,7 +147,7 @@ CREATE TABLE IF NOT EXISTS todos (
   id TEXT PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
-  horizon TEXT NOT NULL DEFAULT 'weekly' CHECK (horizon IN ('weekly', 'monthly', 'yearly', 'lifetime')),
+  horizon TEXT NOT NULL DEFAULT 'daily' CHECK (horizon IN ('daily', 'weekly', 'monthly', 'yearly', 'lifetime')),
   pillar TEXT NOT NULL DEFAULT 'productivity',
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
   done BOOLEAN NOT NULL DEFAULT FALSE,
@@ -156,6 +156,8 @@ CREATE TABLE IF NOT EXISTS todos (
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_horizon_check;
+ALTER TABLE todos ADD CONSTRAINT todos_horizon_check CHECK (horizon IN ('daily', 'weekly', 'monthly', 'yearly', 'lifetime'));
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_reset_tokens_user ON password_reset_tokens(user_id);
@@ -222,8 +224,10 @@ export function getPool(): Pool {
     pool = new PgPool({
       connectionString,
       ssl: isLocal ? false : undefined,
-      max: 10,
-      idleTimeoutMillis: 30000,
+      max: 4,
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 15000,
+      keepAlive: true,
     });
     pool.on('error', (err: Error) => {
       console.error('Postgres pool idle error:', err.message);
@@ -249,6 +253,11 @@ export async function ensureSchema(): Promise<void> {
                WHERE table_schema = 'public'
                  AND table_name = 'habits'
                  AND column_name = 'sort_order'
+             )
+             AND EXISTS (
+               SELECT 1 FROM pg_constraint
+               WHERE conname = 'todos_horizon_check'
+                 AND pg_get_constraintdef(oid) LIKE '%daily%'
              )
            ) AS ready`
         );
@@ -286,10 +295,30 @@ export async function ensureSchema(): Promise<void> {
   return schemaPromise;
 }
 
+function isTransientDbError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  const msg = String(e.message || '');
+  return (
+    e.code === 'ECONNRESET' ||
+    e.code === 'ETIMEDOUT' ||
+    msg.includes('Connection terminated unexpectedly') ||
+    msg.includes('socket disconnected')
+  );
+}
+
 export async function query<R extends QueryResultRow = QueryResultRow>(
   text: string,
   params: unknown[] = []
 ): Promise<QueryResult<R>> {
   await ensureSchema();
-  return getPool().query<R>(text, params);
+  try {
+    return await getPool().query<R>(text, params);
+  } catch (err) {
+    const isReadQuery = /^\s*SELECT\b/i.test(text);
+    if (isReadQuery && isTransientDbError(err)) {
+      return await getPool().query<R>(text, params);
+    }
+    throw err;
+  }
 }

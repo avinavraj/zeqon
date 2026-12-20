@@ -163,7 +163,7 @@ export interface UserSettings {
   compactSidebar: boolean;
 }
 
-export type TodoHorizon = 'weekly' | 'monthly' | 'yearly' | 'lifetime';
+export type TodoHorizon = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'lifetime';
 export type TodoPriority = 'low' | 'medium' | 'high';
 
 export interface TodoItem {
