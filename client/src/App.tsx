@@ -149,9 +149,9 @@ const ZeqonShell: React.FC = () => {
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col overflow-x-clip">
         {/* Mobile Top Bar */}
-        <header className="lg:hidden sticky top-0 z-30 px-4 py-3 flex items-center justify-between liquid-glass-strong">
+        <header className="lg:hidden sticky top-0 z-30 px-4 py-3 flex items-center justify-between liquid-glass-strong [transform:translateZ(0)]">
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => setMobileOpen(true)}

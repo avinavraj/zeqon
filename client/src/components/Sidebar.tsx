@@ -347,7 +347,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      <aside className="hidden lg:block sticky top-4 h-[calc(100vh-2rem)] my-4 ml-4 flex-shrink-0 neu-card rounded-3xl overflow-y-auto">
+      <aside className="hidden lg:block self-start sticky top-4 max-h-[calc(100vh-2rem)] my-4 ml-4 flex-shrink-0 neu-card rounded-3xl overflow-y-auto overscroll-y-contain [transform:translateZ(0)]">
         {sidebarBody}
       </aside>
 
@@ -357,7 +357,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="fixed inset-0 bg-black/40"
             onClick={onCloseMobile}
           />
-          <aside className="relative z-10 h-full neu-card rounded-3xl overflow-y-auto">
+          <aside className="relative z-10 h-full neu-card rounded-3xl overflow-y-auto overscroll-y-contain">
             {sidebarBody}
           </aside>
         </div>
