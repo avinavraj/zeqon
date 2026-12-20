@@ -361,16 +361,27 @@ authRouter.post('/login', authLimiter, async (req: Request, res: Response) => {
     );
     const user = resUser.rows[0];
 
-    if (user?.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+    const lockedUntilMs = user?.locked_until
+      ? new Date(user.locked_until).getTime()
+      : 0;
+    const lockActive = lockedUntilMs > Date.now();
+    if (lockActive) {
+      const minsLeft = Math.max(
+        1,
+        Math.ceil((lockedUntilMs - Date.now()) / 60000)
+      );
       res.status(429).json({
-        error: 'Account temporarily locked due to failed attempts. Try again later.',
+        error: `Account temporarily locked due to failed attempts. Try again in ${minsLeft} min.`,
       });
       return;
     }
 
     if (!user || !verifyPassword(password, user.password_hash)) {
       if (user) {
-        const nextAttempts = (user.failed_login_attempts ?? 0) + 1;
+        const prevAttempts = user.locked_until
+          ? 0
+          : (user.failed_login_attempts ?? 0);
+        const nextAttempts = prevAttempts + 1;
         const shouldLock = nextAttempts >= MAX_FAILED_LOGINS;
         await query(
           `UPDATE users
