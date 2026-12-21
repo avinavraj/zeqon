@@ -232,7 +232,7 @@ export function getPool(): Pool {
     pool = new PgPool({
       connectionString,
       ssl: isLocal ? false : undefined,
-      max: 4,
+      max: 10,
       idleTimeoutMillis: 20000,
       connectionTimeoutMillis: 15000,
       keepAlive: true,

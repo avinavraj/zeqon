@@ -395,7 +395,7 @@ export const LeaderboardModule: React.FC = () => {
               <div className="space-y-3">
                 {pillarList.map((p) => {
                   const mine = currentUserMember.pillarScores[p.id] ?? 0;
-                  const theirs = selectedRival.pillarScores[p.id] ?? 65;
+                  const theirs = selectedRival.pillarScores[p.id] ?? 0;
                   const winning = mine >= theirs;
 
                   return (
