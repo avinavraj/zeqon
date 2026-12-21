@@ -66,6 +66,11 @@ const habitSchema = z.object({
     .array(z.string().regex(ISO_DATE_REGEX))
     .max(730)
     .default([]),
+  missedDates: z
+    .array(z.string().regex(ISO_DATE_REGEX))
+    .max(730)
+    .default([]),
+  createdAt: z.string().regex(ISO_DATE_REGEX).optional(),
 });
 
 const exerciseSchema = z.object({

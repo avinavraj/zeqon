@@ -16,6 +16,7 @@ apiRouter.use(requireAuth);
 
 const EPOCH_START_KEY = '2026-12-21';
 const FIXED_HABIT_XP = 25;
+const FIXED_HABIT_MISS_XP = Math.round(FIXED_HABIT_XP * 1.5);
 const FIXED_MILESTONE_XP = 25;
 const FIXED_GOAL_XP = 150;
 
@@ -31,6 +32,56 @@ function todayISO(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function tomorrowISO(): string {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function clampCreatedDate(raw: string | undefined | null, fallback: string): string {
+  const maxKey = tomorrowISO();
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return fallback >= EPOCH_START_KEY ? fallback : EPOCH_START_KEY;
+  }
+  const lower = raw < EPOCH_START_KEY ? EPOCH_START_KEY : raw;
+  return lower > maxKey ? maxKey : lower;
+}
+
+function getEffectiveHabitMissDates(opts: {
+  completedDates: string[];
+  missedDates: string[];
+  createdDate: string;
+  todayKey: string;
+}): string[] {
+  const activeStart =
+    opts.createdDate > EPOCH_START_KEY ? opts.createdDate : EPOCH_START_KEY;
+  const completedSet = new Set(
+    opts.completedDates.filter((d) => d >= EPOCH_START_KEY)
+  );
+  const missSet = new Set<string>();
+
+  for (const dt of opts.missedDates) {
+    if (dt >= activeStart && dt <= opts.todayKey && !completedSet.has(dt)) {
+      missSet.add(dt);
+    }
+  }
+
+  if (activeStart < opts.todayKey) {
+    const [y, m, d] = activeStart.split('-').map(Number);
+    const cursor = new Date(Date.UTC(y, m - 1, d));
+    for (let i = 0; i < 1095; i++) {
+      const key = cursor.toISOString().slice(0, 10);
+      if (key >= opts.todayKey) break;
+      if (!completedSet.has(key)) missSet.add(key);
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+  }
+
+  return Array.from(missSet).sort();
 }
 
 function monthKeyNow(): string {
@@ -91,19 +142,37 @@ async function buildMemberStatsForUsers(
   if (rows.length === 0) return [];
 
   const userIds = rows.map((r) => r.id);
+  const tKey = todayISO();
   const monthPrefix = monthKeyNow();
   const weekKeys = new Set(rolling7Keys());
   const storageReady = isStorageConfigured();
 
-  const [habRes, logRes, woRes, goalRes, avatarUrls] = await Promise.all([
-    query<{ user_id: string; id: string; title: string; xp: number; pillar: string }>(
-      'SELECT user_id, id, title, xp, pillar FROM habits WHERE user_id = ANY($1::uuid[])',
+  const [habRes, logRes, missRes, woRes, goalRes, avatarUrls] = await Promise.all([
+    query<{
+      user_id: string;
+      id: string;
+      title: string;
+      xp: number;
+      pillar: string;
+      created_dt: string;
+    }>(
+      `SELECT user_id, id, title, xp, pillar,
+              COALESCE(
+                TO_CHAR(created_date, 'YYYY-MM-DD'),
+                TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+              ) AS created_dt
+       FROM habits WHERE user_id = ANY($1::uuid[])`,
       [userIds]
     ),
     query<{ user_id: string; habit_id: string; dt: string }>(
       `SELECT user_id, habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
-       FROM habit_logs WHERE user_id = ANY($1::uuid[])`,
-      [userIds]
+       FROM habit_logs WHERE user_id = ANY($1::uuid[]) AND completed_date >= $2`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{ user_id: string; habit_id: string; dt: string }>(
+      `SELECT user_id, habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_misses WHERE user_id = ANY($1::uuid[]) AND missed_date >= $2`,
+      [userIds, EPOCH_START_KEY]
     ),
     query<{
       user_id: string;
@@ -146,6 +215,7 @@ async function buildMemberStatsForUsers(
 
   const habitsByUser = groupByUser(habRes.rows);
   const logsByUser = groupByUser(logRes.rows);
+  const missesByUser = groupByUser(missRes.rows);
   const workoutsByUser = groupByUser(woRes.rows);
   const goalsByUser = groupByUser(goalRes.rows);
   const colors = ['#2081f9', '#f99820', '#09264a'];
@@ -153,24 +223,59 @@ async function buildMemberStatsForUsers(
   return rows.map((m, idx) => {
     const userHabits = habitsByUser.get(m.id) ?? [];
     const userLogs = logsByUser.get(m.id) ?? [];
+    const userMisses = missesByUser.get(m.id) ?? [];
     const userWorkouts = workoutsByUser.get(m.id) ?? [];
     const userGoals = goalsByUser.get(m.id) ?? [];
 
-    const habitMap = new Map(userHabits.map((h) => [h.id, h]));
+    const logsByHabit = new Map<string, string[]>();
+    for (const row of userLogs) {
+      const list = logsByHabit.get(row.habit_id);
+      if (list) list.push(row.dt);
+      else logsByHabit.set(row.habit_id, [row.dt]);
+    }
+
+    const missesByHabit = new Map<string, string[]>();
+    for (const row of userMisses) {
+      const list = missesByHabit.get(row.habit_id);
+      if (list) list.push(row.dt);
+      else missesByHabit.set(row.habit_id, [row.dt]);
+    }
+
     const allDates: string[] = [];
     let habitTotalXp = 0;
     let habitMonthXp = 0;
     let habitWeekXp = 0;
     let weekChecks = 0;
 
-    for (const row of userLogs) {
-      if (row.dt < EPOCH_START_KEY || !habitMap.has(row.habit_id)) continue;
-      allDates.push(row.dt);
-      habitTotalXp += FIXED_HABIT_XP;
-      if (row.dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_XP;
-      if (weekKeys.has(row.dt)) {
-        habitWeekXp += FIXED_HABIT_XP;
-        weekChecks++;
+    for (const h of userHabits) {
+      const completed = (logsByHabit.get(h.id) ?? []).filter(
+        (d) => d >= EPOCH_START_KEY
+      );
+      const explicitMisses = (missesByHabit.get(h.id) ?? []).filter(
+        (d) => d >= EPOCH_START_KEY
+      );
+      const createdDate = clampCreatedDate(h.created_dt, EPOCH_START_KEY);
+      const effectiveMisses = getEffectiveHabitMissDates({
+        completedDates: completed,
+        missedDates: explicitMisses,
+        createdDate,
+        todayKey: tKey,
+      });
+
+      for (const dt of completed) {
+        allDates.push(dt);
+        habitTotalXp += FIXED_HABIT_XP;
+        if (dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_XP;
+        if (weekKeys.has(dt)) {
+          habitWeekXp += FIXED_HABIT_XP;
+          weekChecks++;
+        }
+      }
+
+      for (const dt of effectiveMisses) {
+        habitTotalXp -= FIXED_HABIT_MISS_XP;
+        if (dt.startsWith(monthPrefix)) habitMonthXp -= FIXED_HABIT_MISS_XP;
+        if (weekKeys.has(dt)) habitWeekXp -= FIXED_HABIT_MISS_XP;
       }
     }
 
@@ -287,7 +392,7 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
   try {
     await ensureSchema();
     const uid = req.user!.id;
-    const [uRes, setRes, habRes, logRes, woRes, goalRes, benchRes, todoRes, squadData] =
+    const [uRes, setRes, habRes, logRes, missRes, woRes, goalRes, benchRes, todoRes, squadData] =
       await Promise.all([
         query<{ display_name: string; handle: string }>(
           'SELECT display_name, handle FROM users WHERE id = $1',
@@ -309,13 +414,24 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
           xp: number;
           target_days_per_week: number;
           cue: string | null;
+          created_dt: string;
         }>(
-          'SELECT id, title, pillar, xp, target_days_per_week, cue FROM habits WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC',
+          `SELECT id, title, pillar, xp, target_days_per_week, cue,
+                  COALESCE(
+                    TO_CHAR(created_date, 'YYYY-MM-DD'),
+                    TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+                  ) AS created_dt
+           FROM habits WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
           [uid]
         ),
         query<{ habit_id: string; dt: string }>(
           `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
            FROM habit_logs WHERE user_id = $1 AND completed_date >= $2`,
+          [uid, EPOCH_START_KEY]
+        ),
+        query<{ habit_id: string; dt: string }>(
+          `SELECT habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
+           FROM habit_misses WHERE user_id = $1 AND missed_date >= $2`,
           [uid, EPOCH_START_KEY]
         ),
         query<{
@@ -389,11 +505,23 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
       logsByHabit.set(l.habit_id, arr);
     }
 
+    const missesByHabit = new Map<string, string[]>();
+    for (const m of missRes.rows) {
+      const arr = missesByHabit.get(m.habit_id) ?? [];
+      arr.push(m.dt);
+      missesByHabit.set(m.habit_id, arr);
+    }
+
     const r7 = rolling7Keys();
     const tKey = todayISO();
 
     const habits = habRes.rows.map((h) => {
       const dates = (logsByHabit.get(h.id) ?? []).sort();
+      const completedSet = new Set(dates);
+      const missedDates = (missesByHabit.get(h.id) ?? [])
+        .filter((d) => !completedSet.has(d))
+        .sort();
+      const createdAt = clampCreatedDate(h.created_dt, EPOCH_START_KEY);
       return {
         id: h.id,
         title: h.title,
@@ -402,7 +530,10 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
         targetDaysPerWeek: h.target_days_per_week,
         cue: h.cue || undefined,
         completedDates: dates,
+        missedDates,
+        createdAt,
         completedToday: dates.includes(tKey),
+        missedToday: missedDates.includes(tKey),
         history7d: r7.map((k) => dates.includes(k)),
         streak: computeStreak(dates),
       };
@@ -592,7 +723,21 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
         );
       }
 
+      const existingHabitsRes = await client.query<{ id: string; created_dt: string }>(
+        `SELECT id,
+                COALESCE(
+                  TO_CHAR(created_date, 'YYYY-MM-DD'),
+                  TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+                ) AS created_dt
+         FROM habits WHERE user_id = $1`,
+        [uid]
+      );
+      const existingHabitDates = new Map(
+        existingHabitsRes.rows.map((r) => [r.id, r.created_dt])
+      );
+
       for (const table of [
+        'habit_misses',
         'habit_logs',
         'workouts',
         'goals',
@@ -604,9 +749,16 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
       }
 
       if (state.habits.length > 0) {
+        const defaultCreated = todayISO();
+        const habitCreatedDates = state.habits.map((h) =>
+          clampCreatedDate(
+            h.createdAt,
+            existingHabitDates.get(h.id) ?? defaultCreated
+          )
+        );
         await client.query(
-          `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order)
-           SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order
+          `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date)
+           SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order, t.created_date
            FROM UNNEST(
              $1::text[],
              $3::text[],
@@ -614,8 +766,9 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
              $5::int[],
              $6::int[],
              $7::text[],
-             $8::int[]
-           ) AS t(id, title, pillar, xp, target_days, cue, sort_order)`,
+             $8::int[],
+             $9::date[]
+           ) AS t(id, title, pillar, xp, target_days, cue, sort_order, created_date)`,
           [
             state.habits.map((h) => h.id),
             uid,
@@ -625,22 +778,43 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
             state.habits.map((h) => h.targetDaysPerWeek),
             state.habits.map((h) => h.cue || null),
             state.habits.map((_, idx) => idx),
+            habitCreatedDates,
           ]
         );
 
         const logHabitIds: string[] = [];
         const logDates: string[] = [];
         const seenLogs = new Set<string>();
-        for (const h of state.habits) {
+        const missHabitIds: string[] = [];
+        const missDates: string[] = [];
+        const seenMisses = new Set<string>();
+        const maxDate = tomorrowISO();
+
+        state.habits.forEach((h, idx) => {
+          const completedForHabit = new Set<string>();
           for (const dt of h.completedDates) {
-            if (dt < EPOCH_START_KEY) continue;
+            if (dt < EPOCH_START_KEY || dt > maxDate) continue;
             const key = `${h.id}:${dt}`;
             if (seenLogs.has(key)) continue;
             seenLogs.add(key);
+            completedForHabit.add(dt);
             logHabitIds.push(h.id);
             logDates.push(dt);
           }
-        }
+
+          const startFloor =
+            habitCreatedDates[idx] > EPOCH_START_KEY
+              ? habitCreatedDates[idx]
+              : EPOCH_START_KEY;
+          for (const dt of h.missedDates ?? []) {
+            if (dt < startFloor || dt > maxDate || completedForHabit.has(dt)) continue;
+            const key = `${h.id}:${dt}`;
+            if (seenMisses.has(key)) continue;
+            seenMisses.add(key);
+            missHabitIds.push(h.id);
+            missDates.push(dt);
+          }
+        });
         if (logHabitIds.length > 0) {
           await client.query(
             `INSERT INTO habit_logs (habit_id, user_id, completed_date)
@@ -648,6 +822,15 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
              FROM UNNEST($1::text[], $3::date[]) AS t(habit_id, dt)
              ON CONFLICT DO NOTHING`,
             [logHabitIds, uid, logDates]
+          );
+        }
+        if (missHabitIds.length > 0) {
+          await client.query(
+            `INSERT INTO habit_misses (habit_id, user_id, missed_date)
+             SELECT t.habit_id, $2, t.dt
+             FROM UNNEST($1::text[], $3::date[]) AS t(habit_id, dt)
+             ON CONFLICT DO NOTHING`,
+            [missHabitIds, uid, missDates]
           );
         }
       }
@@ -947,7 +1130,7 @@ apiRouter.get('/leaderboard/all', async (req: Request, res: Response) => {
     const members = await buildMemberStatsForUsers(
       usersRes.rows,
       uid,
-      ({ totalXp }) => (totalXp > 0 ? 'Active on Zeqon' : 'Ready to start logging')
+      ({ totalXp }) => (totalXp !== 0 ? 'Active on Zeqon' : 'Ready to start logging')
     );
     members.sort((a, b) => b.totalXp - a.totalXp);
 

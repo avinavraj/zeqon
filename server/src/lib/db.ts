@@ -84,11 +84,18 @@ CREATE TABLE IF NOT EXISTS habits (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE habits ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE habits ADD COLUMN IF NOT EXISTS created_date DATE;
 CREATE TABLE IF NOT EXISTS habit_logs (
   habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   completed_date DATE NOT NULL,
   PRIMARY KEY (habit_id, completed_date)
+);
+CREATE TABLE IF NOT EXISTS habit_misses (
+  habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  missed_date DATE NOT NULL,
+  PRIMARY KEY (habit_id, missed_date)
 );
 CREATE TABLE IF NOT EXISTS workouts (
   id TEXT PRIMARY KEY,
@@ -163,6 +170,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_reset_tokens_user ON password_reset_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_habits_user ON habits(user_id);
 CREATE INDEX IF NOT EXISTS idx_habit_logs_user_date ON habit_logs(user_id, completed_date);
+CREATE INDEX IF NOT EXISTS idx_habit_misses_user_date ON habit_misses(user_id, missed_date);
 CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts(user_id, date_iso);
 CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id);
 CREATE INDEX IF NOT EXISTS idx_benchmarks_user ON benchmarks(user_id);
@@ -248,11 +256,18 @@ export async function ensureSchema(): Promise<void> {
           `SELECT (
              to_regclass('public.media_uploads') IS NOT NULL
              AND to_regclass('public.todos') IS NOT NULL
+             AND to_regclass('public.habit_misses') IS NOT NULL
              AND EXISTS (
                SELECT 1 FROM information_schema.columns
                WHERE table_schema = 'public'
                  AND table_name = 'habits'
                  AND column_name = 'sort_order'
+             )
+             AND EXISTS (
+               SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public'
+                 AND table_name = 'habits'
+                 AND column_name = 'created_date'
              )
              AND EXISTS (
                SELECT 1 FROM pg_constraint

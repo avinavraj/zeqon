@@ -1,10 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { FIXED_HABIT_XP, useZeqon } from '../../context/ZeqonContext';
+import {
+  FIXED_HABIT_MISS_XP,
+  FIXED_HABIT_XP,
+  useZeqon,
+} from '../../context/ZeqonContext';
 import { Habit, LifePillar } from '../../types/zeqon';
 import {
   formatMonthYear,
   getCalendarMonthDays,
+  getHabitEffectiveMissDates,
   getRolling7Days,
+  toDateKey,
   toMonthKey,
 } from '../../utils/dateUtils';
 import { GlossIcon } from '../icons/GlossIcon';
@@ -15,6 +21,8 @@ export const HabitsModule: React.FC = () => {
     state,
     pillarList,
     toggleHabitDate,
+    toggleHabitMissDate,
+    toggleHabitMissToday,
     checkAllHabitsToday,
     addHabit,
     updateHabit,
@@ -37,6 +45,7 @@ export const HabitsModule: React.FC = () => {
   );
   const monthLabel = useMemo(() => formatMonthYear(), []);
   const monthKey = useMemo(() => toMonthKey(), []);
+  const todayKey = useMemo(() => toDateKey(), []);
 
   // Quick-add spreadsheet row state
   const [newTitle, setNewTitle] = useState('');
@@ -86,6 +95,7 @@ export const HabitsModule: React.FC = () => {
   );
 
   const completedToday = state.habits.filter((h) => h.completedToday).length;
+  const missedTodayCount = state.habits.filter((h) => h.missedToday).length;
   const pctToday =
     state.habits.length > 0
       ? Math.round((completedToday / state.habits.length) * 100)
@@ -104,9 +114,11 @@ export const HabitsModule: React.FC = () => {
       )
       : 0;
 
-  const todayXp = state.habits
-    .filter((h) => h.completedToday)
-    .reduce((sum, h) => sum + h.xp, 0);
+  const todayXp =
+    state.habits
+      .filter((h) => h.completedToday)
+      .reduce((sum, h) => sum + h.xp, 0) -
+    missedTodayCount * FIXED_HABIT_MISS_XP;
 
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,7 +140,7 @@ export const HabitsModule: React.FC = () => {
       <ModuleHeader
         eyebrow="Habit Matrix"
         title="Habit Tracker"
-        subtitle="Drag rows or use arrows to organize your routine freely. Every completed habit awards a fixed +25 XP."
+        subtitle={`Drag rows or arrows to reorder. +${FIXED_HABIT_XP} XP per check • Missed habits deduct 1.5× (−${FIXED_HABIT_MISS_XP} XP).`}
         actions={
           <div className="flex items-center gap-2">
             <div className="neu-inset rounded-xl p-1 flex gap-1">
@@ -196,10 +208,27 @@ export const HabitsModule: React.FC = () => {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 Habit XP
               </p>
-              <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
-                +{todayXp}
+              <p
+                className={`font-bold tracking-tight text-2xl tabular-nums ${
+                  todayXp < 0 ? 'text-red-500' : 'text-zeqon-ink'
+                }`}
+              >
+                {todayXp > 0 ? `+${todayXp}` : todayXp}
               </p>
             </div>
+            {missedTodayCount > 0 && (
+              <>
+                <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-red-500/80">
+                    Missed Today
+                  </p>
+                  <p className="font-bold tracking-tight text-2xl text-red-500 tabular-nums">
+                    −{missedTodayCount * FIXED_HABIT_MISS_XP}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="md:col-span-3">
@@ -297,6 +326,14 @@ export const HabitsModule: React.FC = () => {
               {visibleHabits.map((habit, rowIdx) => {
                 const dates = habit.completedDates ?? [];
                 const dateSet = new Set(dates);
+                const effectiveMissSet = new Set(
+                  getHabitEffectiveMissDates({
+                    completedDates: dates,
+                    missedDates: habit.missedDates,
+                    createdAt: habit.createdAt,
+                    todayKey,
+                  })
+                );
                 let monthHits = 0;
                 for (const dt of dates) {
                   if (dt.startsWith(monthKey)) monthHits += 1;
@@ -433,6 +470,7 @@ export const HabitsModule: React.FC = () => {
                     {viewMode === 'week'
                       ? rolling7.map((d) => {
                         const checked = dateSet.has(d.key);
+                        const missed = !checked && effectiveMissSet.has(d.key);
                         return (
                           <td
                             key={d.key}
@@ -444,29 +482,52 @@ export const HabitsModule: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => toggleHabitDate(habit.id, d.key)}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                toggleHabitMissDate(habit.id, d.key);
+                              }}
+                              title={
+                                missed
+                                  ? `Missed (−${FIXED_HABIT_MISS_XP} XP) • Click to check off`
+                                  : checked
+                                    ? `Checked (+${FIXED_HABIT_XP} XP)`
+                                    : d.isToday
+                                      ? `Click to check (+${FIXED_HABIT_XP} XP) • Right-click to mark missed (−${FIXED_HABIT_MISS_XP} XP)`
+                                      : `${d.key}`
+                              }
                               aria-label={`${habit.title} — ${d.key}`}
                               className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${checked
                                 ? d.isToday
                                   ? 'habit-checked-today shadow-sm'
                                   : 'habit-checked-past'
-                                : d.isToday
-                                  ? 'neu-btn text-transparent hover:border-zeqon-accent'
-                                  : 'neu-inset text-transparent opacity-70 hover:opacity-100'
+                                : missed
+                                  ? 'habit-missed'
+                                  : d.isToday
+                                    ? 'neu-btn text-transparent hover:border-zeqon-accent'
+                                    : 'neu-inset text-transparent opacity-70 hover:opacity-100'
                                 }`}
                             >
-                              {checked && (
+                              {checked ? (
                                 <GlossIcon
                                   name="check"
                                   size={15}
                                   strokeWidth={15}
                                 />
-                              )}
+                              ) : missed ? (
+                                <GlossIcon
+                                  name="close"
+                                  size={13}
+                                  strokeWidth={15}
+                                />
+                              ) : null}
                             </button>
                           </td>
                         );
                       })
                       : monthDays.map((d) => {
                         const checked = dateSet.has(d.key);
+                        const missed =
+                          !d.isFuture && !checked && effectiveMissSet.has(d.key);
                         return (
                           <td
                             key={d.key}
@@ -479,6 +540,16 @@ export const HabitsModule: React.FC = () => {
                               type="button"
                               disabled={d.isFuture}
                               onClick={() => toggleHabitDate(habit.id, d.key)}
+                              onContextMenu={(e) => {
+                                if (d.isFuture) return;
+                                e.preventDefault();
+                                toggleHabitMissDate(habit.id, d.key);
+                              }}
+                              title={
+                                missed
+                                  ? `Missed (−${FIXED_HABIT_MISS_XP} XP)`
+                                  : `${d.key}`
+                              }
                               aria-label={`${habit.title} — ${d.key}`}
                               className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${d.isFuture
                                 ? 'opacity-20 cursor-not-allowed neu-inset'
@@ -486,18 +557,26 @@ export const HabitsModule: React.FC = () => {
                                   ? d.isToday
                                     ? 'habit-checked-today shadow-sm'
                                     : 'habit-checked-past'
-                                  : d.isToday
-                                    ? 'neu-btn text-transparent'
-                                    : 'neu-inset text-transparent opacity-65 hover:opacity-100'
+                                  : missed
+                                    ? 'habit-missed'
+                                    : d.isToday
+                                      ? 'neu-btn text-transparent'
+                                      : 'neu-inset text-transparent opacity-65 hover:opacity-100'
                                 }`}
                             >
-                              {checked && (
+                              {checked ? (
                                 <GlossIcon
                                   name="check"
                                   size={12}
                                   strokeWidth={16}
                                 />
-                              )}
+                              ) : missed ? (
+                                <GlossIcon
+                                  name="close"
+                                  size={10}
+                                  strokeWidth={16}
+                                />
+                              ) : null}
                             </button>
                           </td>
                         );
@@ -545,6 +624,22 @@ export const HabitsModule: React.FC = () => {
                           </>
                         ) : (
                           <>
+                            <button
+                              type="button"
+                              onClick={() => toggleHabitMissToday(habit.id)}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors duration-75 tabular-nums ${
+                                habit.missedToday
+                                  ? 'habit-missed'
+                                  : 'text-zeqon-subtle opacity-55 group-hover:opacity-100 hover:text-red-500'
+                              }`}
+                              title={
+                                habit.missedToday
+                                  ? `Clear miss penalty (−${FIXED_HABIT_MISS_XP} XP)`
+                                  : `Mark missed today (−${FIXED_HABIT_MISS_XP} XP)`
+                              }
+                            >
+                              {habit.missedToday ? `−${FIXED_HABIT_MISS_XP}` : 'Miss'}
+                            </button>
                             <button
                               type="button"
                               disabled={rowIdx === 0}

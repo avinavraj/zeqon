@@ -218,6 +218,18 @@ html.dark .habit-checked-past {
   border: 1px solid rgba(32, 129, 249, 0.42);
 }
 
+.habit-missed {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.34);
+}
+
+html.dark .habit-missed {
+  background-color: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+}
+
 /* Monochrome + primary accent radial dial block tones */
 .dial-block-active {
   fill: var(--accent-primary);

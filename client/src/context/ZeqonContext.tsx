@@ -35,6 +35,7 @@ import {
 import {
   EPOCH_START_KEY,
   computeStreakFromDates,
+  getHabitEffectiveMissDates,
   getRolling7Days,
   toDateKey,
   toMonthKey,
@@ -370,7 +371,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     xpBonus: 100,
     check: ({ todayXp, dailyXpTarget }) => ({
       unlocked: todayXp >= Math.max(1, dailyXpTarget),
-      progress: Math.min(todayXp, Math.max(1, dailyXpTarget)),
+      progress: Math.max(0, Math.min(todayXp, Math.max(1, dailyXpTarget))),
       max: Math.max(1, dailyXpTarget),
     }),
   },
@@ -383,7 +384,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     xpBonus: 250,
     check: ({ userXp }) => ({
       unlocked: userXp >= 3000,
-      progress: Math.min(userXp, 3000),
+      progress: Math.max(0, Math.min(userXp, 3000)),
       max: 3000,
     }),
   },
@@ -402,6 +403,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 ];
 
 export const FIXED_HABIT_XP = 25;
+export const HABIT_MISS_MULTIPLIER = 1.5;
+export const FIXED_HABIT_MISS_XP = Math.round(
+  FIXED_HABIT_XP * HABIT_MISS_MULTIPLIER
+);
 export const FIXED_MILESTONE_XP = 25;
 export const FIXED_GOAL_XP = 150;
 
@@ -419,10 +424,11 @@ export function getRankTitle(xp: number): {
   nextLevelXp: number;
   levelProgressPct: number;
 } {
-  const level = Math.floor(xp / 400) + 1;
+  const safeXp = Math.max(0, xp);
+  const level = Math.floor(safeXp / 400) + 1;
   const currentFloor = (level - 1) * 400;
   const nextLevelXp = level * 400;
-  const levelProgressPct = Math.round(((xp - currentFloor) / 400) * 100);
+  const levelProgressPct = Math.round(((safeXp - currentFloor) / 400) * 100);
 
   let tier = 'Initiate';
   if (xp >= 3400) tier = 'Apex Sovereign';
@@ -475,6 +481,8 @@ interface ZeqonContextValue {
   toggleHabitToday: (id: string) => void;
   toggleHabitDay: (id: string, dayIndex: number) => void;
   toggleHabitDate: (id: string, dateKey: string) => void;
+  toggleHabitMissToday: (id: string) => void;
+  toggleHabitMissDate: (id: string, dateKey: string) => void;
   checkAllHabitsToday: () => void;
   addHabit: (
     habit: Omit<
@@ -583,14 +591,24 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
           ? rolling.filter((_, i) => h.history7d[i]).map((d) => d.key)
           : [];
       const completedDates = rawDates.filter((d) => d >= EPOCH_START_KEY);
-        return {
-          ...h,
-          xp: FIXED_HABIT_XP,
-          completedDates,
-          completedToday: completedDates.includes(todayKey),
-          history7d: rolling.map((d) => completedDates.includes(d.key)),
-          streak: completedDates.length > 0 ? computeStreakFromDates(completedDates) : 0,
-        };
+      const completedSet = new Set(completedDates);
+      const rawMissed = Array.isArray(h.missedDates) ? h.missedDates : [];
+      const missedDates = rawMissed.filter(
+        (d) => d >= EPOCH_START_KEY && !completedSet.has(d)
+      );
+      const createdAt =
+        h.createdAt && h.createdAt >= EPOCH_START_KEY ? h.createdAt : todayKey;
+      return {
+        ...h,
+        xp: FIXED_HABIT_XP,
+        completedDates,
+        missedDates,
+        createdAt,
+        completedToday: completedDates.includes(todayKey),
+        missedToday: missedDates.includes(todayKey),
+        history7d: rolling.map((d) => completedDates.includes(d.key)),
+        streak: completedDates.length > 0 ? computeStreakFromDates(completedDates) : 0,
+      };
       })
     : fresh.habits;
 
@@ -875,20 +893,34 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     // Keep habits synced to real calendar dates (>= 2026-12-21)
     const syncedHabits = state.habits.map((h) => {
       const dates = (h.completedDates ?? []).filter((d) => d >= EPOCH_START_KEY);
+      const createdAt =
+        h.createdAt && h.createdAt >= EPOCH_START_KEY ? h.createdAt : EPOCH_START_KEY;
+      const effectiveMissDates = getHabitEffectiveMissDates({
+        completedDates: dates,
+        missedDates: h.missedDates,
+        createdAt,
+        todayKey,
+      });
       const history7d = rolling.map((d) => dates.includes(d.key));
       const completedToday = dates.includes(todayKey);
+      const missedToday = effectiveMissDates.includes(todayKey);
       const calcStreak = computeStreakFromDates(dates);
       return {
         ...h,
         completedDates: dates,
+        effectiveMissDates,
         history7d,
         completedToday,
+        missedToday,
         streak: calcStreak,
       };
     });
 
     const completedHabitsToday = syncedHabits.filter((h) => h.completedToday);
-    const todayHabitXp = completedHabitsToday.reduce((acc, h) => acc + h.xp, 0);
+    const missedHabitsToday = syncedHabits.filter((h) => h.missedToday);
+    const todayHabitXp =
+      completedHabitsToday.reduce((acc, h) => acc + h.xp, 0) -
+      missedHabitsToday.length * FIXED_HABIT_MISS_XP;
 
     const todayWorkoutXp = state.workouts
       .filter((w) => w.dateISO === todayKey)
@@ -900,7 +932,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const monthlyHabitXp = syncedHabits.reduce(
       (sum, h) =>
         sum +
-        h.completedDates.filter((d) => d.startsWith(monthKey)).length * h.xp,
+        h.completedDates.filter((d) => d.startsWith(monthKey)).length * h.xp -
+        h.effectiveMissDates.filter((d) => d.startsWith(monthKey)).length *
+          FIXED_HABIT_MISS_XP,
       0
     );
     const monthlyWorkoutXp = state.workouts
@@ -920,7 +954,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     );
 
     const habitTotalXp = syncedHabits.reduce(
-      (sum, h) => sum + h.completedDates.length * h.xp,
+      (sum, h) =>
+        sum +
+        h.completedDates.length * h.xp -
+        h.effectiveMissDates.length * FIXED_HABIT_MISS_XP,
       0
     );
 
@@ -936,20 +973,25 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             320
         )
       : habitTotalXp + workoutTotalXp + completedGoalsXp + milestoneXp;
-    const baseMonthlyUserXp = Math.max(
-      0,
-      (state.baseMonthlyXp ?? 0) +
-      monthlyHabitXp +
-      monthlyWorkoutXp +
-      completedGoalsXp +
-      milestoneXp -
-      (hasBaseline ? 320 : 0)
-    );
+    const baseMonthlyUserXp = hasBaseline
+      ? Math.max(
+          0,
+          (state.baseMonthlyXp ?? 0) +
+            monthlyHabitXp +
+            monthlyWorkoutXp +
+            completedGoalsXp +
+            milestoneXp -
+            320
+        )
+      : monthlyHabitXp + monthlyWorkoutXp + completedGoalsXp + milestoneXp;
     const userWeeklyXp =
       (state.baseWeeklyXp ?? 0) +
       syncedHabits.reduce(
         (sum, h) =>
-          sum + h.completedDates.filter((d) => weekKeySet.has(d)).length * h.xp,
+          sum +
+          h.completedDates.filter((d) => weekKeySet.has(d)).length * h.xp -
+          h.effectiveMissDates.filter((d) => weekKeySet.has(d)).length *
+            FIXED_HABIT_MISS_XP,
         0
       ) +
       state.workouts
@@ -1256,16 +1298,26 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       const target = prev.habits.find((h) => h.id === id);
       if (!target) return prev;
       const existing = target.completedDates ?? [];
+      const existingMissed = target.missedDates ?? [];
       const wasDone = existing.includes(dateKey);
       const nextDates = wasDone
         ? existing.filter((d) => d !== dateKey)
         : [...existing, dateKey].sort();
+      const nextMissed = wasDone
+        ? existingMissed
+        : existingMissed.filter((d) => d !== dateKey);
 
       if (dateKey === todayKey) {
         notify(
           !wasDone
             ? `+${target.xp} XP • "${target.title}" checked`
             : `Unchecked "${target.title}"`
+        );
+      } else {
+        notify(
+          !wasDone
+            ? `+${target.xp} XP • "${target.title}" (${dateKey}) checked`
+            : `−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" (${dateKey})`
         );
       }
 
@@ -1277,13 +1329,79 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           return {
             ...h,
             completedDates: nextDates,
+            missedDates: nextMissed,
             completedToday: nextDates.includes(todayKey),
+            missedToday: nextMissed.includes(todayKey),
             history7d: rolling.map((d) => nextDates.includes(d.key)),
             streak: computeStreakFromDates(nextDates),
           };
         }),
       };
     });
+  };
+
+  const toggleHabitMissDate = (id: string, dateKey: string) => {
+    const todayKey = toDateKey();
+    setState((prev) => {
+      const target = prev.habits.find((h) => h.id === id);
+      if (!target) return prev;
+      const existingDone = target.completedDates ?? [];
+      const existingMissed = target.missedDates ?? [];
+      const effectiveBefore = getHabitEffectiveMissDates({
+        completedDates: existingDone,
+        missedDates: existingMissed,
+        createdAt: target.createdAt,
+        todayKey,
+      });
+      const wasMissed = effectiveBefore.includes(dateKey);
+      const wasExplicitMissed = existingMissed.includes(dateKey);
+
+      let nextDone = existingDone;
+      let nextMissed = existingMissed;
+
+      if (dateKey < todayKey) {
+        // Past date: toggle between Missed (unchecked) and Completed (+25 XP)
+        if (wasMissed) {
+          nextDone = [...existingDone, dateKey].sort();
+          nextMissed = existingMissed.filter((d) => d !== dateKey);
+          notify(`+${target.xp} XP • "${target.title}" (${dateKey}) checked`);
+        } else {
+          nextDone = existingDone.filter((d) => d !== dateKey);
+          notify(`−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" (${dateKey})`);
+        }
+      } else {
+        // Today: toggle explicit Missed (-38 XP) vs Pending
+        if (wasExplicitMissed) {
+          nextMissed = existingMissed.filter((d) => d !== dateKey);
+          notify(`Cleared miss penalty for "${target.title}"`);
+        } else {
+          nextDone = existingDone.filter((d) => d !== dateKey);
+          nextMissed = [...existingMissed, dateKey].sort();
+          notify(`−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" marked missed`);
+        }
+      }
+
+      const rolling = getRolling7Days();
+      return {
+        ...prev,
+        habits: prev.habits.map((h) => {
+          if (h.id !== id) return h;
+          return {
+            ...h,
+            completedDates: nextDone,
+            missedDates: nextMissed,
+            completedToday: nextDone.includes(todayKey),
+            missedToday: nextMissed.includes(todayKey),
+            history7d: rolling.map((d) => nextDone.includes(d.key)),
+            streak: computeStreakFromDates(nextDone),
+          };
+        }),
+      };
+    });
+  };
+
+  const toggleHabitMissToday = (id: string) => {
+    toggleHabitMissDate(id, toDateKey());
   };
 
   const checkAllHabitsToday = () => {
@@ -1299,12 +1417,17 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         ...prev,
         habits: prev.habits.map((h) => {
           const existing = h.completedDates ?? [];
-          if (existing.includes(todayKey)) return h;
+          const nextMissed = (h.missedDates ?? []).filter((d) => d !== todayKey);
+          if (existing.includes(todayKey)) {
+            return { ...h, missedDates: nextMissed, missedToday: false };
+          }
           const nextDates = [...existing, todayKey].sort();
           return {
             ...h,
             completedDates: nextDates,
+            missedDates: nextMissed,
             completedToday: true,
+            missedToday: false,
             history7d: rolling.map((d) => nextDates.includes(d.key)),
             streak: computeStreakFromDates(nextDates),
           };
@@ -1319,13 +1442,17 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       'id' | 'xp' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'
     > & { xp?: number }
   ) => {
+    const todayKey = toDateKey();
     const newHabit: Habit = {
       ...habit,
       xp: FIXED_HABIT_XP,
       id: `hab-${Date.now()}`,
       streak: 0,
       completedToday: false,
+      missedToday: false,
       completedDates: [],
+      missedDates: [],
+      createdAt: todayKey,
       history7d: [false, false, false, false, false, false, false],
     };
     setState((prev) => ({
@@ -1788,13 +1915,17 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const resetProgressKeepHabits = () => {
+    const todayKey = toDateKey();
     setState((prev) => ({
       ...prev,
       habits: prev.habits.map((h) => ({
         ...h,
         streak: 0,
         completedToday: false,
+        missedToday: false,
         completedDates: [],
+        missedDates: [],
+        createdAt: todayKey,
         history7d: [false, false, false, false, false, false, false],
       })),
       workouts: [],
@@ -1960,6 +2091,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         toggleHabitToday,
         toggleHabitDay,
         toggleHabitDate,
+        toggleHabitMissToday,
+        toggleHabitMissDate,
         checkAllHabitsToday,
         addHabit,
         updateHabit,

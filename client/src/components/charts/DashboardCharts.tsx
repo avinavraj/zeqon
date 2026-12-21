@@ -1,7 +1,11 @@
 import React, { memo, useMemo, useState } from 'react';
-import { useZeqon } from '../../context/ZeqonContext';
+import { FIXED_HABIT_MISS_XP, useZeqon } from '../../context/ZeqonContext';
 import { Habit, LifePillar } from '../../types/zeqon';
-import { getRolling7Days } from '../../utils/dateUtils';
+import {
+  getHabitEffectiveMissDates,
+  getRolling7Days,
+  toDateKey,
+} from '../../utils/dateUtils';
 
 interface WeeklyBarChartProps {
   habits: Habit[];
@@ -15,6 +19,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const rolling7 = useMemo(() => getRolling7Days(), []);
+  const todayKey = useMemo(() => toDateKey(), []);
 
   const bars = useMemo(() => {
     const totalHabits = Math.max(1, habits.length);
@@ -22,7 +27,17 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
       const doneHabits = habits.filter((h) =>
         (h.completedDates ?? []).includes(day.key)
       );
-      const xp = doneHabits.reduce((sum, h) => sum + h.xp, 0);
+      const missedHabits = habits.filter((h) =>
+        getHabitEffectiveMissDates({
+          completedDates: h.completedDates,
+          missedDates: h.missedDates,
+          createdAt: h.createdAt,
+          todayKey,
+        }).includes(day.key)
+      );
+      const xp =
+        doneHabits.reduce((sum, h) => sum + h.xp, 0) -
+        missedHabits.length * FIXED_HABIT_MISS_XP;
       const pct = Math.round((doneHabits.length / totalHabits) * 100);
       return {
         label: day.shortLabel,
@@ -33,7 +48,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
         isToday: day.isToday,
       };
     });
-  }, [habits, rolling7]);
+  }, [habits, rolling7, todayKey]);
 
   const { maxXp, avgPct } = useMemo(() => {
     const mx = Math.max(dailyTarget, ...bars.map((b) => b.xp), 100);
@@ -64,7 +79,9 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
             {activeBar.label} • {activeBar.count}/{activeBar.total} habits
           </p>
           <p className="text-xs font-bold text-zeqon-ink">
-            +{activeBar.xp} XP{' '}
+            <span className={activeBar.xp < 0 ? 'text-red-500' : ''}>
+              {activeBar.xp >= 0 ? `+${activeBar.xp}` : activeBar.xp} XP
+            </span>{' '}
             <span className="text-zeqon-accent">({activeBar.pct}%)</span>
           </p>
         </div>
@@ -79,7 +96,8 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
         />
 
         {bars.map((bar, idx) => {
-          const heightPct = Math.max(8, Math.round((bar.xp / maxXp) * 100));
+          const heightPct =
+            bar.xp <= 0 ? 6 : Math.max(8, Math.round((bar.xp / maxXp) * 100));
           const isHovered = hoveredIdx === idx;
 
           return (
@@ -107,11 +125,14 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
                   className="w-full h-full rounded-lg origin-bottom transition-[transform,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{
                     transform: `scaleY(${(heightPct / 100).toFixed(3)})`,
-                    backgroundColor: bar.isToday
-                      ? 'var(--accent-primary)'
-                      : isHovered
-                      ? 'var(--text-secondary)'
-                      : 'rgba(132, 141, 154, 0.42)',
+                    backgroundColor:
+                      bar.xp < 0
+                        ? '#ef4444'
+                        : bar.isToday
+                          ? 'var(--accent-primary)'
+                          : isHovered
+                            ? 'var(--text-secondary)'
+                            : 'rgba(132, 141, 154, 0.42)',
                   }}
                 />
               </div>

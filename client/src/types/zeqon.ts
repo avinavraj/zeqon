@@ -28,8 +28,14 @@ export interface Habit {
   streak: number;
   targetDaysPerWeek: number;
   completedToday: boolean;
+  /** Whether today is explicitly marked missed */
+  missedToday?: boolean;
   /** Real YYYY-MM-DD completion dates synced to calendar month & year */
   completedDates: string[];
+  /** Explicitly marked missed YYYY-MM-DD dates */
+  missedDates?: string[];
+  /** Earliest YYYY-MM-DD date this habit is active from */
+  createdAt?: string;
   /** Derived 7-day rolling window ending today (kept in sync with completedDates) */
   history7d: boolean[];
   cue?: string;

@@ -114,3 +114,56 @@ export function computeStreakFromDates(
   }
   return streak;
 }
+
+/** Enumerate YYYY-MM-DD calendar dates strictly in [startKey, endExclusiveKey) */
+export function getActiveDatesBetween(
+  startKey: string,
+  endExclusiveKey: string
+): string[] {
+  const effectiveStart = startKey > EPOCH_START_KEY ? startKey : EPOCH_START_KEY;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveStart) || effectiveStart >= endExclusiveKey) {
+    return [];
+  }
+  const [y, m, d] = effectiveStart.split('-').map(Number);
+  const cursor = new Date(Date.UTC(y, m - 1, d));
+  const out: string[] = [];
+  for (let i = 0; i < 1095; i++) {
+    const key = cursor.toISOString().slice(0, 10);
+    if (key >= endExclusiveKey) break;
+    out.push(key);
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
+}
+
+/** Compute effective missed dates (>= max(EPOCH_START_KEY, createdAt) and <= todayKey) */
+export function getHabitEffectiveMissDates(opts: {
+  completedDates?: string[];
+  missedDates?: string[];
+  createdAt?: string;
+  todayKey?: string;
+}): string[] {
+  const tKey = opts.todayKey ?? toDateKey();
+  const activeStart =
+    opts.createdAt && opts.createdAt > EPOCH_START_KEY
+      ? opts.createdAt
+      : EPOCH_START_KEY;
+  const completedSet = new Set(
+    (opts.completedDates ?? []).filter((d) => d >= EPOCH_START_KEY)
+  );
+  const missedSet = new Set<string>();
+
+  for (const dt of opts.missedDates ?? []) {
+    if (dt >= activeStart && dt <= tKey && !completedSet.has(dt)) {
+      missedSet.add(dt);
+    }
+  }
+
+  for (const pastKey of getActiveDatesBetween(activeStart, tKey)) {
+    if (!completedSet.has(pastKey)) {
+      missedSet.add(pastKey);
+    }
+  }
+
+  return Array.from(missedSet).sort();
+}
