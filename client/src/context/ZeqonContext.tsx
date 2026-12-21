@@ -33,6 +33,7 @@ import {
   ZeqonState,
 } from '../types/zeqon';
 import {
+  EPOCH_START_KEY,
   computeStreakFromDates,
   getRolling7Days,
   toDateKey,
@@ -576,27 +577,30 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
   const todayKey = toDateKey();
   const hydratedHabits = Array.isArray(parsed.habits)
     ? parsed.habits.map((h) => {
-      const completedDates = Array.isArray(h.completedDates)
+      const rawDates = Array.isArray(h.completedDates)
         ? h.completedDates
         : Array.isArray(h.history7d)
           ? rolling.filter((_, i) => h.history7d[i]).map((d) => d.key)
           : [];
+      const completedDates = rawDates.filter((d) => d >= EPOCH_START_KEY);
         return {
           ...h,
           xp: FIXED_HABIT_XP,
           completedDates,
           completedToday: completedDates.includes(todayKey),
           history7d: rolling.map((d) => completedDates.includes(d.key)),
-          streak: Math.max(h.streak ?? 0, computeStreakFromDates(completedDates)),
+          streak: completedDates.length > 0 ? computeStreakFromDates(completedDates) : 0,
         };
       })
     : fresh.habits;
 
   const hydratedWorkouts = Array.isArray(parsed.workouts)
-    ? parsed.workouts.map((w) => ({
-        ...w,
-        xpEarned: getFixedWorkoutXp(w.intensity),
-      }))
+    ? parsed.workouts
+        .filter((w) => String(w.dateISO || '') >= EPOCH_START_KEY)
+        .map((w) => ({
+          ...w,
+          xpEarned: getFixedWorkoutXp(w.intensity),
+        }))
     : fresh.workouts;
 
   const hydratedGoals = Array.isArray(parsed.goals)
@@ -863,12 +867,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const pillarList = Object.values(pillars);
 
     const rolling = getRolling7Days();
+    const windowDays = Math.max(1, rolling.length);
+    const weekKeySet = new Set(rolling.map((d) => d.key));
     const todayKey = toDateKey();
     const monthKey = toMonthKey();
 
-    // Keep habits synced to real calendar dates
+    // Keep habits synced to real calendar dates (>= 2026-12-21)
     const syncedHabits = state.habits.map((h) => {
-      const dates = h.completedDates ?? [];
+      const dates = (h.completedDates ?? []).filter((d) => d >= EPOCH_START_KEY);
       const history7d = rolling.map((d) => dates.includes(d.key));
       const completedToday = dates.includes(todayKey);
       const calcStreak = computeStreakFromDates(dates);
@@ -877,7 +883,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         completedDates: dates,
         history7d,
         completedToday,
-        streak: dates.length > 0 ? Math.max(calcStreak, h.streak) : 0,
+        streak: calcStreak,
       };
     });
 
@@ -940,7 +946,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       (hasBaseline ? 320 : 0)
     );
     const userWeeklyXp =
-      (state.baseWeeklyXp ?? 0) + todayHabitXp + todayWorkoutXp;
+      (state.baseWeeklyXp ?? 0) +
+      syncedHabits.reduce(
+        (sum, h) =>
+          sum + h.completedDates.filter((d) => weekKeySet.has(d)).length * h.xp,
+        0
+      ) +
+      state.workouts
+        .filter((w) => weekKeySet.has(w.dateISO))
+        .reduce((sum, w) => sum + w.xpEarned, 0);
     const userStreak =
       state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0);
 
@@ -992,7 +1006,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         pHabits.length > 0
           ? pHabits.reduce((sum, h) => {
             const hits = h.history7d.filter(Boolean).length;
-            return sum + (hits / 7) * 100;
+            return sum + (hits / windowDays) * 100;
           }, 0) / pHabits.length
           : 0;
 
@@ -1018,13 +1032,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     });
 
     const habitRatePct =
-      state.habits.length > 0
+      syncedHabits.length > 0
         ? Math.round(
-          (state.habits.reduce(
-            (acc, h) => acc + h.history7d.filter(Boolean).length / 7,
+          (syncedHabits.reduce(
+            (acc, h) => acc + h.history7d.filter(Boolean).length / windowDays,
             0
           ) /
-            state.habits.length) *
+            syncedHabits.length) *
           100
         )
         : 0;
@@ -1050,15 +1064,19 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     syncedHabits.forEach((h) => {
       const hits = h.history7d.filter(Boolean).length;
       const doneToday = Boolean(h.history7d[h.history7d.length - 1]);
-      if (hits < Math.max(3, h.targetDaysPerWeek - 2)) {
+      const minHitsNeeded = Math.min(
+        windowDays,
+        Math.max(3, h.targetDaysPerWeek - 2)
+      );
+      if (hits < minHitsNeeded) {
         detectedGaps.push({
           id: `leak-hab-${h.id}`,
           pillar: h.pillar,
           severity: hits <= 2 ? 'high' : 'medium',
           source: 'habit',
           title: `Habit Drift: ${h.title}`,
-          detail: `Hit ${hits}/7 days vs ${h.targetDaysPerWeek}/wk target (${Math.round(
-            (hits / 7) * 100
+          detail: `Hit ${hits}/${windowDays} days (${Math.round(
+            (hits / windowDays) * 100
           )}% consistency).`,
           suggestedFix: doneToday
             ? h.cue

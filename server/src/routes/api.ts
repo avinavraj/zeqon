@@ -14,6 +14,7 @@ export const apiRouter = Router();
 
 apiRouter.use(requireAuth);
 
+const EPOCH_START_KEY = '2026-12-21';
 const FIXED_HABIT_XP = 25;
 const FIXED_MILESTONE_XP = 25;
 const FIXED_GOAL_XP = 150;
@@ -44,16 +45,19 @@ function rolling7Keys(): string[] {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
-    keys.push(`${y}-${m}-${day}`);
+    const key = `${y}-${m}-${day}`;
+    if (key >= EPOCH_START_KEY) keys.push(key);
   }
-  return keys;
+  return keys.length > 0 ? keys : [todayISO()];
 }
 
 function computeStreak(dates: string[]): number {
-  if (!dates.length) return 0;
-  const set = new Set(dates);
+  const valid = dates.filter((d) => d >= EPOCH_START_KEY);
+  if (!valid.length) return 0;
+  const set = new Set(valid);
   const now = new Date();
   const tKey = todayISO();
+  if (tKey < EPOCH_START_KEY) return 0;
   const start = set.has(tKey) ? 0 : 1;
   let streak = 0;
   for (let i = start; i < 3650; i++) {
@@ -62,6 +66,7 @@ function computeStreak(dates: string[]): number {
       2,
       '0'
     )}-${String(d.getDate()).padStart(2, '0')}`;
+    if (k < EPOCH_START_KEY) break;
     if (set.has(k)) streak++;
     else break;
   }
@@ -159,7 +164,7 @@ async function buildMemberStatsForUsers(
     let weekChecks = 0;
 
     for (const row of userLogs) {
-      if (!habitMap.has(row.habit_id)) continue;
+      if (row.dt < EPOCH_START_KEY || !habitMap.has(row.habit_id)) continue;
       allDates.push(row.dt);
       habitTotalXp += FIXED_HABIT_XP;
       if (row.dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_XP;
@@ -169,14 +174,15 @@ async function buildMemberStatsForUsers(
       }
     }
 
-    const workoutTotalXp = userWorkouts.reduce(
+    const activeWorkouts = userWorkouts.filter((w) => w.dt >= EPOCH_START_KEY);
+    const workoutTotalXp = activeWorkouts.reduce(
       (s, w) => s + fixedWorkoutXp(w.intensity),
       0
     );
-    const workoutMonthXp = userWorkouts
+    const workoutMonthXp = activeWorkouts
       .filter((w) => w.dt.startsWith(monthPrefix))
       .reduce((s, w) => s + fixedWorkoutXp(w.intensity), 0);
-    const workoutWeekXp = userWorkouts
+    const workoutWeekXp = activeWorkouts
       .filter((w) => weekKeys.has(w.dt))
       .reduce((s, w) => s + fixedWorkoutXp(w.intensity), 0);
 
@@ -190,11 +196,12 @@ async function buildMemberStatsForUsers(
     const totalXp = habitTotalXp + workoutTotalXp + goalXp;
     const monthlyXp = habitMonthXp + workoutMonthXp + goalXp;
     const weeklyXp = habitWeekXp + workoutWeekXp;
+    const windowDays = Math.max(1, weekKeys.size);
     const habitRatePct =
       userHabits.length > 0
         ? Math.min(
             100,
-            Math.round((weekChecks / (userHabits.length * 7)) * 100)
+            Math.round((weekChecks / (userHabits.length * windowDays)) * 100)
           )
         : 0;
 
@@ -308,8 +315,8 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
         ),
         query<{ habit_id: string; dt: string }>(
           `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
-           FROM habit_logs WHERE user_id = $1`,
-          [uid]
+           FROM habit_logs WHERE user_id = $1 AND completed_date >= $2`,
+          [uid, EPOCH_START_KEY]
         ),
         query<{
           id: string;
@@ -325,8 +332,8 @@ apiRouter.get('/workspace', async (req: Request, res: Response) => {
         }>(
           `SELECT id, title, category, pillar, TO_CHAR(date_iso, 'YYYY-MM-DD') AS date_iso,
                   duration_min, intensity, xp_earned, exercises, notes
-           FROM workouts WHERE user_id = $1 ORDER BY date_iso DESC, created_at DESC`,
-          [uid]
+           FROM workouts WHERE user_id = $1 AND date_iso >= $2 ORDER BY date_iso DESC, created_at DESC`,
+          [uid, EPOCH_START_KEY]
         ),
         query<{
           id: string;
@@ -626,6 +633,7 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
         const seenLogs = new Set<string>();
         for (const h of state.habits) {
           for (const dt of h.completedDates) {
+            if (dt < EPOCH_START_KEY) continue;
             const key = `${h.id}:${dt}`;
             if (seenLogs.has(key)) continue;
             seenLogs.add(key);
@@ -644,7 +652,10 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
         }
       }
 
-      if (state.workouts.length > 0) {
+      const validWorkouts = state.workouts.filter(
+        (w) => w.dateISO >= EPOCH_START_KEY
+      );
+      if (validWorkouts.length > 0) {
         await client.query(
           `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
            SELECT t.id, $2, t.title, t.category, t.pillar, t.date_iso, t.duration_min, t.intensity, t.xp_earned, t.exercises, t.notes
@@ -661,17 +672,17 @@ apiRouter.put('/workspace', async (req: Request, res: Response) => {
              $11::text[]
            ) AS t(id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)`,
           [
-            state.workouts.map((w) => w.id),
+            validWorkouts.map((w) => w.id),
             uid,
-            state.workouts.map((w) => w.title),
-            state.workouts.map((w) => w.category),
-            state.workouts.map((w) => w.pillar),
-            state.workouts.map((w) => w.dateISO),
-            state.workouts.map((w) => w.durationMin),
-            state.workouts.map((w) => w.intensity),
-            state.workouts.map((w) => fixedWorkoutXp(w.intensity)),
-            state.workouts.map((w) => JSON.stringify(w.exercises)),
-            state.workouts.map((w) => w.notes || null),
+            validWorkouts.map((w) => w.title),
+            validWorkouts.map((w) => w.category),
+            validWorkouts.map((w) => w.pillar),
+            validWorkouts.map((w) => w.dateISO),
+            validWorkouts.map((w) => w.durationMin),
+            validWorkouts.map((w) => w.intensity),
+            validWorkouts.map((w) => fixedWorkoutXp(w.intensity)),
+            validWorkouts.map((w) => JSON.stringify(w.exercises)),
+            validWorkouts.map((w) => w.notes || null),
           ]
         );
       }

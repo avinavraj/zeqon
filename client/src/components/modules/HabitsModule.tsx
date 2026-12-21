@@ -91,11 +91,12 @@ export const HabitsModule: React.FC = () => {
       ? Math.round((completedToday / state.habits.length) * 100)
       : 0;
 
+  const rollingWindowDays = Math.max(1, rolling7.length);
   const weeklyRatePct =
     state.habits.length > 0
       ? Math.round(
         (state.habits.reduce(
-          (sum, h) => sum + h.history7d.filter(Boolean).length / 7,
+          (sum, h) => sum + h.history7d.filter(Boolean).length / rollingWindowDays,
           0
         ) /
           state.habits.length) *
@@ -184,7 +185,7 @@ export const HabitsModule: React.FC = () => {
             <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-                7D Consistency
+                {rollingWindowDays}D Consistency
               </p>
               <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
                 {weeklyRatePct}%
@@ -286,7 +287,7 @@ export const HabitsModule: React.FC = () => {
                   ))}
                 <th className="py-3 px-3 w-20 text-center">Streak</th>
                 <th className="py-3 px-3 w-16 text-right">
-                  {viewMode === 'week' ? '7D' : 'Mo'}
+                  {viewMode === 'week' ? `${rollingWindowDays}D` : 'Mo'}
                 </th>
                 <th className="py-3 pl-2 pr-4 w-28" />
               </tr>
@@ -303,7 +304,7 @@ export const HabitsModule: React.FC = () => {
                 const weekHits = habit.history7d.filter(Boolean).length;
                 const ratePct =
                   viewMode === 'week'
-                    ? Math.round((weekHits / 7) * 100)
+                    ? Math.round((weekHits / rollingWindowDays) * 100)
                     : Math.min(
                       100,
                       Math.round((monthHits / elapsedMonthDays) * 100)

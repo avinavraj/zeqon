@@ -18,8 +18,10 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
 
   const bars = useMemo(() => {
     const totalHabits = Math.max(1, habits.length);
-    return rolling7.map((day, dayIdx) => {
-      const doneHabits = habits.filter((h) => h.history7d[dayIdx]);
+    return rolling7.map((day) => {
+      const doneHabits = habits.filter((h) =>
+        (h.completedDates ?? []).includes(day.key)
+      );
       const xp = doneHabits.reduce((sum, h) => sum + h.xp, 0);
       const pct = Math.round((doneHabits.length / totalHabits) * 100);
       return {
@@ -35,12 +37,13 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
 
   const { maxXp, avgPct } = useMemo(() => {
     const mx = Math.max(dailyTarget, ...bars.map((b) => b.xp), 100);
-    const avg = Math.round(
-      bars.reduce((sum, b) => sum + b.pct, 0) / Math.max(1, bars.length)
-    );
+    const avg =
+      bars.length > 0
+        ? Math.round(bars.reduce((acc, b) => acc + b.pct, 0) / bars.length)
+        : 0;
     return { maxXp: mx, avgPct: avg };
   }, [bars, dailyTarget]);
-  const activeBar = hoveredIdx !== null ? bars[hoveredIdx] : bars[6];
+  const activeBar = hoveredIdx !== null ? bars[hoveredIdx] : bars[bars.length - 1];
 
   const targetLinePct = Math.min(95, Math.round((dailyTarget / maxXp) * 100));
 
@@ -49,7 +52,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
       <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-            7-Day Velocity • Target {dailyTarget} XP
+            {bars.length}-Day Velocity • Target {dailyTarget} XP
           </p>
           <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
             Daily Habit XP & Consistency
@@ -127,7 +130,7 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
 
       <div className="flex items-center justify-between pt-3 mt-2 border-t border-black/5 dark:border-white/5 text-[11px] text-zeqon-muted tabular-nums">
         <span>
-          7-Day Average Completion:{' '}
+          {bars.length}-Day Average Completion:{' '}
           <strong className="text-zeqon-ink">{avgPct}%</strong>
         </span>
         <span>Hover any bar to inspect</span>

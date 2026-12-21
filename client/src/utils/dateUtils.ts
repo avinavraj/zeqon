@@ -1,3 +1,6 @@
+/** Earliest active calendar date counted across matrices, charts, and streaks */
+export const EPOCH_START_KEY = '2026-12-21';
+
 /** Format a Date as local YYYY-MM-DD */
 export function toDateKey(date: Date = new Date()): string {
   const y = date.getFullYear();
@@ -16,7 +19,7 @@ export function formatMonthYear(date: Date = new Date()): string {
   return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
-/** Rolling 7 days ending today: oldest -> today */
+/** Rolling window (up to 7 days ending today), never earlier than EPOCH_START_KEY */
 export function getRolling7Days(today: Date = new Date()): Array<{
   key: string;
   shortLabel: string;
@@ -31,8 +34,10 @@ export function getRolling7Days(today: Date = new Date()): Array<{
   }> = [];
   for (let offset = 6; offset >= 0; offset--) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+    const key = toDateKey(d);
+    if (key < EPOCH_START_KEY) continue;
     days.push({
-      key: toDateKey(d),
+      key,
       shortLabel:
         offset === 0
           ? 'Today'
@@ -41,10 +46,18 @@ export function getRolling7Days(today: Date = new Date()): Array<{
       isToday: offset === 0,
     });
   }
+  if (days.length === 0) {
+    days.push({
+      key: toDateKey(today),
+      shortLabel: 'Today',
+      dayNum: today.getDate(),
+      isToday: true,
+    });
+  }
   return days;
 }
 
-/** All dates in the given calendar month (1..daysInMonth) */
+/** Active dates in the given calendar month (starting from EPOCH_START_KEY) */
 export function getCalendarMonthDays(date: Date = new Date()): Array<{
   key: string;
   dayNum: number;
@@ -64,8 +77,10 @@ export function getCalendarMonthDays(date: Date = new Date()): Array<{
 
   for (let day = 1; day <= total; day++) {
     const d = new Date(year, month, day);
+    const key = toDateKey(d);
+    if (key < EPOCH_START_KEY) continue;
     out.push({
-      key: toDateKey(d),
+      key,
       dayNum: day,
       isToday: day === todayNum,
       isFuture: day > todayNum,
@@ -79,15 +94,19 @@ export function computeStreakFromDates(
   completedDates: string[],
   today: Date = new Date()
 ): number {
-  if (completedDates.length === 0) return 0;
-  const set = new Set(completedDates);
+  const validDates = completedDates.filter((d) => d >= EPOCH_START_KEY);
+  if (validDates.length === 0) return 0;
+  const set = new Set(validDates);
   const todayKey = toDateKey(today);
+  if (todayKey < EPOCH_START_KEY) return 0;
   const startOffset = set.has(todayKey) ? 0 : 1;
 
   let streak = 0;
   for (let offset = startOffset; offset < 3650; offset++) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
-    if (set.has(toDateKey(d))) {
+    const key = toDateKey(d);
+    if (key < EPOCH_START_KEY) break;
+    if (set.has(key)) {
       streak++;
     } else {
       break;
