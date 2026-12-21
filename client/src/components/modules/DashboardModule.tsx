@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
 import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import {
@@ -25,7 +25,12 @@ export const DashboardModule: React.FC<{
     leaveSquad,
     toggleTodo,
     addTodo,
+    refreshSquad,
   } = useZeqon();
+
+  useEffect(() => {
+    void refreshSquad();
+  }, [refreshSquad]);
 
   const [pinnedPillar, setPinnedPillar] = useState<LifePillar | null>(null);
   const [todoHorizon, setTodoHorizon] = useState<TodoHorizon>('daily');

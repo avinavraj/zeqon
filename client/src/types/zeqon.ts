@@ -112,6 +112,7 @@ export interface SquadMember {
   totalXp: number;
   monthlyXp: number;
   weeklyXp: number;
+  nonCrownXp?: number;
   streakDays: number;
   workoutsThisWeek: number;
   habitRatePct: number;

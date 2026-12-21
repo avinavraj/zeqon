@@ -200,6 +200,8 @@ export const authApi = {
 
 export const workspaceApi = {
   load: () => request<WorkspaceResponse>('/api/workspace'),
+  squad: () =>
+    request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad'),
   save: (state: ZeqonState) =>
     request<{ ok: boolean; syncedAt: string }>('/api/workspace', {
       method: 'PUT',

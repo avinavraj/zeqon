@@ -26,6 +26,7 @@ export const LeaderboardModule: React.FC = () => {
     joinSquadByCode,
     createSquad,
     leaveSquad,
+    refreshSquad,
   } = useZeqon();
 
   const [scope, setScope] = useState<LeaderboardScope>('squad');
@@ -33,7 +34,11 @@ export const LeaderboardModule: React.FC = () => {
   const [allMembers, setAllMembers] = useState<SquadMember[] | null>(null);
   const [allLoading, setAllLoading] = useState(false);
   const [allError, setAllError] = useState<string | null>(null);
-  const [rivalId, setRivalId] = useState<string>(state.friends[0]?.id ?? '');
+  const squadRivals = useMemo(
+    () => squadLeaderboard.filter((m) => !m.isCurrentUser),
+    [squadLeaderboard]
+  );
+  const [rivalId, setRivalId] = useState<string>(squadRivals[0]?.id ?? '');
   const [squadTab, setSquadTab] = useState<'join' | 'create'>('join');
   const [squadField, setSquadField] = useState('');
   const [squadBusy, setSquadBusy] = useState(false);
@@ -57,6 +62,10 @@ export const LeaderboardModule: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    void refreshSquad();
+  }, [refreshSquad]);
+
+  useEffect(() => {
     if (scope === 'all' && allMembers === null && !allLoading) {
       void loadAllLeaderboard();
     }
@@ -68,8 +77,8 @@ export const LeaderboardModule: React.FC = () => {
   ): number => Number(m?.[mode] ?? 0);
 
   const squadMemberIds = useMemo(
-    () => new Set(state.friends.map((f) => f.id)),
-    [state.friends]
+    () => new Set(squadRivals.map((f) => f.id)),
+    [squadRivals]
   );
 
   const sourceMembers = useMemo(() => {
@@ -103,9 +112,9 @@ export const LeaderboardModule: React.FC = () => {
   const rivalPool = useMemo(
     () =>
       scope === 'squad'
-        ? state.friends
+        ? squadRivals
         : ranked.filter((m) => !m.isCurrentUser),
-    [scope, state.friends, ranked]
+    [scope, squadRivals, ranked]
   );
   const selectedRival =
     rivalPool.find((f) => f.id === rivalId) ?? rivalPool[0];
@@ -121,27 +130,40 @@ export const LeaderboardModule: React.FC = () => {
             : 'All-user standings across All-Time, Monthly, Weekly, and Streak.'
         }
         actions={
-          <div
-            role="tablist"
-            aria-label="Leaderboard scope"
-            className="neu-inset rounded-xl p-1 inline-flex items-center gap-1"
-          >
-            {(['squad', 'all'] as const).map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                role="tab"
-                aria-selected={scope === opt}
-                onClick={() => setScope(opt)}
-                className={`px-3.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors duration-75 ${
-                  scope === opt
-                    ? 'neu-card text-zeqon-accent'
-                    : 'text-zeqon-muted hover:text-zeqon-ink'
-                }`}
-              >
-                {opt === 'squad' ? 'Squad' : 'All'}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (scope === 'all') void loadAllLeaderboard();
+                else void refreshSquad();
+              }}
+              className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink"
+              title="Refresh live leaderboard standings"
+            >
+              Refresh
+            </button>
+            <div
+              role="tablist"
+              aria-label="Leaderboard scope"
+              className="neu-inset rounded-xl p-1 inline-flex items-center gap-1"
+            >
+              {(['squad', 'all'] as const).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === opt}
+                  onClick={() => setScope(opt)}
+                  className={`px-3.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors duration-75 ${
+                    scope === opt
+                      ? 'neu-card text-zeqon-accent'
+                      : 'text-zeqon-muted hover:text-zeqon-ink'
+                  }`}
+                >
+                  {opt === 'squad' ? 'Squad' : 'All'}
+                </button>
+              ))}
+            </div>
           </div>
         }
       />

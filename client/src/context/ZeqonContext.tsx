@@ -563,6 +563,7 @@ interface ZeqonContextValue {
   joinSquadByCode: (inviteCode: string) => Promise<void>;
   createSquad: (name: string) => Promise<void>;
   leaveSquad: () => Promise<void>;
+  refreshSquad: () => Promise<void>;
   syncNow: () => Promise<void>;
   setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
   setAvatarUrl: (avatarUrl: string | null) => void;
@@ -715,6 +716,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const [authThemeMode, setAuthThemeMode] = useState<AuthThemeMode>('system');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
+  const [liveFriends, setLiveFriends] = useState<SquadMember[] | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [realtimeStatus, setRealtimeStatusState] =
@@ -772,6 +774,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         skipNextSyncRef.current = true;
         setAuthUser(me.user);
         setSquadInfo(ws.squad ?? me.squad);
+        setLiveFriends(null);
         setState(hydrateWorkspaceState(ws.state));
         setAuthMode('authenticated');
         setSyncStatus('synced');
@@ -823,6 +826,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         .then((res) => {
           setSyncStatus('synced');
           setLastSyncedAt(res.syncedAt);
+          workspaceApi
+            .squad()
+            .then((sq) => {
+              setSquadInfo(sq.squad);
+              setLiveFriends(sq.friends);
+            })
+            .catch(() => {});
         })
         .catch(() => {
           setSyncStatus('error');
@@ -997,8 +1007,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       state.workouts
         .filter((w) => weekKeySet.has(w.dateISO))
         .reduce((sum, w) => sum + w.xpEarned, 0);
+    const allHabitDates = syncedHabits.flatMap((h) => h.completedDates);
     const userStreak =
-      state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0);
+      state.baseStreak > 0
+        ? state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0)
+        : computeStreakFromDates(allHabitDates);
 
     // Calisthenics & Yoga Personal Bests (chronological scan)
     const chronoWorkouts = [...state.workouts].sort((a, b) =>
@@ -1085,20 +1098,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         )
         : 0;
 
+    const activeFriends = liveFriends ?? state.friends;
     const initials = state.settings.displayName
       .trim()
       .split(/\s+/)
       .map((part) => part[0]?.toUpperCase() ?? '')
       .join('')
       .slice(0, 2) || 'ZQ';
-
-    const preliminaryRank =
-      [
-        { isCurrentUser: true, totalXp: baseUserXp },
-        ...state.friends.map((f) => ({ isCurrentUser: false, totalXp: f.totalXp })),
-      ]
-        .sort((a, b) => b.totalXp - a.totalXp)
-        .findIndex((m) => m.isCurrentUser) + 1;
 
     // Auto-detected Consistency Leaks (Gaps Engine 2)
     const detectedGaps: DetectedGap[] = [];
@@ -1166,7 +1172,42 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
 
-    // Pass 1: Evaluate achievements & sum earned Achievement Bonus XP
+    // Pass 1: Evaluate non-crown achievements deterministically, then compute squad #1 rank fairly
+    const nonCrownBonusXp =
+      baseUserXp > 0
+        ? ACHIEVEMENTS.filter((def) => def.id !== 'ach-apex-crown').reduce(
+            (sum, def) => {
+              const res = def.check({
+                habits: syncedHabits,
+                workouts: state.workouts,
+                goals: state.goals,
+                benchmarks: state.benchmarks,
+                userStreak,
+                userXp: baseUserXp,
+                todayXp: todayXpEarned,
+                dailyXpTarget: state.settings.dailyXpTarget,
+                detectedGapCount: detectedGaps.length,
+                squadRank: 99,
+                pillarCount: pillarList.length,
+              });
+              return sum + (res.unlocked ? def.xpBonus : 0);
+            },
+            0
+          )
+        : 0;
+
+    const myNonCrownXp = baseUserXp + nonCrownBonusXp;
+    const preliminaryRank =
+      [
+        { isCurrentUser: true, score: myNonCrownXp },
+        ...activeFriends.map((f) => ({
+          isCurrentUser: false,
+          score: typeof f.nonCrownXp === 'number' ? f.nonCrownXp : f.totalXp,
+        })),
+      ]
+        .sort((a, b) => b.score - a.score)
+        .findIndex((m) => m.isCurrentUser) + 1;
+
     const pass1 = ACHIEVEMENTS.map((def) => {
       const res = def.check({
         habits: syncedHabits,
@@ -1205,6 +1246,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       totalXp: userTotalXp,
       monthlyXp: userMonthlyXp,
       weeklyXp: userWeeklyXp,
+      nonCrownXp: myNonCrownXp,
       streakDays: userStreak,
       workoutsThisWeek: state.workouts.length,
       habitRatePct,
@@ -1215,7 +1257,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       pillarScores,
     };
 
-    const squadLeaderboard = [currentUserMember, ...state.friends]
+    const squadLeaderboard = [currentUserMember, ...activeFriends]
       .sort((a, b) => b.totalXp - a.totalXp)
       .slice(0, 4);
     const currentUserRank =
@@ -1257,7 +1299,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       pillarScores,
       achievementStatuses,
     };
-  }, [state, authUser?.avatarUrl]);
+  }, [state, authUser?.avatarUrl, liveFriends]);
 
   // Toast whenever a new achievement unlocks after initial mount
   const prevUnlockedRef = useRef<Set<string> | null>(null);
@@ -1953,6 +1995,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const ws = await workspaceApi.load();
     skipNextSyncRef.current = true;
     setSquadInfo(ws.squad ?? res.squad);
+    setLiveFriends(null);
     setState(hydrateWorkspaceState(ws.state));
     setAuthMode('authenticated');
     setSyncStatus('synced');
@@ -2008,6 +2051,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     authApi.logout().catch(() => { });
     setAuthUser(null);
     setSquadInfo(null);
+    setLiveFriends(null);
     setSyncStatus('idle');
     setLastSyncedAt(null);
     setAuthThemeMode('system');
@@ -2015,9 +2059,21 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify('Signed out & session revoked');
   };
 
+  const refreshSquad = useCallback(async () => {
+    if (authMode !== 'authenticated') return;
+    try {
+      const res = await workspaceApi.squad();
+      setSquadInfo(res.squad);
+      setLiveFriends(res.friends);
+    } catch {
+      // Ignore transient network errors when refreshing squad
+    }
+  }, [authMode]);
+
   const joinSquadByCode = async (inviteCode: string) => {
     const res = await workspaceApi.joinSquad(inviteCode);
     setSquadInfo(res.squad);
+    setLiveFriends(res.friends);
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -2032,6 +2088,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const createSquad = async (name: string) => {
     const res = await workspaceApi.createSquad(name);
     setSquadInfo(res.squad);
+    setLiveFriends(res.friends);
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -2046,6 +2103,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const leaveSquad = async () => {
     const res = await workspaceApi.leaveSquad();
     setSquadInfo(res.squad);
+    setLiveFriends(res.friends);
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -2129,6 +2187,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         joinSquadByCode,
         createSquad,
         leaveSquad,
+        refreshSquad,
         syncNow,
         setRealtimeStatus,
         setAvatarUrl,
