@@ -219,42 +219,34 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     }),
   },
 
-  // --- Body & Flow (Calisthenics & Yoga) ---
+  // --- Body & Flow (Calisthenics or Yoga — User's Choice) ---
   {
-    id: 'ach-cali-start',
-    title: 'Gravity Check',
-    description: 'Log your first Calisthenics session.',
+    id: 'ach-peak-effort',
+    title: 'Peak Effort',
+    description: 'Complete a High or Max intensity Yoga or Calisthenics session.',
     category: 'practice',
     rarity: 'Common',
-    xpBonus: 40,
+    xpBonus: 45,
     check: ({ workouts }) => {
-      const n = workouts.filter((w) => w.category === 'calisthenics').length;
+      const n = workouts.filter(
+        (w) =>
+          w.intensity === 'high' ||
+          w.intensity === 'max' ||
+          (w.intensity as string) === 'peak'
+      ).length;
       return { unlocked: n >= 1, progress: Math.min(n, 1), max: 1 };
     },
   },
   {
-    id: 'ach-yoga-start',
-    title: 'Breath & Mobility',
-    description: 'Log your first Yoga session.',
-    category: 'practice',
-    rarity: 'Common',
-    xpBonus: 40,
-    check: ({ workouts }) => {
-      const n = workouts.filter((w) => w.category === 'yoga').length;
-      return { unlocked: n >= 1, progress: Math.min(n, 1), max: 1 };
-    },
-  },
-  {
-    id: 'ach-dual-discipline',
-    title: 'Strength & Stillness',
-    description: 'Log at least one Calisthenics and one Yoga session.',
+    id: 'ach-steady-practice',
+    title: 'Consistent Mover',
+    description: 'Train across 2 different days in Yoga or Calisthenics.',
     category: 'practice',
     rarity: 'Rare',
     xpBonus: 100,
     check: ({ workouts }) => {
-      const hasCali = workouts.some((w) => w.category === 'calisthenics') ? 1 : 0;
-      const hasYoga = workouts.some((w) => w.category === 'yoga') ? 1 : 0;
-      return { unlocked: hasCali + hasYoga === 2, progress: hasCali + hasYoga, max: 2 };
+      const days = new Set(workouts.map((w) => w.dateISO).filter(Boolean)).size;
+      return { unlocked: days >= 2, progress: Math.min(days, 2), max: 2 };
     },
   },
   {
@@ -273,7 +265,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-180-mins',
     title: '3-Hour Engine',
-    description: 'Accumulate 180+ total minutes of Yoga & Calisthenics.',
+    description: 'Accumulate 180+ total minutes of Yoga or Calisthenics.',
     category: 'practice',
     rarity: 'Epic',
     xpBonus: 180,

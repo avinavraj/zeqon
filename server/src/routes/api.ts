@@ -419,8 +419,15 @@ async function buildMemberStatsForUsers(
       const totalHabits = userHabits.length;
       const pctToday =
         totalHabits > 0 ? Math.round((completedToday / totalHabits) * 100) : 0;
-      const hasCali = activeWorkouts.some((w) => w.category === 'calisthenics');
-      const hasYoga = activeWorkouts.some((w) => w.category === 'yoga');
+      const hasPeakEffort = activeWorkouts.some(
+        (w) =>
+          w.intensity === 'high' ||
+          w.intensity === 'max' ||
+          w.intensity === 'peak'
+      );
+      const distinctWorkoutDays = new Set(
+        activeWorkouts.map((w) => w.dt).filter(Boolean)
+      ).size;
       const woMins = activeWorkouts.reduce((s, w) => s + (w.duration_min || 0), 0);
       const pillarConfigCount =
         userSet?.pillar_configs && typeof userSet.pillar_configs === 'object'
@@ -445,9 +452,8 @@ async function buildMemberStatsForUsers(
       if (totalHabits >= 10 && habitsWithAnyLog >= 1) nonCrownBonus += 90;
       if (streakDays >= 7) nonCrownBonus += 120;
       if (streakDays >= 14) nonCrownBonus += 220;
-      if (hasCali) nonCrownBonus += 40;
-      if (hasYoga) nonCrownBonus += 40;
-      if (hasCali && hasYoga) nonCrownBonus += 100;
+      if (hasPeakEffort) nonCrownBonus += 45;
+      if (distinctWorkoutDays >= 2) nonCrownBonus += 100;
       if (activeWorkouts.length >= 4) nonCrownBonus += 140;
       if (woMins >= 180) nonCrownBonus += 180;
       if (milestonesDone >= 5) nonCrownBonus += 120;
