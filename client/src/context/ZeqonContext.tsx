@@ -394,7 +394,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Hold #1 on the Leaderboard with earned transformation XP.',
     category: 'squad-xp',
     rarity: 'Apex',
-    xpBonus: 350,
+    xpBonus: 50,
     check: ({ squadRank, userXp }) => {
       const won = userXp > 0 && squadRank === 1;
       return { unlocked: won, progress: won ? 1 : 0, max: 1 };

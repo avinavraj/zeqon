@@ -553,7 +553,7 @@ async function buildMemberStatsForUsers(
     };
   });
 
-  // Pass 2: determine each squad's top non-crown XP leader for Squad #1 Crown (+350 XP)
+  // Pass 2: determine each squad's top non-crown XP leader for Squad #1 Crown (+50 XP)
   const squadTopXp = new Map<string, number>();
   for (const c of computed) {
     if (c.baseTotalXp <= 0) continue;
@@ -565,7 +565,7 @@ async function buildMemberStatsForUsers(
 
   return computed.map((c) => {
     const crownBonus =
-      c.baseTotalXp > 0 && squadTopXp.get(c.squadId) === c.nonCrownXp ? 350 : 0;
+      c.baseTotalXp > 0 && squadTopXp.get(c.squadId) === c.nonCrownXp ? 50 : 0;
     const achievementBonusXp = c.baseTotalXp > 0 ? c.nonCrownBonus + crownBonus : 0;
     const totalXp = c.baseTotalXp + achievementBonusXp;
     const monthlyXp = c.baseMonthlyXp + achievementBonusXp;
