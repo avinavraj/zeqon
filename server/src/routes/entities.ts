@@ -4,6 +4,7 @@ import {
   benchmarkSchema,
   carryForwardTodosSchema,
   clearCompletedTodosSchema,
+  deletePillarSchema,
   goalPatchSchema,
   goalSchema,
   habitCheckAllSchema,
@@ -30,6 +31,7 @@ import {
   deleteBenchmarkEntity,
   deleteGoalEntity,
   deleteHabitEntity,
+  deletePillarEntity,
   deleteTodoEntity,
   deleteWorkoutEntity,
   patchBenchmarkEntity,
@@ -462,5 +464,25 @@ entitiesRouter.patch('/settings', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Patch settings error:', err);
     res.status(500).json({ error: 'Failed to save settings.' });
+  }
+});
+
+entitiesRouter.delete('/pillars/:id', async (req: Request, res: Response) => {
+  const id = validIdParam(req.params.id);
+  if (!id) {
+    res.status(400).json({ error: 'Invalid pillar identifier.' });
+    return;
+  }
+  const parsed = deletePillarSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid pillar removal payload.' });
+    return;
+  }
+  try {
+    await deletePillarEntity(req.user!.id, id, parsed.data);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Delete pillar error:', err);
+    res.status(500).json({ error: 'Failed to remove pillar.' });
   }
 });

@@ -212,6 +212,12 @@ export const benchmarkPatchSchema = z.object({
 
 export const settingsPatchSchema = settingsSchema.partial();
 
+export const deletePillarSchema = z.object({
+  fallbackPillar: z.string().regex(SAFE_ID_REGEX),
+  activePillars: z.array(z.string().regex(SAFE_ID_REGEX)).min(1).max(20),
+  pillarConfigs: z.record(z.string().regex(SAFE_ID_REGEX), pillarConfigSchema),
+});
+
 export const workspaceSchema = z.object({
   state: z.object({
     habits: z.array(habitSchema).max(100).default([]),

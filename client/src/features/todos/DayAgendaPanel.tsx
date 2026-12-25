@@ -8,7 +8,7 @@ import {
   TodoItem,
   TodoPriority,
 } from '../../types/zeqon';
-import { addDaysToKey, formatTime12h } from '../../utils/dateUtils';
+import { addDaysToKey, formatTime12h } from '../../../../shared/dateUtils';
 import { DateDescriptor, HORIZONS, PRIORITY_META } from './todosMeta';
 
 interface DayAgendaPanelProps {

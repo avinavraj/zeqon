@@ -4,6 +4,7 @@ import { ensureSchema, getPool, query } from '../lib/db';
 import type {
   benchmarkPatchSchema,
   benchmarkSchema,
+  deletePillarSchema,
   goalPatchSchema,
   goalSchema,
   habitPatchSchema,
@@ -32,6 +33,7 @@ export type GoalPatchInput = z.infer<typeof goalPatchSchema>;
 export type BenchmarkInput = z.infer<typeof benchmarkSchema>;
 export type BenchmarkPatchInput = z.infer<typeof benchmarkPatchSchema>;
 export type SettingsPatchInput = z.infer<typeof settingsPatchSchema>;
+export type DeletePillarInput = z.infer<typeof deletePillarSchema>;
 
 async function assertIdOwnedOrAvailable(
   table: 'todos' | 'habits' | 'workouts' | 'goals' | 'benchmarks',
@@ -711,4 +713,48 @@ export async function patchSettingsEntity(
     ]
   );
   serverCache.invalidatePrefix('leaderboard:');
+}
+
+export async function deletePillarEntity(
+  uid: string,
+  pillarId: string,
+  input: DeletePillarInput
+): Promise<void> {
+  await ensureSchema();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    for (const table of [
+      'habits',
+      'workouts',
+      'goals',
+      'benchmarks',
+      'todos',
+    ] as const) {
+      await client.query(
+        `UPDATE ${table} SET pillar = $3 WHERE user_id = $1 AND pillar = $2`,
+        [uid, pillarId, input.fallbackPillar]
+      );
+    }
+    await client.query(
+      `INSERT INTO user_settings (user_id, active_pillars, pillar_configs, updated_at)
+       VALUES ($1, $2::jsonb, $3::jsonb, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         active_pillars = EXCLUDED.active_pillars,
+         pillar_configs = EXCLUDED.pillar_configs,
+         updated_at = NOW()`,
+      [
+        uid,
+        JSON.stringify(input.activePillars),
+        JSON.stringify(input.pillarConfigs),
+      ]
+    );
+    await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }

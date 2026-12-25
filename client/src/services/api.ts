@@ -4,6 +4,7 @@ import type { SealedLiveQuery } from '@neon/realtime/client';
 import type {
   GoalMilestone,
   Habit,
+  PillarConfig,
   SelfGapBenchmark,
   SquadMember,
   TodoHorizon,
@@ -209,9 +210,13 @@ export const workspaceApi = {
   load: () => request<WorkspaceResponse>('/api/workspace'),
   squad: () =>
     request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad'),
-  save: (state: ZeqonState) =>
-    request<{ ok: boolean; syncedAt: string }>('/api/workspace', {
-      method: 'PUT',
+  clearAll: () =>
+    request<{ ok: boolean }>('/api/workspace/clear', {
+      method: 'POST',
+    }),
+  loadDemo: (state: ZeqonState) =>
+    request<{ ok: boolean; syncedAt: string }>('/api/workspace/demo', {
+      method: 'POST',
       body: { state },
     }),
   resetProgress: () =>
@@ -285,7 +290,7 @@ export const entitiesApi = {
       body: opts,
     }),
 
-  createHabit: (habit: Habit) =>
+  createHabit: (habit: Omit<Habit, 'xp'>) =>
     request<{ ok: boolean; id: string }>('/api/habits', {
       method: 'POST',
       body: habit,
@@ -329,7 +334,7 @@ export const entitiesApi = {
       body: { orderedIds },
     }),
 
-  createWorkout: (workout: WorkoutSession) =>
+  createWorkout: (workout: Omit<WorkoutSession, 'xpEarned'>) =>
     request<{ ok: boolean; id: string }>('/api/workouts', {
       method: 'POST',
       body: workout,
@@ -344,7 +349,6 @@ export const entitiesApi = {
     title: string;
     pillar: string;
     targetDate: string;
-    xpReward?: number;
     milestones: GoalMilestone[];
     status: 'active' | 'completed';
   }) =>
@@ -392,6 +396,19 @@ export const entitiesApi = {
     request<{ ok: boolean }>('/api/settings', {
       method: 'PATCH',
       body: patch,
+    }),
+
+  deletePillar: (
+    id: string,
+    payload: {
+      fallbackPillar: string;
+      activePillars: string[];
+      pillarConfigs: Record<string, PillarConfig>;
+    }
+  ) =>
+    request<{ ok: boolean }>(`/api/pillars/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      body: payload,
     }),
 };
 

@@ -8,7 +8,7 @@ import {
   parseDateKey,
   toDateKey,
   tomorrowDateKey,
-} from '../../utils/dateUtils';
+} from '../../../../shared/dateUtils';
 import { CalendarLogSidebar } from './CalendarLogSidebar';
 import { DayAgendaPanel } from './DayAgendaPanel';
 import { HorizonsListPanel } from './HorizonsListPanel';

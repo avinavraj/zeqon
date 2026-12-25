@@ -8,7 +8,7 @@ import {
   TodoItem,
   TodoPriority,
 } from '../../types/zeqon';
-import { formatTime12h } from '../../utils/dateUtils';
+import { formatTime12h } from '../../../../shared/dateUtils';
 import { HORIZONS, PRIORITY_META } from './todosMeta';
 
 interface HorizonsListPanelProps {

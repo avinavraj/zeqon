@@ -1,0 +1,391 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { QueryClient } from '@tanstack/react-query';
+import { toDateKey } from '../../../shared/dateUtils';
+import {
+  getDemoState,
+  getDeviceTheme,
+  getInitialState,
+} from '../data/seedData';
+import {
+  authApi,
+  AuthUser,
+  entitiesApi,
+  SquadInfo,
+  workspaceApi,
+} from '../services/api';
+import type {
+  LifePillar,
+  PillarConfig,
+  SquadMember,
+  UserSettings,
+  ZeqonState,
+} from '../types/zeqon';
+import { hydrateWorkspaceState } from '../utils/hydrateWorkspace';
+
+export type AuthMode = 'loading' | 'authenticated' | 'unauthenticated';
+export type AuthThemeMode = 'system' | 'light' | 'dark';
+export type SyncStatus = 'idle' | 'saving' | 'synced' | 'error';
+
+export function useAccountActions(deps: {
+  queryClient: QueryClient;
+  stateRef: MutableRefObject<ZeqonState>;
+  setState: Dispatch<SetStateAction<ZeqonState>>;
+  authMode: AuthMode;
+  authThemeMode: AuthThemeMode;
+  setAuthMode: Dispatch<SetStateAction<AuthMode>>;
+  setAuthThemeMode: Dispatch<SetStateAction<AuthThemeMode>>;
+  setAuthUser: Dispatch<SetStateAction<AuthUser | null>>;
+  setSquadInfo: Dispatch<SetStateAction<SquadInfo | null>>;
+  setLiveFriends: Dispatch<SetStateAction<SquadMember[] | null>>;
+  setSyncStatus: Dispatch<SetStateAction<SyncStatus>>;
+  setLastSyncedAt: Dispatch<SetStateAction<string | null>>;
+  enqueueSync: (op: () => Promise<unknown>, refreshRankings?: boolean) => void;
+  notify: (msg: string) => void;
+}) {
+  const {
+    queryClient,
+    stateRef,
+    setState,
+    authMode,
+    authThemeMode,
+    setAuthMode,
+    setAuthThemeMode,
+    setAuthUser,
+    setSquadInfo,
+    setLiveFriends,
+    setSyncStatus,
+    setLastSyncedAt,
+    enqueueSync,
+    notify,
+  } = deps;
+
+  const nudgeFriend = (friendId: string) => {
+    const friend = stateRef.current.friends.find((f) => f.id === friendId);
+    if (!friend) return;
+    setState((prev) => ({
+      ...prev,
+      nudgedFriendIds: prev.nudgedFriendIds.includes(friendId)
+        ? prev.nudgedFriendIds
+        : [...prev.nudgedFriendIds, friendId],
+    }));
+    if (authMode === 'authenticated' && !friendId.startsWith('friend-')) {
+      workspaceApi.nudge(friendId).catch(() => {});
+    }
+    notify(`Sent competitive nudge to ${friend.name}!`);
+  };
+
+  const updateSettings = (partial: Partial<UserSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...partial },
+    }));
+    enqueueSync(
+      () => entitiesApi.patchSettings(partial),
+      Boolean(partial.displayName)
+    );
+  };
+
+  const updatePillarConfig = (id: LifePillar, patch: Partial<PillarConfig>) => {
+    const cur = stateRef.current.settings.pillarConfigs;
+    if (!cur[id]) return;
+    const nextConfigs = {
+      ...cur,
+      [id]: { ...cur[id], ...patch },
+    };
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, pillarConfigs: nextConfigs },
+    }));
+    enqueueSync(() => entitiesApi.patchSettings({ pillarConfigs: nextConfigs }));
+  };
+
+  const addPillar = (cfg: {
+    label: string;
+    shortLabel?: string;
+    color: string;
+    description?: string;
+  }) => {
+    const cleanLabel = cfg.label.trim();
+    if (!cleanLabel) return;
+    const baseSlug =
+      cleanLabel
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'pillar';
+    const id = `${baseSlug}-${Date.now().toString(36)}`;
+    const shortLabel = (
+      cfg.shortLabel?.trim() || cleanLabel.slice(0, 4)
+    ).toUpperCase();
+
+    const nextActive = [...stateRef.current.settings.activePillars, id];
+    const nextConfigs = {
+      ...stateRef.current.settings.pillarConfigs,
+      [id]: {
+        label: cleanLabel,
+        shortLabel,
+        color: cfg.color || '#2081f9',
+        description: cfg.description?.trim() || 'Custom life pillar.',
+      },
+    };
+
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        activePillars: nextActive,
+        pillarConfigs: nextConfigs,
+      },
+    }));
+    notify(`Added pillar "${cleanLabel}"`);
+    enqueueSync(() =>
+      entitiesApi.patchSettings({
+        activePillars: nextActive,
+        pillarConfigs: nextConfigs,
+      })
+    );
+  };
+
+  const deletePillar = (id: LifePillar) => {
+    const prev = stateRef.current;
+    const keys = Object.keys(prev.settings.pillarConfigs);
+    if (keys.length <= 1) return;
+    const nextConfigs = { ...prev.settings.pillarConfigs };
+    const removedLabel = nextConfigs[id]?.label ?? id;
+    delete nextConfigs[id];
+    const remainingKeys = Object.keys(nextConfigs);
+    const fallback = remainingKeys[0];
+    const rawActive = prev.settings.activePillars.filter((p) => p !== id);
+    const nextActive = rawActive.length > 0 ? rawActive : [fallback];
+
+    const nextState: ZeqonState = {
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.pillar === id ? { ...h, pillar: fallback } : h
+      ),
+      workouts: prev.workouts.map((w) =>
+        w.pillar === id ? { ...w, pillar: fallback } : w
+      ),
+      goals: prev.goals.map((g) =>
+        g.pillar === id ? { ...g, pillar: fallback } : g
+      ),
+      benchmarks: prev.benchmarks.map((b) =>
+        b.pillar === id ? { ...b, pillar: fallback } : b
+      ),
+      todos: (prev.todos ?? []).map((t) =>
+        t.pillar === id ? { ...t, pillar: fallback } : t
+      ),
+      settings: {
+        ...prev.settings,
+        pillarConfigs: nextConfigs,
+        activePillars: nextActive,
+      },
+    };
+
+    setState(nextState);
+    notify(`Deleted pillar "${removedLabel}"`);
+    enqueueSync(
+      () =>
+        entitiesApi.deletePillar(id, {
+          fallbackPillar: fallback,
+          activePillars: nextActive,
+          pillarConfigs: nextConfigs,
+        }),
+      true
+    );
+  };
+
+  const clearAllData = () => {
+    const cleanFriends = getInitialState().friends;
+    const nextState: ZeqonState = {
+      ...stateRef.current,
+      habits: [],
+      workouts: [],
+      goals: [],
+      benchmarks: [],
+      todos: [],
+      friends: cleanFriends,
+      baseXp: 0,
+      baseMonthlyXp: 0,
+      baseWeeklyXp: 0,
+      baseStreak: 0,
+      nudgedFriendIds: [],
+    };
+    setState(nextState);
+    notify('All personal data cleared — starting fresh at 0 XP');
+    enqueueSync(() => workspaceApi.clearAll(), true);
+  };
+
+  const resetProgressKeepHabits = () => {
+    const todayKey = toDateKey();
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => ({
+        ...h,
+        streak: 0,
+        completedToday: false,
+        missedToday: false,
+        completedDates: [],
+        missedDates: [],
+        createdAt: todayKey,
+        history7d: [false, false, false, false, false, false, false],
+      })),
+      workouts: [],
+      goals: [],
+      benchmarks: [],
+      baseXp: 0,
+      baseMonthlyXp: 0,
+      baseWeeklyXp: 0,
+      baseStreak: 0,
+      nudgedFriendIds: [],
+    }));
+    notify('XP & activity reset to 0 — your Habit Tracker rows are kept');
+    enqueueSync(() => workspaceApi.resetProgress(), true);
+  };
+
+  const resetDemoData = () => {
+    const demo = getDemoState();
+    setState(demo);
+    notify('Sample demo data loaded');
+    enqueueSync(() => workspaceApi.loadDemo(demo), true);
+  };
+
+  const loginAccount = async (payload: { email: string; password: string }) => {
+    const res = await authApi.login(payload);
+    setAuthUser(res.user);
+    setSquadInfo(res.squad);
+    const ws = await queryClient.fetchQuery({
+      queryKey: ['workspace'],
+      queryFn: () => workspaceApi.load(),
+      staleTime: 0,
+    });
+    setSquadInfo(ws.squad ?? res.squad);
+    setLiveFriends(null);
+    setState(hydrateWorkspaceState(ws.state));
+    setAuthMode('authenticated');
+    setSyncStatus('synced');
+    setLastSyncedAt(new Date().toISOString());
+    notify(`Welcome back, ${res.user.displayName}!`);
+  };
+
+  const signupAccount = async (payload: {
+    email: string;
+    password: string;
+    displayName: string;
+    handle?: string;
+    inviteCode?: string;
+    squadName?: string;
+  }) => {
+    const initialTheme: 'light' | 'dark' =
+      authThemeMode === 'system' ? getDeviceTheme() : authThemeMode;
+    const res = await authApi.signup({ ...payload, theme: initialTheme });
+    setAuthUser(res.user);
+    setSquadInfo(res.squad);
+    if (payload.inviteCode) {
+      const ws = await workspaceApi.load();
+      setSquadInfo(ws.squad ?? res.squad);
+      const hydrated = hydrateWorkspaceState(ws.state);
+      setState({
+        ...hydrated,
+        settings: {
+          ...hydrated.settings,
+          theme: initialTheme,
+        },
+      });
+    } else {
+      const fresh = getInitialState();
+      setState({
+        ...fresh,
+        settings: {
+          ...fresh.settings,
+          displayName: res.user.displayName,
+          handle: res.user.handle,
+          squadName: res.squad?.name || 'Inner Circle 4',
+          theme: initialTheme,
+        },
+      });
+    }
+    setAuthMode('authenticated');
+    setSyncStatus('synced');
+    setLastSyncedAt(new Date().toISOString());
+    notify('Account created — welcome to Zeqon!');
+  };
+
+  const logoutAccount = () => {
+    authApi.logout().catch(() => {});
+    queryClient.clear();
+    setAuthUser(null);
+    setSquadInfo(null);
+    setLiveFriends(null);
+    setSyncStatus('idle');
+    setLastSyncedAt(null);
+    setAuthThemeMode('system');
+    setAuthMode('unauthenticated');
+    notify('Signed out & session revoked');
+  };
+
+  const joinSquadByCode = async (inviteCode: string) => {
+    const res = await workspaceApi.joinSquad(inviteCode);
+    setSquadInfo(res.squad);
+    setLiveFriends(res.friends);
+    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    setState((prev) => ({
+      ...prev,
+      friends: res.friends,
+      settings: {
+        ...prev.settings,
+        squadName: res.squad.name,
+      },
+    }));
+    notify(`Joined squad "${res.squad.name}"`);
+  };
+
+  const createSquad = async (name: string) => {
+    const res = await workspaceApi.createSquad(name);
+    setSquadInfo(res.squad);
+    setLiveFriends(res.friends);
+    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    setState((prev) => ({
+      ...prev,
+      friends: res.friends,
+      settings: {
+        ...prev.settings,
+        squadName: res.squad.name,
+      },
+    }));
+    notify(`Created squad "${res.squad.name}" (${res.squad.inviteCode})`);
+  };
+
+  const leaveSquad = async () => {
+    const res = await workspaceApi.leaveSquad();
+    setSquadInfo(res.squad);
+    setLiveFriends(res.friends);
+    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    setState((prev) => ({
+      ...prev,
+      friends: res.friends,
+      nudgedFriendIds: [],
+      settings: {
+        ...prev.settings,
+        squadName: res.squad?.name ?? 'Solo Mode',
+      },
+    }));
+    notify('Left squad — switched to Solo Mode');
+  };
+
+  return {
+    nudgeFriend,
+    updateSettings,
+    updatePillarConfig,
+    addPillar,
+    deletePillar,
+    clearAllData,
+    resetProgressKeepHabits,
+    resetDemoData,
+    loginAccount,
+    signupAccount,
+    logoutAccount,
+    joinSquadByCode,
+    createSquad,
+    leaveSquad,
+  };
+}

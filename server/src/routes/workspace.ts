@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { workspaceSchema } from '../lib/validation';
 import { createRateLimiter, requireAuth } from '../middleware/security';
 import {
+  clearUserWorkspace,
   loadWorkspace,
   resetUserProgressKeepHabits,
   saveWorkspace,
@@ -77,6 +78,53 @@ workspaceRouter.post(
     } catch (err) {
       console.error('Reset progress error:', err);
       res.status(500).json({ error: 'Failed to reset XP progress.' });
+    }
+  }
+);
+
+workspaceRouter.post(
+  '/clear',
+  workspaceWriteLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      await clearUserWorkspace(req.user!.id);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Clear workspace error:', err);
+      res.status(500).json({ error: 'Failed to clear workspace data.' });
+    }
+  }
+);
+
+workspaceRouter.post(
+  '/demo',
+  workspaceWriteLimiter,
+  async (req: Request, res: Response) => {
+    const parsed = workspaceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid demo workspace payload.',
+      });
+      return;
+    }
+
+    try {
+      const result = await saveWorkspace(
+        req.user!.id,
+        {
+          displayName: req.user!.displayName,
+          handle: req.user!.handle,
+        },
+        parsed.data.state
+      );
+      if (result.status !== 200) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json({ ok: true, syncedAt: result.syncedAt });
+    } catch (err) {
+      console.error('Load demo workspace error:', err);
+      res.status(500).json({ error: 'Failed to load demo workspace.' });
     }
   }
 );

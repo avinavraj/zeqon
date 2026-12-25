@@ -631,6 +631,33 @@ export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
       [today, uid]
     );
     await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function clearUserWorkspace(uid: string): Promise<void> {
+  await ensureSchema();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    for (const table of [
+      'habit_misses',
+      'habit_logs',
+      'workouts',
+      'goals',
+      'benchmarks',
+      'todos',
+      'habits',
+    ] as const) {
+      await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
+    }
+    await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

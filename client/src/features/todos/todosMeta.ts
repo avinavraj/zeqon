@@ -1,5 +1,5 @@
 import { TodoHorizon, TodoItem, TodoPriority } from '../../types/zeqon';
-import { parseDateKey, toDateKey } from '../../utils/dateUtils';
+import { parseDateKey, toDateKey } from '../../../../shared/dateUtils';
 
 export const HORIZONS: Array<{ id: TodoHorizon; label: string; hint: string }> = [
   { id: 'daily', label: 'Daily', hint: "Today's execution & day logs" },

@@ -1,16 +1,16 @@
 import {
+  EPOCH_START_KEY,
   FIXED_GOAL_XP,
   FIXED_HABIT_XP,
   getFixedWorkoutXp,
 } from '../../../shared/constants';
-import { DEFAULT_PILLAR_CONFIGS, getInitialState } from '../data/seedData';
-import type { Goal, TodoItem, ZeqonState } from '../types/zeqon';
 import {
-  EPOCH_START_KEY,
   computeStreakFromDates,
   getRolling7Days,
   toDateKey,
-} from './dateUtils';
+} from '../../../shared/dateUtils';
+import { DEFAULT_PILLAR_CONFIGS, getInitialState } from '../data/seedData';
+import type { Goal, TodoItem, ZeqonState } from '../types/zeqon';
 
 /** Normalize server or localStorage workspace state safely on startup/login. */
 export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {

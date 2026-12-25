@@ -1,6 +1,6 @@
 import { DEFAULT_PILLAR_CONFIGS } from '../../../shared/constants';
+import { toDateKey } from '../../../shared/dateUtils';
 import { LifePillar, PillarMeta, ZeqonState } from '../types/zeqon';
-import { toDateKey } from '../utils/dateUtils';
 
 export { DEFAULT_PILLAR_CONFIGS };
 

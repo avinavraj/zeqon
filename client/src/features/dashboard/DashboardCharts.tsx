@@ -5,7 +5,7 @@ import {
   getHabitEffectiveMissDates,
   getRolling7Days,
   toDateKey,
-} from '../../utils/dateUtils';
+} from '../../../../shared/dateUtils';
 
 interface WeeklyBarChartProps {
   habits: Habit[];

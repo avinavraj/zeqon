@@ -7,7 +7,7 @@ import {
 } from './DashboardCharts';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
-import { toDateKey } from '../../utils/dateUtils';
+import { toDateKey } from '../../../../shared/dateUtils';
 
 export const DashboardModule: React.FC<{
   onNavigate: (id: ModuleId) => void;
