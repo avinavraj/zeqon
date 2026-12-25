@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { serverCache } from '../lib/cache';
 import { getPool, query } from '../lib/db';
 import { getFixedWorkoutXp } from '../../../shared/constants';
 import {
@@ -86,6 +87,7 @@ export async function joinSquadByInvite(userId: string, inviteCode: string) {
   );
 
   const squadData = await buildSquadFriends(userId);
+  serverCache.invalidatePrefix('leaderboard:');
   return { status: 200 as const, data: squadData };
 }
 
@@ -131,6 +133,7 @@ export async function createNewSquad(userId: string, name: string) {
   }
 
   const squadData = await buildSquadFriends(userId);
+  serverCache.invalidatePrefix('leaderboard:');
   return { status: 201 as const, data: squadData };
 }
 
@@ -158,5 +161,6 @@ export async function leaveCurrentSquad(userId: string) {
     client.release();
   }
 
+  serverCache.invalidatePrefix('leaderboard:');
   return buildSquadFriends(userId);
 }

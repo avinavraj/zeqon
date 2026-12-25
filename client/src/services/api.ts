@@ -1,7 +1,17 @@
 /// <reference types="vite/client" />
 
 import type { SealedLiveQuery } from '@neon/realtime/client';
-import type { SquadMember, ZeqonState } from '../types/zeqon';
+import type {
+  GoalMilestone,
+  Habit,
+  SelfGapBenchmark,
+  SquadMember,
+  TodoHorizon,
+  TodoItem,
+  UserSettings,
+  WorkoutSession,
+  ZeqonState,
+} from '../types/zeqon';
 
 export interface AuthUser {
   id: string;
@@ -232,6 +242,159 @@ export const workspaceApi = {
     request<{ ok: boolean; id?: string; txid?: string }>('/api/squad/nudge', {
       method: 'POST',
       body: { toUserId },
+    }),
+};
+
+export const entitiesApi = {
+  createTodo: (todo: TodoItem) =>
+    request<{ ok: boolean; id: string }>('/api/todos', {
+      method: 'POST',
+      body: todo,
+    }),
+  patchTodo: (
+    id: string,
+    patch: Partial<{
+      title: string;
+      horizon: TodoHorizon;
+      pillar: string;
+      priority: TodoItem['priority'];
+      done: boolean;
+      dueDate: string | null;
+      scheduledTime: string | null;
+      notes: string | null;
+    }>
+  ) =>
+    request<{ ok: boolean }>(`/api/todos/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: patch,
+    }),
+  deleteTodo: (id: string) =>
+    request<{ ok: boolean }>(`/api/todos/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  reorderTodos: (orderedIds: string[]) =>
+    request<{ ok: boolean }>('/api/todos/reorder', {
+      method: 'POST',
+      body: { orderedIds },
+    }),
+  carryForwardTodos: (fromDate: string, toDate: string) =>
+    request<{ ok: boolean; movedCount: number }>('/api/todos/carry-forward', {
+      method: 'POST',
+      body: { fromDate, toDate },
+    }),
+  clearCompletedTodos: (opts: { horizon?: TodoHorizon; dateKey?: string }) =>
+    request<{ ok: boolean; deletedCount: number }>('/api/todos/clear-completed', {
+      method: 'POST',
+      body: opts,
+    }),
+
+  createHabit: (habit: Habit) =>
+    request<{ ok: boolean; id: string }>('/api/habits', {
+      method: 'POST',
+      body: habit,
+    }),
+  patchHabit: (
+    id: string,
+    patch: Partial<{
+      title: string;
+      pillar: string;
+      targetDaysPerWeek: number;
+      cue: string | null;
+    }>
+  ) =>
+    request<{ ok: boolean }>(`/api/habits/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: patch,
+    }),
+  deleteHabit: (id: string) =>
+    request<{ ok: boolean }>(`/api/habits/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  toggleHabitDate: (
+    id: string,
+    payload: { dateKey: string; mode: 'complete' | 'miss'; active: boolean }
+  ) =>
+    request<{ ok: boolean }>(
+      `/api/habits/${encodeURIComponent(id)}/toggle-date`,
+      {
+        method: 'POST',
+        body: payload,
+      }
+    ),
+  checkAllHabits: (dateKey: string) =>
+    request<{ ok: boolean }>('/api/habits/check-all', {
+      method: 'POST',
+      body: { dateKey },
+    }),
+  reorderHabits: (orderedIds: string[]) =>
+    request<{ ok: boolean }>('/api/habits/reorder', {
+      method: 'POST',
+      body: { orderedIds },
+    }),
+
+  createWorkout: (workout: WorkoutSession) =>
+    request<{ ok: boolean; id: string }>('/api/workouts', {
+      method: 'POST',
+      body: workout,
+    }),
+  deleteWorkout: (id: string) =>
+    request<{ ok: boolean }>(`/api/workouts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  createGoal: (goal: {
+    id: string;
+    title: string;
+    pillar: string;
+    targetDate: string;
+    xpReward?: number;
+    milestones: GoalMilestone[];
+    status: 'active' | 'completed';
+  }) =>
+    request<{ ok: boolean; id: string }>('/api/goals', {
+      method: 'POST',
+      body: goal,
+    }),
+  patchGoal: (
+    id: string,
+    patch: Partial<{
+      title: string;
+      pillar: string;
+      targetDate: string;
+      milestones: GoalMilestone[];
+    }>
+  ) =>
+    request<{ ok: boolean }>(`/api/goals/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: patch,
+    }),
+  deleteGoal: (id: string) =>
+    request<{ ok: boolean }>(`/api/goals/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  createBenchmark: (benchmark: SelfGapBenchmark) =>
+    request<{ ok: boolean; id: string }>('/api/benchmarks', {
+      method: 'POST',
+      body: benchmark,
+    }),
+  patchBenchmark: (
+    id: string,
+    patch: Partial<{ current: number; target: number; actionStep: string }>
+  ) =>
+    request<{ ok: boolean }>(`/api/benchmarks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: patch,
+    }),
+  deleteBenchmark: (id: string) =>
+    request<{ ok: boolean }>(`/api/benchmarks/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  patchSettings: (patch: Partial<UserSettings>) =>
+    request<{ ok: boolean }>('/api/settings', {
+      method: 'PATCH',
+      body: patch,
     }),
 };
 

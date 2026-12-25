@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   FIXED_GOAL_XP,
   FIXED_HABIT_MISS_XP,
@@ -15,25 +16,23 @@ import {
   getFixedWorkoutXp,
   HABIT_MISS_MULTIPLIER,
 } from '../../../shared/constants';
+import { ACHIEVEMENTS, getRankTitle } from '../../../shared/scoring';
 import {
-  ACHIEVEMENTS,
-  computePillarScores,
-  detectSelfGaps,
-  evaluateAchievementStatuses,
-  evaluateNonCrownBonusXp,
-  getRankTitle,
-} from '../../../shared/scoring';
-import { DEFAULT_PILLAR_CONFIGS, getDemoState, getDeviceTheme, getInitialState } from '../data/seedData';
+  DEFAULT_PILLAR_CONFIGS,
+  getDemoState,
+  getDeviceTheme,
+  getInitialState,
+} from '../data/seedData';
 import {
   authApi,
   AuthUser,
+  entitiesApi,
   SquadInfo,
   workspaceApi,
 } from '../services/api';
 import {
   AchievementDef,
   DetectedGap,
-  ExerciseEntry,
   Goal,
   GoalMilestone,
   Habit,
@@ -54,20 +53,15 @@ import {
   getHabitEffectiveMissDates,
   getRolling7Days,
   toDateKey,
-  toMonthKey,
 } from '../utils/dateUtils';
-
-export interface PersonalBest {
-  key: string;
-  name: string;
-  bestAmount: number;
-  unit: ExerciseEntry['unit'];
-  category: WorkoutSession['category'];
-  dateISO: string;
-}
+import {
+  deriveZeqonMetrics,
+  type PersonalBest,
+} from '../utils/deriveMetrics';
 
 const STORAGE_KEY = 'zeqon_state_v5';
 
+export type { PersonalBest };
 export {
   ACHIEVEMENTS,
   FIXED_GOAL_XP,
@@ -214,43 +208,44 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
   const fresh = getInitialState();
   const friends = Array.isArray(parsed.friends)
     ? parsed.friends
-      .filter((f) => f && typeof f.id === 'string' && !f.id.startsWith('friend-'))
-      .map((f) => ({
-        ...f,
-        monthlyXp: typeof f.monthlyXp === 'number' ? f.monthlyXp : 0,
-        weeklyXp: typeof f.weeklyXp === 'number' ? f.weeklyXp : 0,
-        totalXp: typeof f.totalXp === 'number' ? f.totalXp : 0,
-      }))
+        .filter((f) => f && typeof f.id === 'string' && !f.id.startsWith('friend-'))
+        .map((f) => ({
+          ...f,
+          monthlyXp: typeof f.monthlyXp === 'number' ? f.monthlyXp : 0,
+          weeklyXp: typeof f.weeklyXp === 'number' ? f.weeklyXp : 0,
+          totalXp: typeof f.totalXp === 'number' ? f.totalXp : 0,
+        }))
     : fresh.friends;
 
   const rolling = getRolling7Days();
   const todayKey = toDateKey();
   const hydratedHabits = Array.isArray(parsed.habits)
     ? parsed.habits.map((h) => {
-      const rawDates = Array.isArray(h.completedDates)
-        ? h.completedDates
-        : Array.isArray(h.history7d)
-          ? rolling.filter((_, i) => h.history7d[i]).map((d) => d.key)
-          : [];
-      const completedDates = rawDates.filter((d) => d >= EPOCH_START_KEY);
-      const completedSet = new Set(completedDates);
-      const rawMissed = Array.isArray(h.missedDates) ? h.missedDates : [];
-      const missedDates = rawMissed.filter(
-        (d) => d >= EPOCH_START_KEY && !completedSet.has(d)
-      );
-      const createdAt =
-        h.createdAt && h.createdAt >= EPOCH_START_KEY ? h.createdAt : todayKey;
-      return {
-        ...h,
-        xp: FIXED_HABIT_XP,
-        completedDates,
-        missedDates,
-        createdAt,
-        completedToday: completedDates.includes(todayKey),
-        missedToday: missedDates.includes(todayKey),
-        history7d: rolling.map((d) => completedDates.includes(d.key)),
-        streak: completedDates.length > 0 ? computeStreakFromDates(completedDates) : 0,
-      };
+        const rawDates = Array.isArray(h.completedDates)
+          ? h.completedDates
+          : Array.isArray(h.history7d)
+            ? rolling.filter((_, i) => h.history7d[i]).map((d) => d.key)
+            : [];
+        const completedDates = rawDates.filter((d) => d >= EPOCH_START_KEY);
+        const completedSet = new Set(completedDates);
+        const rawMissed = Array.isArray(h.missedDates) ? h.missedDates : [];
+        const missedDates = rawMissed.filter(
+          (d) => d >= EPOCH_START_KEY && !completedSet.has(d)
+        );
+        const createdAt =
+          h.createdAt && h.createdAt >= EPOCH_START_KEY ? h.createdAt : todayKey;
+        return {
+          ...h,
+          xp: FIXED_HABIT_XP,
+          completedDates,
+          missedDates,
+          createdAt,
+          completedToday: completedDates.includes(todayKey),
+          missedToday: missedDates.includes(todayKey),
+          history7d: rolling.map((d) => completedDates.includes(d.key)),
+          streak:
+            completedDates.length > 0 ? computeStreakFromDates(completedDates) : 0,
+        };
       })
     : fresh.habits;
 
@@ -289,9 +284,7 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
             : 'daily',
         pillar: t.pillar || 'productivity',
         priority:
-          t.priority === 'low' || t.priority === 'high'
-            ? t.priority
-            : 'medium',
+          t.priority === 'low' || t.priority === 'high' ? t.priority : 'medium',
         done: Boolean(t.done),
         dueDate: t.dueDate || undefined,
         scheduledTime: t.scheduledTime || undefined,
@@ -323,7 +316,7 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
       ...(parsed.settings ?? {}),
       pillarConfigs:
         parsed.settings?.pillarConfigs &&
-          Object.keys(parsed.settings.pillarConfigs).length > 0
+        Object.keys(parsed.settings.pillarConfigs).length > 0
           ? parsed.settings.pillarConfigs
           : DEFAULT_PILLAR_CONFIGS,
     },
@@ -335,6 +328,8 @@ const ZeqonContext = createContext<ZeqonContextValue | null>(null);
 export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  const queryClient = useQueryClient();
+
   const [state, setState] = useState<ZeqonState>(() => {
     const fresh = getInitialState();
     if (typeof window === 'undefined') return fresh;
@@ -351,10 +346,12 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     return fresh;
   });
 
-  const [authMode, setAuthMode] = useState<AuthMode>(() => {
-    if (typeof window === 'undefined') return 'unauthenticated';
-    return 'loading';
-  });
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const [authMode, setAuthMode] = useState<AuthMode>(() =>
+    typeof window === 'undefined' ? 'unauthenticated' : 'loading'
+  );
   const [authThemeMode, setAuthThemeMode] = useState<AuthThemeMode>('system');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
@@ -364,9 +361,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const [realtimeStatus, setRealtimeStatusState] =
     useState<RealtimeStatus>('idle');
   const [liveNudgeCount, setLiveNudgeCount] = useState<number>(0);
-  const skipNextSyncRef = useRef(false);
-
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingWritesRef = useRef(0);
 
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -386,6 +384,65 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setAuthUser((prev) => (prev ? { ...prev, avatarUrl } : prev));
   }, []);
 
+  const refreshSquad = useCallback(async () => {
+    if (authMode !== 'authenticated') return;
+    try {
+      const res = await queryClient.fetchQuery({
+        queryKey: ['squad'],
+        queryFn: () => workspaceApi.squad(),
+        staleTime: 5000,
+      });
+      setSquadInfo(res.squad);
+      setLiveFriends(res.friends);
+    } catch {
+      // Ignore transient network errors when refreshing squad
+    }
+  }, [authMode, queryClient]);
+
+  // Serialized TanStack Query mutation runner for granular API writes
+  const { mutateAsync: executeRemoteOp } = useMutation({
+    mutationFn: async (task: {
+      op: () => Promise<unknown>;
+      refreshRankings?: boolean;
+    }) => {
+      await task.op();
+      if (task.refreshRankings) {
+        await queryClient.invalidateQueries({ queryKey: ['squad'] });
+        const sq = await workspaceApi.squad();
+        setSquadInfo(sq.squad);
+        setLiveFriends(sq.friends);
+      }
+    },
+  });
+
+  const enqueueSync = useCallback(
+    (op: () => Promise<unknown>, refreshRankings = false) => {
+      if (authMode !== 'authenticated') return;
+      pendingWritesRef.current += 1;
+      setSyncStatus('saving');
+
+      const next = mutationQueueRef.current
+        .catch(() => {})
+        .then(async () => {
+          try {
+            await executeRemoteOp({ op, refreshRankings });
+            setLastSyncedAt(new Date().toISOString());
+          } catch {
+            setSyncStatus('error');
+            notify('Sync failed — check your connection');
+          } finally {
+            pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+            if (pendingWritesRef.current === 0) {
+              setSyncStatus((prev) => (prev === 'error' ? 'error' : 'synced'));
+            }
+          }
+        });
+
+      mutationQueueRef.current = next;
+    },
+    [authMode, executeRemoteOp, notify]
+  );
+
   useEffect(() => {
     if (!toastMessage) return;
     const timer = setTimeout(() => setToastMessage(null), 3200);
@@ -403,7 +460,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => clearTimeout(timer);
   }, [state]);
 
-  // Verify HTTP-only session cookie and hydrate Neon workspace on startup
+  // Hydrate HTTP-only session + Neon workspace via TanStack Query cache
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let active = true;
@@ -411,9 +468,12 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         const me = await authApi.me();
         if (!active) return;
-        const ws = await workspaceApi.load();
+        const ws = await queryClient.fetchQuery({
+          queryKey: ['workspace'],
+          queryFn: () => workspaceApi.load(),
+          staleTime: 0,
+        });
         if (!active) return;
-        skipNextSyncRef.current = true;
         setAuthUser(me.user);
         setSquadInfo(ws.squad ?? me.squad);
         setLiveFriends(null);
@@ -427,14 +487,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           err && typeof err === 'object' && 'status' in err
             ? Number((err as { status: number }).status)
             : 0;
-        if (status === 401 || status === 403) {
-          setAuthUser(null);
-          setSquadInfo(null);
-          setAuthMode('unauthenticated');
-        } else {
-          setAuthUser(null);
-          setSquadInfo(null);
-          setAuthMode('unauthenticated');
+        setAuthUser(null);
+        setSquadInfo(null);
+        setAuthMode('unauthenticated');
+        if (status !== 401 && status !== 403) {
           setSyncStatus('error');
           const isLocalHost =
             window.location.hostname === 'localhost' ||
@@ -450,40 +506,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [queryClient, notify]);
 
-  // Debounced sync to Neon Postgres when signed in
-  useEffect(() => {
-    if (authMode !== 'authenticated') return;
-
-    if (skipNextSyncRef.current) {
-      skipNextSyncRef.current = false;
-      return;
-    }
-
-    setSyncStatus('saving');
-    const timer = setTimeout(() => {
-      workspaceApi
-        .save(state)
-        .then((res) => {
-          setSyncStatus('synced');
-          setLastSyncedAt(res.syncedAt);
-          workspaceApi
-            .squad()
-            .then((sq) => {
-              setSquadInfo(sq.squad);
-              setLiveFriends(sq.friends);
-            })
-            .catch(() => {});
-        })
-        .catch(() => {
-          setSyncStatus('error');
-        });
-    }, 900);
-
-    return () => clearTimeout(timer);
-  }, [state, authMode]);
-
+  // Apply theme CSS class cleanly
   useEffect(() => {
     const root = document.documentElement;
     const applyTheme = (theme: 'light' | 'dark') => {
@@ -515,329 +540,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     applyTheme(authThemeMode);
   }, [authMode, authThemeMode, state.settings.theme]);
 
-  const derived = useMemo(() => {
-    const rawConfigs =
-      state.settings.pillarConfigs &&
-        Object.keys(state.settings.pillarConfigs).length > 0
-        ? state.settings.pillarConfigs
-        : DEFAULT_PILLAR_CONFIGS;
-
-    const pillars = {} as Record<LifePillar, PillarMeta>;
-    Object.keys(rawConfigs).forEach((pid) => {
-      const cfg = rawConfigs[pid];
-      pillars[pid] = {
-        id: pid,
-        label: cfg.label,
-        shortLabel: cfg.shortLabel,
-        color: cfg.color,
-        description: cfg.description,
-        glow: `${cfg.color}26`,
-      };
-    });
-    const pillarList = Object.values(pillars);
-
-    const rolling = getRolling7Days();
-    const windowDays = Math.max(1, rolling.length);
-    const weekKeySet = new Set(rolling.map((d) => d.key));
-    const todayKey = toDateKey();
-    const monthKey = toMonthKey();
-
-    // Keep habits synced to real calendar dates (>= 2026-12-21)
-    const syncedHabits = state.habits.map((h) => {
-      const dates = (h.completedDates ?? []).filter((d) => d >= EPOCH_START_KEY);
-      const createdAt =
-        h.createdAt && h.createdAt >= EPOCH_START_KEY ? h.createdAt : EPOCH_START_KEY;
-      const effectiveMissDates = getHabitEffectiveMissDates({
-        completedDates: dates,
-        missedDates: h.missedDates,
-        createdAt,
-        todayKey,
-      });
-      const history7d = rolling.map((d) => dates.includes(d.key));
-      const completedToday = dates.includes(todayKey);
-      const missedToday = effectiveMissDates.includes(todayKey);
-      const calcStreak = computeStreakFromDates(dates);
-      return {
-        ...h,
-        completedDates: dates,
-        effectiveMissDates,
-        history7d,
-        completedToday,
-        missedToday,
-        streak: calcStreak,
-      };
-    });
-
-    const completedHabitsToday = syncedHabits.filter((h) => h.completedToday);
-    const missedHabitsToday = syncedHabits.filter((h) => h.missedToday);
-    const todayHabitXp =
-      completedHabitsToday.reduce((acc, h) => acc + h.xp, 0) -
-      missedHabitsToday.length * FIXED_HABIT_MISS_XP;
-
-    const todayWorkoutXp = state.workouts
-      .filter((w) => w.dateISO === todayKey)
-      .reduce((acc, w) => acc + w.xpEarned, 0);
-
-    const todayXpEarned = todayHabitXp + todayWorkoutXp;
-
-    // Month-synced habit + workout XP (strictly current calendar YYYY-MM)
-    const monthlyHabitXp = syncedHabits.reduce(
-      (sum, h) =>
-        sum +
-        h.completedDates.filter((d) => d.startsWith(monthKey)).length * h.xp -
-        h.effectiveMissDates.filter((d) => d.startsWith(monthKey)).length *
-          FIXED_HABIT_MISS_XP,
-      0
-    );
-    const monthlyWorkoutXp = state.workouts
-      .filter((w) => w.dateISO.startsWith(monthKey))
-      .reduce((sum, w) => sum + w.xpEarned, 0);
-
-    const workoutTotalXp = state.workouts.reduce(
-      (acc, w) => acc + w.xpEarned,
-      0
-    );
-    const completedGoalsXp = state.goals
-      .filter((g) => g.status === 'completed')
-      .reduce((acc, g) => acc + g.xpReward, 0);
-    const milestoneXp = state.goals.reduce(
-      (acc, g) => acc + g.milestones.filter((m) => m.done).length * 25,
-      0
-    );
-
-    const habitTotalXp = syncedHabits.reduce(
-      (sum, h) =>
-        sum +
-        h.completedDates.length * h.xp -
-        h.effectiveMissDates.length * FIXED_HABIT_MISS_XP,
-      0
-    );
-
-    const hasBaseline = state.baseXp > 0;
-    const baseUserXp = hasBaseline
-      ? Math.max(
-          0,
-          (state.baseXp ?? 0) +
-            todayHabitXp +
-            workoutTotalXp +
-            completedGoalsXp +
-            milestoneXp -
-            320
-        )
-      : habitTotalXp + workoutTotalXp + completedGoalsXp + milestoneXp;
-    const baseMonthlyUserXp = hasBaseline
-      ? Math.max(
-          0,
-          (state.baseMonthlyXp ?? 0) +
-            monthlyHabitXp +
-            monthlyWorkoutXp +
-            completedGoalsXp +
-            milestoneXp -
-            320
-        )
-      : monthlyHabitXp + monthlyWorkoutXp + completedGoalsXp + milestoneXp;
-    const userWeeklyXp =
-      (state.baseWeeklyXp ?? 0) +
-      syncedHabits.reduce(
-        (sum, h) =>
-          sum +
-          h.completedDates.filter((d) => weekKeySet.has(d)).length * h.xp -
-          h.effectiveMissDates.filter((d) => weekKeySet.has(d)).length *
-            FIXED_HABIT_MISS_XP,
-        0
-      ) +
-      state.workouts
-        .filter((w) => weekKeySet.has(w.dateISO))
-        .reduce((sum, w) => sum + w.xpEarned, 0);
-    const allHabitDates = syncedHabits.flatMap((h) => h.completedDates);
-    const userStreak =
-      state.baseStreak > 0
-        ? state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0)
-        : computeStreakFromDates(allHabitDates);
-
-    // Calisthenics & Yoga Personal Bests (chronological scan)
-    const chronoWorkouts = [...state.workouts].sort((a, b) =>
-      a.dateISO.localeCompare(b.dateISO)
-    );
-    const bestMap = new Map<string, PersonalBest>();
-    const prIds: string[] = [];
-    for (const wo of chronoWorkouts) {
-      for (const ex of wo.exercises) {
-        const clean = ex.name.trim();
-        if (!clean || ex.amount <= 0) continue;
-        const mapKey = `${clean.toLowerCase()}::${ex.unit}`;
-        const prevBest = bestMap.get(mapKey);
-        if (!prevBest || ex.amount > prevBest.bestAmount) {
-          if (prevBest) {
-            prIds.push(ex.id);
-          }
-          bestMap.set(mapKey, {
-            key: mapKey,
-            name: clean,
-            bestAmount: ex.amount,
-            unit: ex.unit,
-            category: wo.category,
-            dateISO: wo.dateISO,
-          });
-        }
-      }
-    }
-    const personalBests = Array.from(bestMap.values()).sort(
-      (a, b) => b.bestAmount - a.bestAmount
-    );
-
-    const pillarScores = computePillarScores({
-      pillarIds: pillarList.map((p) => p.id),
-      habits: syncedHabits,
-      benchmarks: state.benchmarks,
-      workouts: state.workouts,
-      weekKeys: weekKeySet,
-      windowDays,
-    });
-
-    const habitRatePct =
-      syncedHabits.length > 0
-        ? Math.round(
-            (syncedHabits.reduce(
-              (acc, h) => acc + h.history7d.filter(Boolean).length / windowDays,
-              0
-            ) /
-              syncedHabits.length) *
-              100
-          )
-        : 0;
-
-    const activeFriends = liveFriends ?? state.friends;
-    const initials =
-      state.settings.displayName
-        .trim()
-        .split(/\s+/)
-        .map((part) => part[0]?.toUpperCase() ?? '')
-        .join('')
-        .slice(0, 2) || 'ZQ';
-
-    const detectedGaps = detectSelfGaps({
-      habits: syncedHabits,
-      benchmarks: state.benchmarks,
-      workouts: state.workouts,
-      weekKeys: weekKeySet,
-      windowDays,
-    });
-
-    const nonCrownBonusXp = evaluateNonCrownBonusXp({
-      habits: syncedHabits,
-      workouts: state.workouts,
-      goals: state.goals,
-      benchmarks: state.benchmarks,
-      userStreak,
-      userXp: baseUserXp,
-      todayXp: todayXpEarned,
-      dailyXpTarget: state.settings.dailyXpTarget,
-      detectedGapCount: detectedGaps.length,
-      pillarCount: pillarList.length,
-    });
-
-    const myNonCrownXp = baseUserXp + nonCrownBonusXp;
-    const preliminaryRank =
-      [
-        { isCurrentUser: true, score: myNonCrownXp },
-        ...activeFriends.map((f) => ({
-          isCurrentUser: false,
-          score: typeof f.nonCrownXp === 'number' ? f.nonCrownXp : f.totalXp,
-        })),
-      ]
-        .sort((a, b) => b.score - a.score)
-        .findIndex((m) => m.isCurrentUser) + 1;
-
-    const pass1 = evaluateAchievementStatuses({
-      habits: syncedHabits,
-      workouts: state.workouts,
-      goals: state.goals,
-      benchmarks: state.benchmarks,
-      userStreak,
-      userXp: baseUserXp,
-      todayXp: todayXpEarned,
-      dailyXpTarget: state.settings.dailyXpTarget,
-      detectedGapCount: detectedGaps.length,
-      squadRank: preliminaryRank,
-      pillarCount: pillarList.length,
-    });
-
-    const achievementBonusXp =
-      baseUserXp > 0
-        ? pass1
-            .filter((a) => a.unlocked)
-            .reduce((sum, a) => sum + a.def.xpBonus, 0)
-        : 0;
-
-    const userTotalXp = baseUserXp + achievementBonusXp;
-    const userMonthlyXp = baseMonthlyUserXp + achievementBonusXp;
-
-    const currentUserMember: SquadMember = {
-      id: 'current-user',
-      name: state.settings.displayName,
-      handle: state.settings.handle,
-      avatarInitials: initials,
-      avatarUrl: authUser?.avatarUrl ?? null,
-      accentColor: '#2081f9',
-      isCurrentUser: true,
-      totalXp: userTotalXp,
-      monthlyXp: userMonthlyXp,
-      weeklyXp: userWeeklyXp,
-      nonCrownXp: myNonCrownXp,
-      streakDays: userStreak,
-      workoutsThisWeek: state.workouts.length,
-      habitRatePct,
-      lastAction:
-        completedHabitsToday.length > 0
-          ? `Completed "${completedHabitsToday[0].title}" today`
-          : 'Ready to lock in today’s first win',
-      pillarScores,
-    };
-
-    const squadLeaderboard = [currentUserMember, ...activeFriends]
-      .sort((a, b) => b.totalXp - a.totalXp)
-      .slice(0, 4);
-    const currentUserRank =
-      squadLeaderboard.findIndex((m) => m.isCurrentUser) + 1;
-
-    // Pass 2: Re-evaluate rank/XP dependent achievements with credited bonus XP
-    const achievementStatuses = ACHIEVEMENTS.map((def) => {
-      const res = def.check({
-        habits: syncedHabits,
-        workouts: state.workouts,
-        goals: state.goals,
-        benchmarks: state.benchmarks,
-        userStreak,
-        userXp: userTotalXp,
-        todayXp: todayXpEarned,
-        dailyXpTarget: state.settings.dailyXpTarget,
-        detectedGapCount: detectedGaps.length,
-        squadRank: currentUserRank,
-        pillarCount: pillarList.length,
-      });
-      return { def, ...res };
-    });
-
-    return {
-      pillars,
-      pillarList,
-      userTotalXp,
-      userMonthlyXp,
-      userWeeklyXp,
-      todayXpEarned,
-      userStreak,
-      achievementBonusXp,
-      personalBests,
-      workoutPrExerciseIds: prIds,
-      squadLeaderboard,
-      currentUserMember,
-      currentUserRank,
-      detectedGaps,
-      pillarScores,
-      achievementStatuses,
-    };
-  }, [state, authUser?.avatarUrl, liveFriends]);
+  const derived = useMemo(
+    () =>
+      deriveZeqonMetrics({
+        state,
+        avatarUrl: authUser?.avatarUrl,
+        liveFriends,
+      }),
+    [state, authUser?.avatarUrl, liveFriends]
+  );
 
   // Toast whenever a new achievement unlocks after initial mount
   const prevUnlockedRef = useRef<Set<string> | null>(null);
@@ -858,162 +569,188 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         `Trophy Unlocked: ${newlyUnlocked.def.title} (+${newlyUnlocked.def.xpBonus} XP)`
       );
     }
-  }, [derived.achievementStatuses]);
+  }, [derived.achievementStatuses, notify]);
 
-  const toggleHabitToday = (id: string) => {
-    toggleHabitDate(id, toDateKey());
-  };
-
-  const toggleHabitDay = (id: string, dayIndex: number) => {
-    const rolling = getRolling7Days();
-    const day = rolling[dayIndex];
-    if (day) {
-      toggleHabitDate(id, day.key);
-    }
-  };
+  // ---------- Habits (Granular REST Mutations) ----------
 
   const toggleHabitDate = (id: string, dateKey: string) => {
     const todayKey = toDateKey();
-    setState((prev) => {
-      const target = prev.habits.find((h) => h.id === id);
-      if (!target) return prev;
-      const existing = target.completedDates ?? [];
-      const existingMissed = target.missedDates ?? [];
-      const wasDone = existing.includes(dateKey);
-      const nextDates = wasDone
-        ? existing.filter((d) => d !== dateKey)
-        : [...existing, dateKey].sort();
-      const nextMissed = wasDone
-        ? existingMissed
-        : existingMissed.filter((d) => d !== dateKey);
+    const target = stateRef.current.habits.find((h) => h.id === id);
+    if (!target) return;
 
-      if (dateKey === todayKey) {
-        notify(
-          !wasDone
-            ? `+${target.xp} XP • "${target.title}" checked`
-            : `Unchecked "${target.title}"`
-        );
-      } else {
-        notify(
-          !wasDone
-            ? `+${target.xp} XP • "${target.title}" (${dateKey}) checked`
-            : `−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" (${dateKey})`
-        );
-      }
+    const existing = target.completedDates ?? [];
+    const existingMissed = target.missedDates ?? [];
+    const wasDone = existing.includes(dateKey);
+    const nextDates = wasDone
+      ? existing.filter((d) => d !== dateKey)
+      : [...existing, dateKey].sort();
+    const nextMissed = wasDone
+      ? existingMissed
+      : existingMissed.filter((d) => d !== dateKey);
 
-      const rolling = getRolling7Days();
-      return {
-        ...prev,
-        habits: prev.habits.map((h) => {
-          if (h.id !== id) return h;
-          return {
-            ...h,
-            completedDates: nextDates,
-            missedDates: nextMissed,
-            completedToday: nextDates.includes(todayKey),
-            missedToday: nextMissed.includes(todayKey),
-            history7d: rolling.map((d) => nextDates.includes(d.key)),
-            streak: computeStreakFromDates(nextDates),
-          };
+    if (dateKey === todayKey) {
+      notify(
+        !wasDone
+          ? `+${target.xp} XP • "${target.title}" checked`
+          : `Unchecked "${target.title}"`
+      );
+    } else {
+      notify(
+        !wasDone
+          ? `+${target.xp} XP • "${target.title}" (${dateKey}) checked`
+          : `−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" (${dateKey})`
+      );
+    }
+
+    const rolling = getRolling7Days();
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.id !== id
+          ? h
+          : {
+              ...h,
+              completedDates: nextDates,
+              missedDates: nextMissed,
+              completedToday: nextDates.includes(todayKey),
+              missedToday: nextMissed.includes(todayKey),
+              history7d: rolling.map((d) => nextDates.includes(d.key)),
+              streak: computeStreakFromDates(nextDates),
+            }
+      ),
+    }));
+
+    enqueueSync(
+      () =>
+        entitiesApi.toggleHabitDate(id, {
+          dateKey,
+          mode: 'complete',
+          active: !wasDone,
         }),
-      };
-    });
+      true
+    );
+  };
+
+  const toggleHabitToday = (id: string) => toggleHabitDate(id, toDateKey());
+
+  const toggleHabitDay = (id: string, dayIndex: number) => {
+    const day = getRolling7Days()[dayIndex];
+    if (day) toggleHabitDate(id, day.key);
   };
 
   const toggleHabitMissDate = (id: string, dateKey: string) => {
     const todayKey = toDateKey();
-    setState((prev) => {
-      const target = prev.habits.find((h) => h.id === id);
-      if (!target) return prev;
-      const existingDone = target.completedDates ?? [];
-      const existingMissed = target.missedDates ?? [];
-      const effectiveBefore = getHabitEffectiveMissDates({
-        completedDates: existingDone,
-        missedDates: existingMissed,
-        createdAt: target.createdAt,
-        todayKey,
-      });
-      const wasMissed = effectiveBefore.includes(dateKey);
-      const wasExplicitMissed = existingMissed.includes(dateKey);
+    const target = stateRef.current.habits.find((h) => h.id === id);
+    if (!target) return;
 
-      let nextDone = existingDone;
-      let nextMissed = existingMissed;
-
-      if (dateKey < todayKey) {
-        // Past date: toggle between Missed (unchecked) and Completed (+25 XP)
-        if (wasMissed) {
-          nextDone = [...existingDone, dateKey].sort();
-          nextMissed = existingMissed.filter((d) => d !== dateKey);
-          notify(`+${target.xp} XP • "${target.title}" (${dateKey}) checked`);
-        } else {
-          nextDone = existingDone.filter((d) => d !== dateKey);
-          notify(`−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" (${dateKey})`);
-        }
-      } else {
-        // Today: toggle explicit Missed (-38 XP) vs Pending
-        if (wasExplicitMissed) {
-          nextMissed = existingMissed.filter((d) => d !== dateKey);
-          notify(`Cleared miss penalty for "${target.title}"`);
-        } else {
-          nextDone = existingDone.filter((d) => d !== dateKey);
-          nextMissed = [...existingMissed, dateKey].sort();
-          notify(`−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" marked missed`);
-        }
-      }
-
-      const rolling = getRolling7Days();
-      return {
-        ...prev,
-        habits: prev.habits.map((h) => {
-          if (h.id !== id) return h;
-          return {
-            ...h,
-            completedDates: nextDone,
-            missedDates: nextMissed,
-            completedToday: nextDone.includes(todayKey),
-            missedToday: nextMissed.includes(todayKey),
-            history7d: rolling.map((d) => nextDone.includes(d.key)),
-            streak: computeStreakFromDates(nextDone),
-          };
-        }),
-      };
+    const existingDone = target.completedDates ?? [];
+    const existingMissed = target.missedDates ?? [];
+    const effectiveBefore = getHabitEffectiveMissDates({
+      completedDates: existingDone,
+      missedDates: existingMissed,
+      createdAt: target.createdAt,
+      todayKey,
     });
+    const wasMissed = effectiveBefore.includes(dateKey);
+    const wasExplicitMissed = existingMissed.includes(dateKey);
+
+    let nextDone = existingDone;
+    let nextMissed = existingMissed;
+    let remoteMode: 'complete' | 'miss' = 'miss';
+    let remoteActive = false;
+
+    if (dateKey < todayKey) {
+      if (wasMissed) {
+        nextDone = [...existingDone, dateKey].sort();
+        nextMissed = existingMissed.filter((d) => d !== dateKey);
+        remoteMode = 'complete';
+        remoteActive = true;
+        notify(`+${target.xp} XP • "${target.title}" (${dateKey}) checked`);
+      } else {
+        nextDone = existingDone.filter((d) => d !== dateKey);
+        remoteMode = 'complete';
+        remoteActive = false;
+        notify(
+          `−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" (${dateKey})`
+        );
+      }
+    } else if (wasExplicitMissed) {
+      nextMissed = existingMissed.filter((d) => d !== dateKey);
+      remoteMode = 'miss';
+      remoteActive = false;
+      notify(`Cleared miss penalty for "${target.title}"`);
+    } else {
+      nextDone = existingDone.filter((d) => d !== dateKey);
+      nextMissed = [...existingMissed, dateKey].sort();
+      remoteMode = 'miss';
+      remoteActive = true;
+      notify(
+        `−${FIXED_HABIT_MISS_XP} XP (1.5× miss) • "${target.title}" marked missed`
+      );
+    }
+
+    const rolling = getRolling7Days();
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.id !== id
+          ? h
+          : {
+              ...h,
+              completedDates: nextDone,
+              missedDates: nextMissed,
+              completedToday: nextDone.includes(todayKey),
+              missedToday: nextMissed.includes(todayKey),
+              history7d: rolling.map((d) => nextDone.includes(d.key)),
+              streak: computeStreakFromDates(nextDone),
+            }
+      ),
+    }));
+
+    enqueueSync(
+      () =>
+        entitiesApi.toggleHabitDate(id, {
+          dateKey,
+          mode: remoteMode,
+          active: remoteActive,
+        }),
+      true
+    );
   };
 
-  const toggleHabitMissToday = (id: string) => {
+  const toggleHabitMissToday = (id: string) =>
     toggleHabitMissDate(id, toDateKey());
-  };
 
   const checkAllHabitsToday = () => {
     const todayKey = toDateKey();
     const rolling = getRolling7Days();
-    setState((prev) => {
-      const pending = prev.habits.filter(
-        (h) => !(h.completedDates ?? []).includes(todayKey)
-      ).length;
-      if (pending === 0) return prev;
-      notify(`Locked ${pending} remaining habits for today!`);
-      return {
-        ...prev,
-        habits: prev.habits.map((h) => {
-          const existing = h.completedDates ?? [];
-          const nextMissed = (h.missedDates ?? []).filter((d) => d !== todayKey);
-          if (existing.includes(todayKey)) {
-            return { ...h, missedDates: nextMissed, missedToday: false };
-          }
-          const nextDates = [...existing, todayKey].sort();
-          return {
-            ...h,
-            completedDates: nextDates,
-            missedDates: nextMissed,
-            completedToday: true,
-            missedToday: false,
-            history7d: rolling.map((d) => nextDates.includes(d.key)),
-            streak: computeStreakFromDates(nextDates),
-          };
-        }),
-      };
-    });
+    const pending = stateRef.current.habits.filter(
+      (h) => !(h.completedDates ?? []).includes(todayKey)
+    ).length;
+    if (pending === 0) return;
+
+    notify(`Locked ${pending} remaining habits for today!`);
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => {
+        const existing = h.completedDates ?? [];
+        const nextMissed = (h.missedDates ?? []).filter((d) => d !== todayKey);
+        if (existing.includes(todayKey)) {
+          return { ...h, missedDates: nextMissed, missedToday: false };
+        }
+        const nextDates = [...existing, todayKey].sort();
+        return {
+          ...h,
+          completedDates: nextDates,
+          missedDates: nextMissed,
+          completedToday: true,
+          missedToday: false,
+          history7d: rolling.map((d) => nextDates.includes(d.key)),
+          streak: computeStreakFromDates(nextDates),
+        };
+      }),
+    }));
+    enqueueSync(() => entitiesApi.checkAllHabits(todayKey), true);
   };
 
   const addHabit = (
@@ -1026,7 +763,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const newHabit: Habit = {
       ...habit,
       xp: FIXED_HABIT_XP,
-      id: `hab-${Date.now()}`,
+      id: `hab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       streak: 0,
       completedToday: false,
       missedToday: false,
@@ -1037,13 +774,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     };
     setState((prev) => ({
       ...prev,
-      habits: [...prev.habits, newHabit],
+      habits: [newHabit, ...prev.habits],
     }));
     notify(
       `Habit "${habit.title}" added (+${FIXED_HABIT_XP} XP) to ${
         derived.pillars[habit.pillar]?.label ?? 'your tracker'
       }`
     );
+    enqueueSync(() => entitiesApi.createHabit(newHabit), true);
   };
 
   const updateHabit = (
@@ -1057,19 +795,26 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ),
     }));
     notify('Habit updated');
+    enqueueSync(() =>
+      entitiesApi.patchHabit(id, {
+        title: patch.title,
+        pillar: patch.pillar,
+        targetDaysPerWeek: patch.targetDaysPerWeek,
+        cue: patch.cue === undefined ? undefined : patch.cue || null,
+      })
+    );
   };
 
   const reorderHabits = (sourceId: string, targetId: string) => {
     if (!sourceId || !targetId || sourceId === targetId) return;
-    setState((prev) => {
-      const fromIdx = prev.habits.findIndex((h) => h.id === sourceId);
-      const toIdx = prev.habits.findIndex((h) => h.id === targetId);
-      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
-      const next = [...prev.habits];
-      const [moved] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, moved);
-      return { ...prev, habits: next };
-    });
+    const list = [...stateRef.current.habits];
+    const fromIdx = list.findIndex((h) => h.id === sourceId);
+    const toIdx = list.findIndex((h) => h.id === targetId);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    setState((prev) => ({ ...prev, habits: list }));
+    enqueueSync(() => entitiesApi.reorderHabits(list.map((h) => h.id)));
   };
 
   const moveHabit = (
@@ -1077,26 +822,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     direction: 'up' | 'down',
     visibleIds?: string[]
   ) => {
-    setState((prev) => {
-      const next = [...prev.habits];
-      if (visibleIds && visibleIds.length > 1) {
-        const visIdx = visibleIds.indexOf(id);
-        const swapVisIdx = direction === 'up' ? visIdx - 1 : visIdx + 1;
-        if (visIdx < 0 || swapVisIdx < 0 || swapVisIdx >= visibleIds.length) {
-          return prev;
-        }
-        const aIdx = next.findIndex((h) => h.id === id);
-        const bIdx = next.findIndex((h) => h.id === visibleIds[swapVisIdx]);
-        if (aIdx < 0 || bIdx < 0) return prev;
-        [next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]];
-        return { ...prev, habits: next };
-      }
+    const next = [...stateRef.current.habits];
+    if (visibleIds && visibleIds.length > 1) {
+      const visIdx = visibleIds.indexOf(id);
+      const swapVisIdx = direction === 'up' ? visIdx - 1 : visIdx + 1;
+      if (visIdx < 0 || swapVisIdx < 0 || swapVisIdx >= visibleIds.length) return;
+      const aIdx = next.findIndex((h) => h.id === id);
+      const bIdx = next.findIndex((h) => h.id === visibleIds[swapVisIdx]);
+      if (aIdx < 0 || bIdx < 0) return;
+      [next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]];
+    } else {
       const idx = next.findIndex((h) => h.id === id);
       const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-      if (idx < 0 || targetIdx < 0 || targetIdx >= next.length) return prev;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= next.length) return;
       [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
-      return { ...prev, habits: next };
-    });
+    }
+    setState((prev) => ({ ...prev, habits: next }));
+    enqueueSync(() => entitiesApi.reorderHabits(next.map((h) => h.id)));
   };
 
   const deleteHabit = (id: string) => {
@@ -1104,13 +846,16 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...prev,
       habits: prev.habits.filter((h) => h.id !== id),
     }));
+    enqueueSync(() => entitiesApi.deleteHabit(id), true);
   };
+
+  // ---------- Workouts ----------
 
   const addWorkout = (workout: Omit<WorkoutSession, 'id' | 'xpEarned'>) => {
     const xpEarned = getFixedWorkoutXp(workout.intensity);
     const created: WorkoutSession = {
       ...workout,
-      id: `wo-${Date.now()}`,
+      id: `wo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       xpEarned,
     };
     setState((prev) => ({
@@ -1118,6 +863,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       workouts: [created, ...prev.workouts],
     }));
     notify(`+${xpEarned} XP • Workout "${workout.title}" logged!`);
+    enqueueSync(() => entitiesApi.createWorkout(created), true);
   };
 
   const deleteWorkout = (id: string) => {
@@ -1125,27 +871,34 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...prev,
       workouts: prev.workouts.filter((w) => w.id !== id),
     }));
+    enqueueSync(() => entitiesApi.deleteWorkout(id), true);
   };
 
+  // ---------- Goals ----------
+
   const toggleMilestone = (goalId: string, milestoneId: string) => {
+    const target = stateRef.current.goals.find((g) => g.id === goalId);
+    if (!target) return;
+    const milestones = target.milestones.map((m) =>
+      m.id === milestoneId ? { ...m, done: !m.done } : m
+    );
+    const allDone = milestones.length > 0 && milestones.every((m) => m.done);
+    if (allDone && target.status !== 'completed') {
+      notify(`Goal Complete! +${target.xpReward} XP • ${target.title}`);
+    }
     setState((prev) => ({
       ...prev,
-      goals: prev.goals.map((g) => {
-        if (g.id !== goalId) return g;
-        const milestones = g.milestones.map((m) =>
-          m.id === milestoneId ? { ...m, done: !m.done } : m
-        );
-        const allDone = milestones.length > 0 && milestones.every((m) => m.done);
-        if (allDone && g.status !== 'completed') {
-          notify(`Goal Complete! +${g.xpReward} XP • ${g.title}`);
-        }
-        return {
-          ...g,
-          milestones,
-          status: allDone ? 'completed' : 'active',
-        };
-      }),
+      goals: prev.goals.map((g) =>
+        g.id !== goalId
+          ? g
+          : {
+              ...g,
+              milestones,
+              status: allDone ? 'completed' : 'active',
+            }
+      ),
     }));
+    enqueueSync(() => entitiesApi.patchGoal(goalId, { milestones }), true);
   };
 
   const addGoal = (goal: {
@@ -1158,7 +911,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     targetValue?: number;
   }) => {
     const created: Goal = {
-      id: `goal-${Date.now()}`,
+      id: `goal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: goal.title,
       pillar: goal.pillar,
       targetDate: goal.targetDate,
@@ -1169,13 +922,18 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       targetValue: goal.targetValue,
       milestones: goal.milestones
         .filter((m) => m.trim().length > 0)
-        .map((m, i) => ({ id: `ms-${Date.now()}-${i}`, title: m.trim(), done: false })),
+        .map((m, i) => ({
+          id: `ms-${Date.now()}-${i}`,
+          title: m.trim(),
+          done: false,
+        })),
     };
     setState((prev) => ({
       ...prev,
       goals: [created, ...prev.goals],
     }));
     notify(`Goal locked: "${goal.title}"`);
+    enqueueSync(() => entitiesApi.createGoal(created), true);
   };
 
   const updateGoal = (
@@ -1187,41 +945,57 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       milestones?: GoalMilestone[];
     }
   ) => {
+    const existing = stateRef.current.goals.find((g) => g.id === goalId);
+    if (!existing) return;
+
+    const nextTitle =
+      patch.title !== undefined && patch.title.trim()
+        ? patch.title.trim()
+        : existing.title;
+    const nextDate =
+      patch.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(patch.targetDate)
+        ? patch.targetDate
+        : existing.targetDate;
+    const nextMilestones =
+      patch.milestones !== undefined
+        ? patch.milestones
+            .map((m, i) => ({
+              id: m.id || `ms-${Date.now()}-${i}`,
+              title: m.title.trim(),
+              done: Boolean(m.done),
+            }))
+            .filter((m) => m.title.length > 0)
+        : existing.milestones;
+    const nextPillar = patch.pillar ?? existing.pillar;
+    const allDone =
+      nextMilestones.length > 0 && nextMilestones.every((m) => m.done);
+
     setState((prev) => ({
       ...prev,
-      goals: prev.goals.map((g) => {
-        if (g.id !== goalId) return g;
-        const nextTitle =
-          patch.title !== undefined && patch.title.trim()
-            ? patch.title.trim()
-            : g.title;
-        const nextDate =
-          patch.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(patch.targetDate)
-            ? patch.targetDate
-            : g.targetDate;
-        const nextMilestones =
-          patch.milestones !== undefined
-            ? patch.milestones
-                .map((m, i) => ({
-                  id: m.id || `ms-${Date.now()}-${i}`,
-                  title: m.title.trim(),
-                  done: Boolean(m.done),
-                }))
-                .filter((m) => m.title.length > 0)
-            : g.milestones;
-        const allDone =
-          nextMilestones.length > 0 && nextMilestones.every((m) => m.done);
-        return {
-          ...g,
-          title: nextTitle,
-          pillar: patch.pillar ?? g.pillar,
-          targetDate: nextDate,
-          milestones: nextMilestones,
-          status: allDone ? 'completed' : 'active',
-        };
-      }),
+      goals: prev.goals.map((g) =>
+        g.id !== goalId
+          ? g
+          : {
+              ...g,
+              title: nextTitle,
+              pillar: nextPillar,
+              targetDate: nextDate,
+              milestones: nextMilestones,
+              status: allDone ? 'completed' : 'active',
+            }
+      ),
     }));
     notify('Goal updated');
+    enqueueSync(
+      () =>
+        entitiesApi.patchGoal(goalId, {
+          title: nextTitle,
+          pillar: nextPillar,
+          targetDate: nextDate,
+          milestones: nextMilestones,
+        }),
+      true
+    );
   };
 
   const deleteGoal = (goalId: string) => {
@@ -1229,32 +1003,45 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...prev,
       goals: prev.goals.filter((g) => g.id !== goalId),
     }));
+    enqueueSync(() => entitiesApi.deleteGoal(goalId), true);
   };
 
+  // ---------- Benchmarks ----------
+
   const updateBenchmark = (id: string, current: number, target?: number) => {
+    const cleanCurrent = Math.max(0, current);
+    const cleanTarget = target !== undefined ? Math.max(1, target) : undefined;
     setState((prev) => ({
       ...prev,
       benchmarks: prev.benchmarks.map((b) =>
         b.id === id
           ? {
-            ...b,
-            current: Math.max(0, current),
-            target: target !== undefined ? Math.max(1, target) : b.target,
-          }
+              ...b,
+              current: cleanCurrent,
+              target: cleanTarget !== undefined ? cleanTarget : b.target,
+            }
           : b
       ),
     }));
+    enqueueSync(() =>
+      entitiesApi.patchBenchmark(id, {
+        current: cleanCurrent,
+        target: cleanTarget,
+      })
+    );
   };
 
   const addBenchmark = (benchmark: Omit<SelfGapBenchmark, 'id'>) => {
+    const created: SelfGapBenchmark = {
+      ...benchmark,
+      id: `gap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    };
     setState((prev) => ({
       ...prev,
-      benchmarks: [
-        { ...benchmark, id: `gap-${Date.now()}` },
-        ...prev.benchmarks,
-      ],
+      benchmarks: [created, ...prev.benchmarks],
     }));
     notify(`Added gap target: "${benchmark.metric}"`);
+    enqueueSync(() => entitiesApi.createBenchmark(created));
   };
 
   const deleteBenchmark = (id: string) => {
@@ -1262,7 +1049,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...prev,
       benchmarks: prev.benchmarks.filter((b) => b.id !== id),
     }));
+    enqueueSync(() => entitiesApi.deleteBenchmark(id));
   };
+
+  // ---------- Todos ----------
 
   const addTodo = (todo: Omit<TodoItem, 'id' | 'done'>) => {
     const cleanTitle = todo.title.trim();
@@ -1286,15 +1076,20 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         ? `Logged task for ${resolvedDueDate}: "${cleanTitle}"`
         : `Added ${todo.horizon} task: "${cleanTitle}"`
     );
+    enqueueSync(() => entitiesApi.createTodo(created));
   };
 
   const toggleTodo = (id: string) => {
+    const target = (stateRef.current.todos ?? []).find((t) => t.id === id);
+    if (!target) return;
+    const nextDone = !target.done;
     setState((prev) => ({
       ...prev,
       todos: (prev.todos ?? []).map((t) =>
-        t.id === id ? { ...t, done: !t.done } : t
+        t.id === id ? { ...t, done: nextDone } : t
       ),
     }));
+    enqueueSync(() => entitiesApi.patchTodo(id, { done: nextDone }));
   };
 
   const updateTodo = (id: string, patch: Partial<Omit<TodoItem, 'id'>>) => {
@@ -1304,19 +1099,31 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         t.id === id ? { ...t, ...patch } : t
       ),
     }));
+    enqueueSync(() =>
+      entitiesApi.patchTodo(id, {
+        title: patch.title,
+        horizon: patch.horizon,
+        pillar: patch.pillar,
+        priority: patch.priority,
+        done: patch.done,
+        dueDate: patch.dueDate === undefined ? undefined : patch.dueDate || null,
+        scheduledTime:
+          patch.scheduledTime === undefined ? undefined : patch.scheduledTime || null,
+        notes: patch.notes === undefined ? undefined : patch.notes || null,
+      })
+    );
   };
 
   const reorderTodos = (sourceId: string, targetId: string) => {
     if (!sourceId || !targetId || sourceId === targetId) return;
-    setState((prev) => {
-      const list = [...(prev.todos ?? [])];
-      const fromIdx = list.findIndex((t) => t.id === sourceId);
-      const toIdx = list.findIndex((t) => t.id === targetId);
-      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
-      const [moved] = list.splice(fromIdx, 1);
-      list.splice(toIdx, 0, moved);
-      return { ...prev, todos: list };
-    });
+    const list = [...(stateRef.current.todos ?? [])];
+    const fromIdx = list.findIndex((t) => t.id === sourceId);
+    const toIdx = list.findIndex((t) => t.id === targetId);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    setState((prev) => ({ ...prev, todos: list }));
+    enqueueSync(() => entitiesApi.reorderTodos(list.map((t) => t.id)));
   };
 
   const moveTodo = (
@@ -1324,26 +1131,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     direction: 'up' | 'down',
     visibleIds?: string[]
   ) => {
-    setState((prev) => {
-      const next = [...(prev.todos ?? [])];
-      if (visibleIds && visibleIds.length > 1) {
-        const visIdx = visibleIds.indexOf(id);
-        const swapVisIdx = direction === 'up' ? visIdx - 1 : visIdx + 1;
-        if (visIdx < 0 || swapVisIdx < 0 || swapVisIdx >= visibleIds.length) {
-          return prev;
-        }
-        const aIdx = next.findIndex((t) => t.id === id);
-        const bIdx = next.findIndex((t) => t.id === visibleIds[swapVisIdx]);
-        if (aIdx < 0 || bIdx < 0) return prev;
-        [next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]];
-        return { ...prev, todos: next };
-      }
+    const next = [...(stateRef.current.todos ?? [])];
+    if (visibleIds && visibleIds.length > 1) {
+      const visIdx = visibleIds.indexOf(id);
+      const swapVisIdx = direction === 'up' ? visIdx - 1 : visIdx + 1;
+      if (visIdx < 0 || swapVisIdx < 0 || swapVisIdx >= visibleIds.length) return;
+      const aIdx = next.findIndex((t) => t.id === id);
+      const bIdx = next.findIndex((t) => t.id === visibleIds[swapVisIdx]);
+      if (aIdx < 0 || bIdx < 0) return;
+      [next[aIdx], next[bIdx]] = [next[bIdx], next[aIdx]];
+    } else {
       const idx = next.findIndex((t) => t.id === id);
       const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-      if (idx < 0 || targetIdx < 0 || targetIdx >= next.length) return prev;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= next.length) return;
       [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
-      return { ...prev, todos: next };
-    });
+    }
+    setState((prev) => ({ ...prev, todos: next }));
+    enqueueSync(() => entitiesApi.reorderTodos(next.map((t) => t.id)));
   };
 
   const deleteTodo = (id: string) => {
@@ -1351,6 +1155,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...prev,
       todos: (prev.todos ?? []).filter((t) => t.id !== id),
     }));
+    enqueueSync(() => entitiesApi.deleteTodo(id));
   };
 
   const clearCompletedTodos = (horizon?: TodoHorizon, dateKey?: string) => {
@@ -1370,31 +1175,31 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           ? `Cleared completed ${horizon} tasks`
           : 'Cleared all completed tasks'
     );
+    enqueueSync(() => entitiesApi.clearCompletedTodos({ horizon, dateKey }));
   };
 
   const carryForwardTodos = (fromDate: string, toDate: string) => {
     if (!fromDate || !toDate || fromDate === toDate) return;
-    let movedCount = 0;
-    setState((prev) => {
-      const nextTodos = (prev.todos ?? []).map((t) => {
-        if (!t.done && t.dueDate === fromDate) {
-          movedCount += 1;
-          return {
-            ...t,
-            horizon: 'daily' as const,
-            dueDate: toDate,
-          };
-        }
-        return t;
-      });
-      return movedCount > 0 ? { ...prev, todos: nextTodos } : prev;
-    });
-    if (movedCount > 0) {
-      notify(
-        `Moved ${movedCount} open task${movedCount === 1 ? '' : 's'} to ${toDate}`
-      );
-    }
+    const movedCount = (stateRef.current.todos ?? []).filter(
+      (t) => !t.done && t.dueDate === fromDate
+    ).length;
+    if (movedCount === 0) return;
+
+    setState((prev) => ({
+      ...prev,
+      todos: (prev.todos ?? []).map((t) =>
+        !t.done && t.dueDate === fromDate
+          ? { ...t, horizon: 'daily' as const, dueDate: toDate }
+          : t
+      ),
+    }));
+    notify(
+      `Moved ${movedCount} open task${movedCount === 1 ? '' : 's'} to ${toDate}`
+    );
+    enqueueSync(() => entitiesApi.carryForwardTodos(fromDate, toDate));
   };
+
+  // ---------- Social & Settings ----------
 
   const nudgeFriend = (friendId: string) => {
     const friend = state.friends.find((f) => f.id === friendId);
@@ -1406,7 +1211,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         : [...prev.nudgedFriendIds, friendId],
     }));
     if (authMode === 'authenticated' && !friendId.startsWith('friend-')) {
-      workspaceApi.nudge(friendId).catch(() => { });
+      workspaceApi.nudge(friendId).catch(() => {});
     }
     notify(`Sent competitive nudge to ${friend.name}!`);
   };
@@ -1416,25 +1221,21 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...prev,
       settings: { ...prev.settings, ...partial },
     }));
+    enqueueSync(() => entitiesApi.patchSettings(partial), Boolean(partial.displayName));
   };
 
   const updatePillarConfig = (id: LifePillar, patch: Partial<PillarConfig>) => {
-    setState((prev) => {
-      if (!prev.settings.pillarConfigs[id]) return prev;
-      return {
-        ...prev,
-        settings: {
-          ...prev.settings,
-          pillarConfigs: {
-            ...prev.settings.pillarConfigs,
-            [id]: {
-              ...prev.settings.pillarConfigs[id],
-              ...patch,
-            },
-          },
-        },
-      };
-    });
+    const cur = stateRef.current.settings.pillarConfigs;
+    if (!cur[id]) return;
+    const nextConfigs = {
+      ...cur,
+      [id]: { ...cur[id], ...patch },
+    };
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, pillarConfigs: nextConfigs },
+    }));
+    enqueueSync(() => entitiesApi.patchSettings({ pillarConfigs: nextConfigs }));
   };
 
   const addPillar = (cfg: {
@@ -1455,67 +1256,78 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       cfg.shortLabel?.trim() || cleanLabel.slice(0, 4)
     ).toUpperCase();
 
+    const nextActive = [...stateRef.current.settings.activePillars, id];
+    const nextConfigs = {
+      ...stateRef.current.settings.pillarConfigs,
+      [id]: {
+        label: cleanLabel,
+        shortLabel,
+        color: cfg.color || '#2081f9',
+        description: cfg.description?.trim() || 'Custom life pillar.',
+      },
+    };
+
     setState((prev) => ({
       ...prev,
       settings: {
         ...prev.settings,
-        activePillars: [...prev.settings.activePillars, id],
-        pillarConfigs: {
-          ...prev.settings.pillarConfigs,
-          [id]: {
-            label: cleanLabel,
-            shortLabel,
-            color: cfg.color || '#2081f9',
-            description: cfg.description?.trim() || 'Custom life pillar.',
-          },
-        },
+        activePillars: nextActive,
+        pillarConfigs: nextConfigs,
       },
     }));
     notify(`Added pillar "${cleanLabel}"`);
+    enqueueSync(() =>
+      entitiesApi.patchSettings({
+        activePillars: nextActive,
+        pillarConfigs: nextConfigs,
+      })
+    );
   };
 
   const deletePillar = (id: LifePillar) => {
-    setState((prev) => {
-      const keys = Object.keys(prev.settings.pillarConfigs);
-      if (keys.length <= 1) return prev;
-      const nextConfigs = { ...prev.settings.pillarConfigs };
-      const removedLabel = nextConfigs[id]?.label ?? id;
-      delete nextConfigs[id];
-      const remainingKeys = Object.keys(nextConfigs);
-      const fallback = remainingKeys[0];
-      const nextActive = prev.settings.activePillars.filter((p) => p !== id);
+    const prev = stateRef.current;
+    const keys = Object.keys(prev.settings.pillarConfigs);
+    if (keys.length <= 1) return;
+    const nextConfigs = { ...prev.settings.pillarConfigs };
+    const removedLabel = nextConfigs[id]?.label ?? id;
+    delete nextConfigs[id];
+    const remainingKeys = Object.keys(nextConfigs);
+    const fallback = remainingKeys[0];
+    const nextActive = prev.settings.activePillars.filter((p) => p !== id);
 
-      notify(`Deleted pillar "${removedLabel}"`);
-      return {
-        ...prev,
-        habits: prev.habits.map((h) =>
-          h.pillar === id ? { ...h, pillar: fallback } : h
-        ),
-        workouts: prev.workouts.map((w) =>
-          w.pillar === id ? { ...w, pillar: fallback } : w
-        ),
-        goals: prev.goals.map((g) =>
-          g.pillar === id ? { ...g, pillar: fallback } : g
-        ),
-        benchmarks: prev.benchmarks.map((b) =>
-          b.pillar === id ? { ...b, pillar: fallback } : b
-        ),
-        todos: (prev.todos ?? []).map((t) =>
-          t.pillar === id ? { ...t, pillar: fallback } : t
-        ),
-        settings: {
-          ...prev.settings,
-          pillarConfigs: nextConfigs,
-          activePillars: nextActive.length > 0 ? nextActive : [fallback],
-        },
-      };
-    });
+    const nextState: ZeqonState = {
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.pillar === id ? { ...h, pillar: fallback } : h
+      ),
+      workouts: prev.workouts.map((w) =>
+        w.pillar === id ? { ...w, pillar: fallback } : w
+      ),
+      goals: prev.goals.map((g) =>
+        g.pillar === id ? { ...g, pillar: fallback } : g
+      ),
+      benchmarks: prev.benchmarks.map((b) =>
+        b.pillar === id ? { ...b, pillar: fallback } : b
+      ),
+      todos: (prev.todos ?? []).map((t) =>
+        t.pillar === id ? { ...t, pillar: fallback } : t
+      ),
+      settings: {
+        ...prev.settings,
+        pillarConfigs: nextConfigs,
+        activePillars: nextActive.length > 0 ? nextActive : [fallback],
+      },
+    };
+
+    setState(nextState);
+    notify(`Deleted pillar "${removedLabel}"`);
+    enqueueSync(() => workspaceApi.save(nextState), true);
   };
 
   const clearAllData = () => {
     const cleanFriends = getInitialState().friends;
-    setState((prev) => ({
-      ...prev,
+    const nextState: ZeqonState = {
+      ...stateRef.current,
       habits: [],
       workouts: [],
       goals: [],
@@ -1527,15 +1339,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       baseWeeklyXp: 0,
       baseStreak: 0,
       nudgedFriendIds: [],
-    }));
+    };
+    setState(nextState);
     notify('All personal data cleared — starting fresh at 0 XP');
+    enqueueSync(() => workspaceApi.save(nextState), true);
   };
 
   const resetProgressKeepHabits = () => {
     const todayKey = toDateKey();
-    if (authMode === 'authenticated') {
-      void workspaceApi.resetProgress().catch(() => {});
-    }
     setState((prev) => ({
       ...prev,
       habits: prev.habits.map((h) => ({
@@ -1558,20 +1369,27 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       nudgedFriendIds: [],
     }));
     notify('XP & activity reset to 0 — your Habit Tracker rows are kept');
+    enqueueSync(() => workspaceApi.resetProgress(), true);
   };
 
   const resetDemoData = () => {
     const demo = getDemoState();
     setState(demo);
     notify('Sample demo data loaded');
+    enqueueSync(() => workspaceApi.save(demo), true);
   };
+
+  // ---------- Auth & Squad ----------
 
   const loginAccount = async (payload: { email: string; password: string }) => {
     const res = await authApi.login(payload);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
-    const ws = await workspaceApi.load();
-    skipNextSyncRef.current = true;
+    const ws = await queryClient.fetchQuery({
+      queryKey: ['workspace'],
+      queryFn: () => workspaceApi.load(),
+      staleTime: 0,
+    });
     setSquadInfo(ws.squad ?? res.squad);
     setLiveFriends(null);
     setState(hydrateWorkspaceState(ws.state));
@@ -1594,7 +1412,6 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const res = await authApi.signup({ ...payload, theme: initialTheme });
     setAuthUser(res.user);
     setSquadInfo(res.squad);
-    skipNextSyncRef.current = true;
     if (payload.inviteCode) {
       const ws = await workspaceApi.load();
       setSquadInfo(ws.squad ?? res.squad);
@@ -1626,7 +1443,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const logoutAccount = () => {
-    authApi.logout().catch(() => { });
+    authApi.logout().catch(() => {});
+    queryClient.clear();
     setAuthUser(null);
     setSquadInfo(null);
     setLiveFriends(null);
@@ -1637,21 +1455,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify('Signed out & session revoked');
   };
 
-  const refreshSquad = useCallback(async () => {
-    if (authMode !== 'authenticated') return;
-    try {
-      const res = await workspaceApi.squad();
-      setSquadInfo(res.squad);
-      setLiveFriends(res.friends);
-    } catch {
-      // Ignore transient network errors when refreshing squad
-    }
-  }, [authMode]);
-
   const joinSquadByCode = async (inviteCode: string) => {
     const res = await workspaceApi.joinSquad(inviteCode);
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
+    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -1667,6 +1475,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const res = await workspaceApi.createSquad(name);
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
+    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -1682,6 +1491,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const res = await workspaceApi.leaveSquad();
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
+    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -1698,9 +1508,16 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     if (authMode !== 'authenticated') return;
     setSyncStatus('saving');
     try {
-      const res = await workspaceApi.save(state);
+      await mutationQueueRef.current.catch(() => {});
+      const ws = await queryClient.fetchQuery({
+        queryKey: ['workspace'],
+        queryFn: () => workspaceApi.load(),
+        staleTime: 0,
+      });
+      setSquadInfo(ws.squad);
+      setState(hydrateWorkspaceState(ws.state));
       setSyncStatus('synced');
-      setLastSyncedAt(res.syncedAt);
+      setLastSyncedAt(new Date().toISOString());
       notify('Workspace synced');
     } catch {
       setSyncStatus('error');

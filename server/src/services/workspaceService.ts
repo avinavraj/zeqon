@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { serverCache } from '../lib/cache';
 import { ensureSchema, getPool, query } from '../lib/db';
 import type { workspaceSchema } from '../lib/validation';
 import {
@@ -600,6 +601,7 @@ export async function saveWorkspace(
     }
 
     await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
     return { status: 200, syncedAt: new Date().toISOString() };
   } catch (err) {
     await client.query('ROLLBACK');

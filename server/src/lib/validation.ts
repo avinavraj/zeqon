@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{3,80}$/;
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+export const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{3,80}$/;
+export const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+export const TIME_24H_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 export function stripControlChars(input: string): string {
@@ -48,14 +49,14 @@ export const passwordResetConfirmSchema = z.object({
   newPassword: passwordPolicySchema,
 });
 
-const pillarConfigSchema = z.object({
+export const pillarConfigSchema = z.object({
   label: safeText(1, 40),
   shortLabel: safeText(1, 8),
   color: z.string().regex(HEX_COLOR_REGEX).default('#2081f9'),
   description: safeText(0, 160).default('Custom pillar.'),
 });
 
-const habitSchema = z.object({
+export const habitSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 100),
   pillar: z.string().regex(SAFE_ID_REGEX),
@@ -83,7 +84,7 @@ const exerciseSchema = z.object({
   unit: z.enum(['reps', 'sec', 'min', 'kg']).default('reps'),
 });
 
-const workoutSchema = z.object({
+export const workoutSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 100),
   category: z.enum(['calisthenics', 'yoga']),
@@ -96,7 +97,7 @@ const workoutSchema = z.object({
   notes: safeText(0, 400).optional(),
 });
 
-const milestoneSchema = z
+export const milestoneSchema = z
   .object({
     id: z.string().regex(SAFE_ID_REGEX),
     title: safeText(1, 100).optional(),
@@ -109,7 +110,7 @@ const milestoneSchema = z
     done: m.done,
   }));
 
-const goalSchema = z.object({
+export const goalSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 100),
   pillar: z.string().regex(SAFE_ID_REGEX),
@@ -119,7 +120,7 @@ const goalSchema = z.object({
   status: z.enum(['active', 'completed']).default('active'),
 });
 
-const benchmarkSchema = z.object({
+export const benchmarkSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   pillar: z.string().regex(SAFE_ID_REGEX),
   metric: safeText(1, 100),
@@ -129,7 +130,7 @@ const benchmarkSchema = z.object({
   actionStep: safeText(0, 160).default(''),
 });
 
-const settingsSchema = z.object({
+export const settingsSchema = z.object({
   displayName: safeText(1, 60).optional(),
   handle: safeText(1, 40).optional(),
   squadName: safeText(1, 50).optional(),
@@ -142,7 +143,7 @@ const settingsSchema = z.object({
   compactSidebar: z.boolean().default(false),
 });
 
-const todoSchema = z.object({
+export const todoSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 140),
   horizon: z.enum(['daily', 'weekly', 'monthly', 'yearly', 'lifetime']).default('daily'),
@@ -150,9 +151,66 @@ const todoSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
   done: z.boolean().default(false),
   dueDate: z.string().regex(ISO_DATE_REGEX).optional(),
-  scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  scheduledTime: z.string().regex(TIME_24H_REGEX).optional(),
   notes: safeText(0, 300).optional(),
 });
+
+export const todoPatchSchema = z.object({
+  title: safeText(1, 140).optional(),
+  horizon: z.enum(['daily', 'weekly', 'monthly', 'yearly', 'lifetime']).optional(),
+  pillar: z.string().regex(SAFE_ID_REGEX).optional(),
+  priority: z.enum(['low', 'medium', 'high']).optional(),
+  done: z.boolean().optional(),
+  dueDate: z.union([z.string().regex(ISO_DATE_REGEX), z.literal(''), z.null()]).optional(),
+  scheduledTime: z.union([z.string().regex(TIME_24H_REGEX), z.literal(''), z.null()]).optional(),
+  notes: z.union([safeText(0, 300), z.null()]).optional(),
+});
+
+export const reorderIdsSchema = z.object({
+  orderedIds: z.array(z.string().regex(SAFE_ID_REGEX)).min(1).max(1000),
+});
+
+export const carryForwardTodosSchema = z.object({
+  fromDate: z.string().regex(ISO_DATE_REGEX),
+  toDate: z.string().regex(ISO_DATE_REGEX),
+});
+
+export const clearCompletedTodosSchema = z.object({
+  horizon: z.enum(['daily', 'weekly', 'monthly', 'yearly', 'lifetime']).optional(),
+  dateKey: z.string().regex(ISO_DATE_REGEX).optional(),
+});
+
+export const habitPatchSchema = z.object({
+  title: safeText(1, 100).optional(),
+  pillar: z.string().regex(SAFE_ID_REGEX).optional(),
+  targetDaysPerWeek: z.coerce.number().int().min(1).max(7).optional(),
+  cue: z.union([safeText(0, 60), z.null()]).optional(),
+});
+
+export const habitToggleDateSchema = z.object({
+  dateKey: z.string().regex(ISO_DATE_REGEX),
+  mode: z.enum(['complete', 'miss']),
+  active: z.boolean(),
+});
+
+export const habitCheckAllSchema = z.object({
+  dateKey: z.string().regex(ISO_DATE_REGEX),
+});
+
+export const goalPatchSchema = z.object({
+  title: safeText(1, 100).optional(),
+  pillar: z.string().regex(SAFE_ID_REGEX).optional(),
+  targetDate: z.string().regex(ISO_DATE_REGEX).optional(),
+  milestones: z.array(milestoneSchema).max(30).optional(),
+});
+
+export const benchmarkPatchSchema = z.object({
+  current: z.coerce.number().min(0).max(100000).optional(),
+  target: z.coerce.number().min(1).max(100000).optional(),
+  actionStep: safeText(0, 160).optional(),
+});
+
+export const settingsPatchSchema = settingsSchema.partial();
 
 export const workspaceSchema = z.object({
   state: z.object({

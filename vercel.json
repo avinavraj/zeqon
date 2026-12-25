@@ -15,7 +15,7 @@
       "buildCommand": "npm run build",
       "functions": {
         "api/index.js": {
-          "includeFiles": "dist/app.js"
+          "includeFiles": "{dist/app.js,sql/**}"
         }
       }
     }

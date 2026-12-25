@@ -2,6 +2,7 @@ import './lib/env';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { isDbConfigured, query } from './lib/db';
+import { logEvent, requestTelemetry } from './lib/logger';
 import {
   createRateLimiter,
   getAllowedOrigins,
@@ -13,11 +14,13 @@ import { squadRouter } from './routes/squad';
 import { leaderboardRouter } from './routes/leaderboard';
 import { storageRouter } from './routes/storage';
 import { realtimeRouter } from './routes/realtime';
+import { entitiesRouter } from './routes/entities';
 
 export const app = express();
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use(requestTelemetry);
 app.use(securityHeaders);
 
 app.use(
@@ -34,8 +37,8 @@ app.use(
       callback(new Error('Origin not allowed by CORS'));
     },
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id'],
   })
 );
 
@@ -74,6 +77,7 @@ app.use('/api/realtime', realtimeRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/squad', squadRouter);
 app.use('/api/leaderboard', leaderboardRouter);
+app.use('/api', entitiesRouter);
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'Endpoint not found.' });
@@ -88,7 +92,10 @@ app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Re
     res.status(413).json({ error: 'Payload exceeds allowed size limit.' });
     return;
   }
-  console.error('Unhandled server error:', err?.message || err);
+  logEvent('error', 'unhandled_error', {
+    requestId: _req.requestId,
+    message: err?.message || String(err),
+  });
   res.status(err?.status || 500).json({ error: 'Internal server error.' });
 });
 

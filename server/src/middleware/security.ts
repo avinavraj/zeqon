@@ -91,41 +91,97 @@ export function createRateLimiter(options: {
   max: number;
   keyPrefix: string;
 }) {
-  const hits = new Map<string, number[]>();
+  const memoryHits = new Map<string, number[]>();
 
-  return (req: Request, res: Response, next: NextFunction): void => {
+  const checkMemoryLimit = (key: string): { limited: boolean; remaining: number; retryAfterSec: number } => {
     const now = Date.now();
     const cutoff = now - options.windowMs;
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const key = `${options.keyPrefix}:${ip}`;
-
-    const recent = (hits.get(key) ?? []).filter((ts) => ts > cutoff);
+    const recent = (memoryHits.get(key) ?? []).filter((ts) => ts > cutoff);
     if (recent.length >= options.max) {
       const oldest = recent[0] ?? now;
-      const retryAfterSec = Math.max(1, Math.ceil((oldest + options.windowMs - now) / 1000));
-      res.setHeader('Retry-After', String(retryAfterSec));
+      return {
+        limited: true,
+        remaining: 0,
+        retryAfterSec: Math.max(1, Math.ceil((oldest + options.windowMs - now) / 1000)),
+      };
+    }
+    recent.push(now);
+    memoryHits.set(key, recent);
+    if (memoryHits.size > 5000) {
+      for (const [k, timestamps] of memoryHits.entries()) {
+        if (!timestamps.some((t) => t > cutoff)) {
+          memoryHits.delete(k);
+        }
+      }
+    }
+    return {
+      limited: false,
+      remaining: Math.max(0, options.max - recent.length),
+      retryAfterSec: 0,
+    };
+  };
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const key = `${options.keyPrefix}:${ip}`;
+    const windowSec = Math.max(1, Math.ceil(options.windowMs / 1000));
+
+    if (isDbConfigured()) {
+      try {
+        const result = await query<{ hits: number; ttl_sec: number }>(
+          `INSERT INTO rate_limit_buckets (bucket_key, hits, reset_at)
+           VALUES ($1, 1, NOW() + make_interval(secs => $2::int))
+           ON CONFLICT (bucket_key) DO UPDATE SET
+             hits = CASE
+               WHEN rate_limit_buckets.reset_at <= NOW() THEN 1
+               ELSE rate_limit_buckets.hits + 1
+             END,
+             reset_at = CASE
+               WHEN rate_limit_buckets.reset_at <= NOW()
+                 THEN NOW() + make_interval(secs => $2::int)
+               ELSE rate_limit_buckets.reset_at
+             END
+           RETURNING hits, GREATEST(1, CEIL(EXTRACT(EPOCH FROM (reset_at - NOW()))))::int AS ttl_sec`,
+          [key, windowSec]
+        );
+
+        if (Math.random() < 0.02) {
+          query('DELETE FROM rate_limit_buckets WHERE reset_at < NOW() - INTERVAL \'5 minutes\'').catch(() => {});
+        }
+
+        const row = result.rows[0];
+        if (row) {
+          if (row.hits > options.max) {
+            res.setHeader('Retry-After', String(row.ttl_sec));
+            res.setHeader('X-RateLimit-Remaining', '0');
+            res.status(429).json({
+              error: 'Too many requests. Please slow down and try again shortly.',
+            });
+            return;
+          }
+          res.setHeader(
+            'X-RateLimit-Remaining',
+            String(Math.max(0, options.max - row.hits))
+          );
+          next();
+          return;
+        }
+      } catch {
+        // Fall back to process-local memory limiter if Postgres is momentarily unreachable
+      }
+    }
+
+    const mem = checkMemoryLimit(key);
+    if (mem.limited) {
+      res.setHeader('Retry-After', String(mem.retryAfterSec));
+      res.setHeader('X-RateLimit-Remaining', '0');
       res.status(429).json({
         error: 'Too many requests. Please slow down and try again shortly.',
       });
       return;
     }
 
-    recent.push(now);
-    hits.set(key, recent);
-
-    // Opportunistic cleanup so memory stays bounded
-    if (hits.size > 5000) {
-      for (const [k, timestamps] of hits.entries()) {
-        if (!timestamps.some((t) => t > cutoff)) {
-          hits.delete(k);
-        }
-      }
-    }
-
-    res.setHeader(
-      'X-RateLimit-Remaining',
-      String(Math.max(0, options.max - recent.length))
-    );
+    res.setHeader('X-RateLimit-Remaining', String(mem.remaining));
     next();
   };
 }

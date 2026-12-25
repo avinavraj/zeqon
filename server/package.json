@@ -9,6 +9,7 @@
     "dev": "tsx watch src/localEntry.ts",
     "build": "tsc --noEmit && esbuild src/zeqonApp.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/app.js && esbuild src/localEntry.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js",
     "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx src/scripts/migrate.ts",
     "start": "node dist/index.js"
   },
   "dependencies": {
