@@ -1,0 +1,627 @@
+import type { z } from 'zod';
+import { ensureSchema, getPool, query } from '../lib/db';
+import type { workspaceSchema } from '../lib/validation';
+import {
+  EPOCH_START_KEY,
+  FIXED_GOAL_XP,
+  FIXED_HABIT_XP,
+  getFixedWorkoutXp,
+} from '../../../shared/constants';
+import {
+  computeStreakFromDates,
+  getRolling7Days,
+  toDateKey,
+  tomorrowDateKey,
+} from '../../../shared/dateUtils';
+import { clampEpochDate } from './leaderboardService';
+import { buildSquadFriends } from './squadService';
+
+type WorkspacePayload = z.infer<typeof workspaceSchema>['state'];
+
+export async function loadWorkspace(uid: string) {
+  await ensureSchema();
+  const [
+    uRes,
+    setRes,
+    habRes,
+    logRes,
+    missRes,
+    woRes,
+    goalRes,
+    benchRes,
+    todoRes,
+    squadData,
+  ] = await Promise.all([
+    query<{ display_name: string; handle: string }>(
+      'SELECT display_name, handle FROM users WHERE id = $1',
+      [uid]
+    ),
+    query<{
+      theme: string;
+      daily_xp_target: number;
+      primary_practice: string;
+      active_pillars: string[];
+      pillar_configs: Record<string, unknown>;
+      nudge_notifications: boolean;
+      compact_sidebar: boolean;
+    }>('SELECT * FROM user_settings WHERE user_id = $1', [uid]),
+    query<{
+      id: string;
+      title: string;
+      pillar: string;
+      xp: number;
+      target_days_per_week: number;
+      cue: string | null;
+      created_dt: string;
+    }>(
+      `SELECT id, title, pillar, xp, target_days_per_week, cue,
+              COALESCE(
+                TO_CHAR(created_date, 'YYYY-MM-DD'),
+                TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+              ) AS created_dt
+       FROM habits WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
+      [uid]
+    ),
+    query<{ habit_id: string; dt: string }>(
+      `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_logs WHERE user_id = $1 AND completed_date >= $2`,
+      [uid, EPOCH_START_KEY]
+    ),
+    query<{ habit_id: string; dt: string }>(
+      `SELECT habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_misses WHERE user_id = $1 AND missed_date >= $2`,
+      [uid, EPOCH_START_KEY]
+    ),
+    query<{
+      id: string;
+      title: string;
+      category: string;
+      pillar: string;
+      date_iso: string;
+      duration_min: number;
+      intensity: string;
+      xp_earned: number;
+      exercises: unknown[];
+      notes: string | null;
+    }>(
+      `SELECT id, title, category, pillar, TO_CHAR(date_iso, 'YYYY-MM-DD') AS date_iso,
+              duration_min, intensity, xp_earned, exercises, notes
+       FROM workouts WHERE user_id = $1 AND date_iso >= $2 ORDER BY date_iso DESC, created_at DESC`,
+      [uid, EPOCH_START_KEY]
+    ),
+    query<{
+      id: string;
+      title: string;
+      pillar: string;
+      target_date: string;
+      xp_reward: number;
+      milestones: unknown[];
+      status: string;
+    }>(
+      `SELECT id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_date,
+              xp_reward, milestones, status
+       FROM goals WHERE user_id = $1 ORDER BY created_at DESC`,
+      [uid]
+    ),
+    query<{
+      id: string;
+      pillar: string;
+      metric: string;
+      unit: string;
+      current_value: number;
+      target_value: number;
+      action_step: string;
+    }>(
+      `SELECT id, pillar, metric, unit, current_value, target_value, action_step
+       FROM benchmarks WHERE user_id = $1 ORDER BY created_at DESC`,
+      [uid]
+    ),
+    query<{
+      id: string;
+      title: string;
+      horizon: string;
+      pillar: string;
+      priority: string;
+      done: boolean;
+      due_date: string | null;
+      notes: string | null;
+    }>(
+      `SELECT id, title, horizon, pillar, priority, done,
+              TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date, notes
+       FROM todos WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
+      [uid]
+    ),
+    buildSquadFriends(uid),
+  ]);
+
+  const userRow = uRes.rows[0];
+  const setRow = setRes.rows[0];
+  const logsByHabit = new Map<string, string[]>();
+  for (const l of logRes.rows) {
+    const arr = logsByHabit.get(l.habit_id) ?? [];
+    arr.push(l.dt);
+    logsByHabit.set(l.habit_id, arr);
+  }
+
+  const missesByHabit = new Map<string, string[]>();
+  for (const m of missRes.rows) {
+    const arr = missesByHabit.get(m.habit_id) ?? [];
+    arr.push(m.dt);
+    missesByHabit.set(m.habit_id, arr);
+  }
+
+  const r7 = getRolling7Days();
+  const tKey = toDateKey();
+
+  const habits = habRes.rows.map((h) => {
+    const dates = (logsByHabit.get(h.id) ?? []).sort();
+    const completedSet = new Set(dates);
+    const missedDates = (missesByHabit.get(h.id) ?? [])
+      .filter((d) => !completedSet.has(d))
+      .sort();
+    const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
+    return {
+      id: h.id,
+      title: h.title,
+      pillar: h.pillar,
+      xp: FIXED_HABIT_XP,
+      targetDaysPerWeek: h.target_days_per_week,
+      cue: h.cue || undefined,
+      completedDates: dates,
+      missedDates,
+      createdAt,
+      completedToday: dates.includes(tKey),
+      missedToday: missedDates.includes(tKey),
+      history7d: r7.map((d) => dates.includes(d.key)),
+      streak: computeStreakFromDates(dates),
+    };
+  });
+
+  const workouts = woRes.rows.map((w) => ({
+    id: w.id,
+    title: w.title,
+    category: w.category,
+    pillar: w.pillar,
+    dateISO: w.date_iso,
+    durationMin: w.duration_min,
+    intensity: w.intensity,
+    xpEarned: getFixedWorkoutXp(w.intensity),
+    exercises: Array.isArray(w.exercises) ? w.exercises : [],
+    notes: w.notes || undefined,
+  }));
+
+  const goals = goalRes.rows.map((g) => {
+    const ms = Array.isArray(g.milestones)
+      ? (g.milestones as Array<{ done?: boolean }>)
+      : [];
+    const allDone = ms.length > 0 && ms.every((m) => Boolean(m?.done));
+    return {
+      id: g.id,
+      title: g.title,
+      pillar: g.pillar,
+      targetDate: g.target_date,
+      xpReward: FIXED_GOAL_XP,
+      milestones: Array.isArray(g.milestones) ? g.milestones : [],
+      status: allDone ? 'completed' : 'active',
+    };
+  });
+
+  const benchmarks = benchRes.rows.map((b) => ({
+    id: b.id,
+    pillar: b.pillar,
+    metric: b.metric,
+    unit: b.unit,
+    current: b.current_value,
+    target: b.target_value,
+    actionStep: b.action_step,
+  }));
+
+  const todos = todoRes.rows.map((t) => ({
+    id: t.id,
+    title: t.title,
+    horizon: t.horizon,
+    pillar: t.pillar,
+    priority: t.priority,
+    done: Boolean(t.done),
+    dueDate: t.due_date || undefined,
+    notes: t.notes || undefined,
+  }));
+
+  return {
+    squad: squadData.squad,
+    state: {
+      baseXp: 0,
+      baseMonthlyXp: 0,
+      baseWeeklyXp: 0,
+      baseStreak: 0,
+      nudgedFriendIds: [],
+      habits,
+      workouts,
+      goals,
+      benchmarks,
+      todos,
+      friends: squadData.friends,
+      settings: {
+        displayName: userRow?.display_name ?? '',
+        handle: userRow?.handle ?? '',
+        squadName: squadData.squad?.name ?? 'Solo Mode',
+        theme: setRow?.theme ?? 'dark',
+        dailyXpTarget: setRow?.daily_xp_target ?? 240,
+        primaryPractice: setRow?.primary_practice ?? 'both',
+        activePillars: setRow?.active_pillars ?? [
+          'physical',
+          'mental',
+          'business',
+          'skill',
+          'discipline',
+          'productivity',
+        ],
+        pillarConfigs: setRow?.pillar_configs ?? {},
+        nudgeNotifications: setRow?.nudge_notifications ?? true,
+        compactSidebar: setRow?.compact_sidebar ?? false,
+      },
+    },
+  };
+}
+
+export async function saveWorkspace(
+  uid: string,
+  fallbackUser: { displayName: string; handle: string },
+  state: WorkspacePayload
+): Promise<{ status: 200; syncedAt: string } | { status: 403; error: string }> {
+  await ensureSchema();
+  const client = await getPool().connect();
+
+  try {
+    await client.query('BEGIN');
+
+    // Block cross-tenant ID collisions / IDOR attempts
+    const checks: Array<[string, string[]]> = [
+      ['habits', state.habits.map((h) => h.id)],
+      ['workouts', state.workouts.map((w) => w.id)],
+      ['goals', state.goals.map((g) => g.id)],
+      ['benchmarks', state.benchmarks.map((b) => b.id)],
+      ['todos', state.todos.map((t) => t.id)],
+    ].filter((pair): pair is [string, string[]] => pair[1].length > 0);
+
+    for (const [table, ids] of checks) {
+      const foreign = await client.query<{ id: string }>(
+        `SELECT id FROM ${table} WHERE id = ANY($1::text[]) AND user_id <> $2 LIMIT 1`,
+        [ids, uid]
+      );
+      if (foreign.rows.length > 0) {
+        await client.query('ROLLBACK');
+        return { status: 403, error: 'Forbidden resource identifier.' };
+      }
+    }
+
+    const s = state.settings;
+    if (s?.displayName || s?.handle) {
+      await client.query(
+        'UPDATE users SET display_name = $1, handle = $2 WHERE id = $3',
+        [
+          s.displayName || fallbackUser.displayName,
+          s.handle || fallbackUser.handle,
+          uid,
+        ]
+      );
+    }
+
+    if (s?.squadName && s.squadName !== 'Solo Mode') {
+      await client.query(
+        `UPDATE squads SET name = $1
+         WHERE id IN (
+           SELECT squad_id FROM squad_members WHERE user_id = $2 AND role = 'owner'
+         )`,
+        [s.squadName, uid]
+      );
+    }
+
+    if (s) {
+      await client.query(
+        `INSERT INTO user_settings (
+           user_id, theme, daily_xp_target, primary_practice,
+           active_pillars, pillar_configs, nudge_notifications, compact_sidebar, updated_at
+         ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,NOW())
+         ON CONFLICT (user_id) DO UPDATE SET
+           theme = EXCLUDED.theme,
+           daily_xp_target = EXCLUDED.daily_xp_target,
+           primary_practice = EXCLUDED.primary_practice,
+           active_pillars = EXCLUDED.active_pillars,
+           pillar_configs = EXCLUDED.pillar_configs,
+           nudge_notifications = EXCLUDED.nudge_notifications,
+           compact_sidebar = EXCLUDED.compact_sidebar,
+           updated_at = NOW()`,
+        [
+          uid,
+          s.theme,
+          s.dailyXpTarget,
+          s.primaryPractice,
+          JSON.stringify(s.activePillars),
+          JSON.stringify(s.pillarConfigs),
+          s.nudgeNotifications,
+          s.compactSidebar,
+        ]
+      );
+    }
+
+    // Lock existing habit created_date server-side so client cannot rewrite history to dodge penalties
+    const existingHabitsRes = await client.query<{
+      id: string;
+      created_dt: string;
+    }>(
+      `SELECT id,
+              COALESCE(
+                TO_CHAR(created_date, 'YYYY-MM-DD'),
+                TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+              ) AS created_dt
+       FROM habits WHERE user_id = $1`,
+      [uid]
+    );
+    const existingHabitDates = new Map(
+      existingHabitsRes.rows.map((r) => [r.id, r.created_dt])
+    );
+
+    for (const table of [
+      'habit_misses',
+      'habit_logs',
+      'workouts',
+      'goals',
+      'benchmarks',
+      'todos',
+      'habits',
+    ] as const) {
+      await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
+    }
+
+    const defaultCreated = toDateKey();
+    const maxDate = tomorrowDateKey();
+
+    if (state.habits.length > 0) {
+      const habitCreatedDates = state.habits.map((h) => {
+        const existingDt = existingHabitDates.get(h.id);
+        if (existingDt) {
+          return clampEpochDate(existingDt, EPOCH_START_KEY, maxDate);
+        }
+        return clampEpochDate(h.createdAt, defaultCreated, maxDate);
+      });
+
+      await client.query(
+        `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date)
+         SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order, t.created_date
+         FROM UNNEST(
+           $1::text[],
+           $3::text[],
+           $4::text[],
+           $5::int[],
+           $6::int[],
+           $7::text[],
+           $8::int[],
+           $9::date[]
+         ) AS t(id, title, pillar, xp, target_days, cue, sort_order, created_date)`,
+        [
+          state.habits.map((h) => h.id),
+          uid,
+          state.habits.map((h) => h.title),
+          state.habits.map((h) => h.pillar),
+          state.habits.map(() => FIXED_HABIT_XP),
+          state.habits.map((h) => h.targetDaysPerWeek),
+          state.habits.map((h) => h.cue || null),
+          state.habits.map((_, idx) => idx),
+          habitCreatedDates,
+        ]
+      );
+
+      const logHabitIds: string[] = [];
+      const logDates: string[] = [];
+      const seenLogs = new Set<string>();
+      const missHabitIds: string[] = [];
+      const missDates: string[] = [];
+      const seenMisses = new Set<string>();
+
+      state.habits.forEach((h, idx) => {
+        const completedForHabit = new Set<string>();
+        for (const dt of h.completedDates) {
+          if (dt < EPOCH_START_KEY || dt > maxDate) continue;
+          const key = `${h.id}:${dt}`;
+          if (seenLogs.has(key)) continue;
+          seenLogs.add(key);
+          completedForHabit.add(dt);
+          logHabitIds.push(h.id);
+          logDates.push(dt);
+        }
+
+        const startFloor =
+          habitCreatedDates[idx] > EPOCH_START_KEY
+            ? habitCreatedDates[idx]
+            : EPOCH_START_KEY;
+        for (const dt of h.missedDates ?? []) {
+          if (dt < startFloor || dt > maxDate || completedForHabit.has(dt)) {
+            continue;
+          }
+          const key = `${h.id}:${dt}`;
+          if (seenMisses.has(key)) continue;
+          seenMisses.add(key);
+          missHabitIds.push(h.id);
+          missDates.push(dt);
+        }
+      });
+
+      if (logHabitIds.length > 0) {
+        await client.query(
+          `INSERT INTO habit_logs (habit_id, user_id, completed_date)
+           SELECT t.habit_id, $2, t.dt
+           FROM UNNEST($1::text[], $3::date[]) AS t(habit_id, dt)
+           ON CONFLICT DO NOTHING`,
+          [logHabitIds, uid, logDates]
+        );
+      }
+      if (missHabitIds.length > 0) {
+        await client.query(
+          `INSERT INTO habit_misses (habit_id, user_id, missed_date)
+           SELECT t.habit_id, $2, t.dt
+           FROM UNNEST($1::text[], $3::date[]) AS t(habit_id, dt)
+           ON CONFLICT DO NOTHING`,
+          [missHabitIds, uid, missDates]
+        );
+      }
+    }
+
+    const validWorkouts = state.workouts.filter(
+      (w) => w.dateISO >= EPOCH_START_KEY && w.dateISO <= maxDate
+    );
+    if (validWorkouts.length > 0) {
+      await client.query(
+        `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
+         SELECT t.id, $2, t.title, t.category, t.pillar, t.date_iso, t.duration_min, t.intensity, t.xp_earned, t.exercises, t.notes
+         FROM UNNEST(
+           $1::text[],
+           $3::text[],
+           $4::text[],
+           $5::text[],
+           $6::date[],
+           $7::int[],
+           $8::text[],
+           $9::int[],
+           $10::jsonb[],
+           $11::text[]
+         ) AS t(id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)`,
+        [
+          validWorkouts.map((w) => w.id),
+          uid,
+          validWorkouts.map((w) => w.title),
+          validWorkouts.map((w) => w.category),
+          validWorkouts.map((w) => w.pillar),
+          validWorkouts.map((w) => w.dateISO),
+          validWorkouts.map((w) => w.durationMin),
+          validWorkouts.map((w) => w.intensity),
+          validWorkouts.map((w) => getFixedWorkoutXp(w.intensity)),
+          validWorkouts.map((w) => JSON.stringify(w.exercises)),
+          validWorkouts.map((w) => w.notes || null),
+        ]
+      );
+    }
+
+    if (state.goals.length > 0) {
+      await client.query(
+        `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status)
+         SELECT t.id, $2, t.title, t.pillar, t.target_date, t.xp_reward, t.milestones, t.status
+         FROM UNNEST(
+           $1::text[],
+           $3::text[],
+           $4::text[],
+           $5::date[],
+           $6::int[],
+           $7::jsonb[],
+           $8::text[]
+         ) AS t(id, title, pillar, target_date, xp_reward, milestones, status)`,
+        [
+          state.goals.map((g) => g.id),
+          uid,
+          state.goals.map((g) => g.title),
+          state.goals.map((g) => g.pillar),
+          state.goals.map((g) => g.targetDate),
+          state.goals.map(() => FIXED_GOAL_XP),
+          state.goals.map((g) => JSON.stringify(g.milestones)),
+          state.goals.map((g) =>
+            g.milestones.length > 0 && g.milestones.every((m) => m.done)
+              ? 'completed'
+              : 'active'
+          ),
+        ]
+      );
+    }
+
+    if (state.benchmarks.length > 0) {
+      await client.query(
+        `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step)
+         SELECT t.id, $2, t.pillar, t.metric, t.unit, t.current_value, t.target_value, t.action_step
+         FROM UNNEST(
+           $1::text[],
+           $3::text[],
+           $4::text[],
+           $5::text[],
+           $6::double precision[],
+           $7::double precision[],
+           $8::text[]
+         ) AS t(id, pillar, metric, unit, current_value, target_value, action_step)`,
+        [
+          state.benchmarks.map((b) => b.id),
+          uid,
+          state.benchmarks.map((b) => b.pillar),
+          state.benchmarks.map((b) => b.metric),
+          state.benchmarks.map((b) => b.unit),
+          state.benchmarks.map((b) => b.current),
+          state.benchmarks.map((b) => b.target),
+          state.benchmarks.map((b) => b.actionStep),
+        ]
+      );
+    }
+
+    if (state.todos.length > 0) {
+      await client.query(
+        `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, notes, sort_order)
+         SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.notes, t.sort_order
+         FROM UNNEST(
+           $1::text[],
+           $3::text[],
+           $4::text[],
+           $5::text[],
+           $6::text[],
+           $7::boolean[],
+           $8::date[],
+           $9::text[],
+           $10::int[]
+         ) AS t(id, title, horizon, pillar, priority, done, due_date, notes, sort_order)`,
+        [
+          state.todos.map((t) => t.id),
+          uid,
+          state.todos.map((t) => t.title),
+          state.todos.map((t) => t.horizon),
+          state.todos.map((t) => t.pillar),
+          state.todos.map((t) => t.priority),
+          state.todos.map((t) => t.done),
+          state.todos.map((t) => t.dueDate || null),
+          state.todos.map((t) => t.notes || null),
+          state.todos.map((_, idx) => idx),
+        ]
+      );
+    }
+
+    await client.query('COMMIT');
+    return { status: 200, syncedAt: new Date().toISOString() };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
+  await ensureSchema();
+  const client = await getPool().connect();
+  const today = toDateKey();
+  try {
+    await client.query('BEGIN');
+    for (const table of [
+      'habit_misses',
+      'habit_logs',
+      'workouts',
+      'goals',
+      'benchmarks',
+    ] as const) {
+      await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
+    }
+    await client.query(
+      'UPDATE habits SET created_date = $1 WHERE user_id = $2',
+      [today, uid]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

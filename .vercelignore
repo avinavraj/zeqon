@@ -1,0 +1,14 @@
+# Prevent local secrets, env files, DB scripts, and backups from ever entering Vercel uploads
+.env
+.env.*
+!.env.example
+.neon
+vercel-env.txt
+*.log
+.DS_Store
+.git
+node_modules
+dist
+server/sql
+backups
+zeqon-backups

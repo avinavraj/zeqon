@@ -5,8 +5,8 @@ import {
   type SealedLiveQuery,
 } from '@neon/realtime/client';
 import { RealtimeProvider, useLiveQuery } from '@neon/realtime-react';
-import { useZeqon } from '../context/ZeqonContext';
-import { LiveNudgeRow, realtimeApi } from '../lib/api';
+import { useZeqon } from '../../context/ZeqonContext';
+import { LiveNudgeRow, realtimeApi } from '../../services/api';
 
 const NudgeSubscriber: React.FC<{
   sealedQuery: SealedLiveQuery<LiveNudgeRow>;

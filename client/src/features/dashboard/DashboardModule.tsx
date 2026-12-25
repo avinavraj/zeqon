@@ -4,9 +4,9 @@ import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import {
   DistributionPieChart,
   WeeklyExecutionBarChart,
-} from '../charts/DashboardCharts';
-import { GlossIcon } from '../icons/GlossIcon';
-import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
+} from './DashboardCharts';
+import { GlossIcon } from '../../components/icons/GlossIcon';
+import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 
 export const DashboardModule: React.FC<{
   onNavigate: (id: ModuleId) => void;

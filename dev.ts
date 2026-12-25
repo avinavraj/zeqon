@@ -1,11 +1,11 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 
-const children = [
+const children: ChildProcess[] = [
   spawn('npm', ['--prefix', 'server', 'run', 'dev'], { stdio: 'inherit' }),
   spawn('npm', ['--prefix', 'client', 'run', 'dev'], { stdio: 'inherit' }),
 ];
 
-function shutdown(signal = 'SIGTERM') {
+function shutdown(signal: NodeJS.Signals = 'SIGTERM'): void {
   for (const child of children) {
     if (child.exitCode === null) {
       child.kill(signal);

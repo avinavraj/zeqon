@@ -1,41 +1,41 @@
 import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
-import { AuthPage } from './components/AuthPage';
-import { CommandPalette } from './components/CommandPalette';
-import { NeonRealtimeSync } from './components/NeonRealtimeSync';
+import { AuthPage } from './features/auth/AuthPage';
+import { CommandPalette } from './components/layout/CommandPalette';
+import { NeonRealtimeSync } from './components/realtime/NeonRealtimeSync';
 import { GlossIcon } from './components/icons/GlossIcon';
 import { ZeqonLogo } from './components/icons/ZeqonLogo';
-import { Sidebar } from './components/Sidebar';
-import { DashboardModule } from './components/modules/DashboardModule';
+import { Sidebar } from './components/layout/Sidebar';
+import { DashboardModule } from './features/dashboard/DashboardModule';
 import { ZeqonProvider, useZeqon } from './context/ZeqonContext';
 import { ModuleId } from './types/zeqon';
 
 const TodosModule = lazy(() =>
-  import('./components/modules/TodosModule').then((m) => ({ default: m.TodosModule }))
+  import('./features/todos/TodosModule').then((m) => ({ default: m.TodosModule }))
 );
 const HabitsModule = lazy(() =>
-  import('./components/modules/HabitsModule').then((m) => ({ default: m.HabitsModule }))
+  import('./features/habits/HabitsModule').then((m) => ({ default: m.HabitsModule }))
 );
 const WorkoutsModule = lazy(() =>
-  import('./components/modules/WorkoutsModule').then((m) => ({ default: m.WorkoutsModule }))
+  import('./features/workouts/WorkoutsModule').then((m) => ({ default: m.WorkoutsModule }))
 );
 const GoalsModule = lazy(() =>
-  import('./components/modules/GoalsModule').then((m) => ({ default: m.GoalsModule }))
+  import('./features/goals/GoalsModule').then((m) => ({ default: m.GoalsModule }))
 );
 const GapsModule = lazy(() =>
-  import('./components/modules/GapsModule').then((m) => ({ default: m.GapsModule }))
+  import('./features/gaps/GapsModule').then((m) => ({ default: m.GapsModule }))
 );
 const LeaderboardModule = lazy(() =>
-  import('./components/modules/LeaderboardModule').then((m) => ({
+  import('./features/leaderboard/LeaderboardModule').then((m) => ({
     default: m.LeaderboardModule,
   }))
 );
 const AchievementsModule = lazy(() =>
-  import('./components/modules/AchievementsModule').then((m) => ({
+  import('./features/achievements/AchievementsModule').then((m) => ({
     default: m.AchievementsModule,
   }))
 );
 const SettingsModule = lazy(() =>
-  import('./components/modules/SettingsModule').then((m) => ({
+  import('./features/settings/SettingsModule').then((m) => ({
     default: m.SettingsModule,
   }))
 );

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { FIXED_HABIT_XP, useZeqon } from '../../context/ZeqonContext';
 import { DEFAULT_PILLAR_CONFIGS } from '../../data/seedData';
-import { storageApi } from '../../lib/api';
+import { storageApi } from '../../services/api';
 import { LifePillar } from '../../types/zeqon';
-import { GlossIcon } from '../icons/GlossIcon';
-import { ModuleHeader } from '../ui/Primitives';
-import { ScenicThemeToggle, TactileToggle } from '../ui/TactileControls';
+import { GlossIcon } from '../../components/icons/GlossIcon';
+import { ModuleHeader } from '../../components/ui/Primitives';
+import { ScenicThemeToggle, TactileToggle } from '../../components/ui/TactileControls';
 
 function readFileBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

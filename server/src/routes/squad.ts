@@ -1,0 +1,164 @@
+import { Router, type Request, type Response } from 'express';
+import { ensureSchema, query } from '../lib/db';
+import {
+  createSquadSchema,
+  joinSquadSchema,
+  nudgeSchema,
+} from '../lib/validation';
+import { createRateLimiter, requireAuth } from '../middleware/security';
+import {
+  buildSquadFriends,
+  createNewSquad,
+  joinSquadByInvite,
+  leaveCurrentSquad,
+} from '../services/squadService';
+
+export const squadRouter = Router();
+
+squadRouter.use(requireAuth);
+
+const squadMutationLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  keyPrefix: 'squad-mutate',
+});
+
+const nudgeLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 20,
+  keyPrefix: 'squad-nudge',
+});
+
+squadRouter.get('/', async (req: Request, res: Response) => {
+  try {
+    await ensureSchema();
+    const squadData = await buildSquadFriends(req.user!.id);
+    res.json(squadData);
+  } catch (err) {
+    console.error('Load squad error:', err);
+    res.status(500).json({ error: 'Failed to load squad standings.' });
+  }
+});
+
+squadRouter.post(
+  '/join',
+  squadMutationLimiter,
+  async (req: Request, res: Response) => {
+    const parsed = joinSquadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invite code is required.',
+      });
+      return;
+    }
+
+    try {
+      const result = await joinSquadByInvite(
+        req.user!.id,
+        parsed.data.inviteCode
+      );
+      if ('error' in result) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.status(result.status).json(result.data);
+    } catch (err) {
+      console.error('Join squad error:', err);
+      res.status(500).json({ error: 'Failed to join squad.' });
+    }
+  }
+);
+
+squadRouter.post(
+  '/create',
+  squadMutationLimiter,
+  async (req: Request, res: Response) => {
+    const parsed = createSquadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error:
+          parsed.error.issues[0]?.message ||
+          'Squad name must be 2-50 characters.',
+      });
+      return;
+    }
+
+    try {
+      const result = await createNewSquad(req.user!.id, parsed.data.name);
+      if ('error' in result) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.status(result.status).json(result.data);
+    } catch (err) {
+      console.error('Create squad error:', err);
+      res.status(500).json({ error: 'Failed to create squad.' });
+    }
+  }
+);
+
+squadRouter.post(
+  '/leave',
+  squadMutationLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      const squadData = await leaveCurrentSquad(req.user!.id);
+      res.json(squadData);
+    } catch (err) {
+      console.error('Leave squad error:', err);
+      res.status(500).json({ error: 'Failed to leave squad.' });
+    }
+  }
+);
+
+squadRouter.post(
+  '/nudge',
+  nudgeLimiter,
+  async (req: Request, res: Response) => {
+    const uid = req.user!.id;
+    const parsed = nudgeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid recipient user ID.' });
+      return;
+    }
+
+    const { toUserId } = parsed.data;
+    if (toUserId === uid) {
+      res.status(400).json({ error: 'Cannot nudge yourself.' });
+      return;
+    }
+
+    try {
+      const sharedRes = await query<{ shared: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM squad_members a
+           JOIN squad_members b ON a.squad_id = b.squad_id
+           WHERE a.user_id = $1 AND b.user_id = $2
+         ) AS shared`,
+        [uid, toUserId]
+      );
+      if (!sharedRes.rows[0]?.shared) {
+        res.status(403).json({
+          error: 'You can only nudge members of your active squad.',
+        });
+        return;
+      }
+
+      const result = await query<{ id: string; txid: string }>(
+        `INSERT INTO squad_nudges (from_user_id, to_user_id)
+         VALUES ($1, $2)
+         RETURNING id, pg_current_xact_id()::text AS txid`,
+        [uid, toUserId]
+      );
+      res.json({
+        ok: true,
+        id: result.rows[0]?.id,
+        txid: result.rows[0]?.txid,
+      });
+    } catch (err) {
+      console.error('Squad nudge error:', err);
+      res.status(500).json({ error: 'Failed to send squad nudge.' });
+    }
+  }
+);

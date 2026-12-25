@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
-import { workspaceApi } from '../../lib/api';
+import { workspaceApi } from '../../services/api';
 import { SquadMember } from '../../types/zeqon';
-import { GlossBadge, GlossIcon } from '../icons/GlossIcon';
-import { ModuleHeader, ProgressTrack } from '../ui/Primitives';
+import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
+import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 
 type LeaderboardScope = 'squad' | 'all';
 type SortMode = 'totalXp' | 'monthlyXp' | 'weeklyXp' | 'streakDays';

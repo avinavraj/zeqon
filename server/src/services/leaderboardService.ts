@@ -1,0 +1,497 @@
+import { ensureSchema, getPool } from '../lib/db';
+import { getPresignedUrl, isStorageConfigured } from '../lib/storage';
+import {
+  EPOCH_START_KEY,
+  FIXED_GOAL_XP,
+  FIXED_HABIT_MISS_XP,
+  FIXED_HABIT_XP,
+  FIXED_MILESTONE_XP,
+  getFixedWorkoutXp,
+  SQUAD_CROWN_BONUS_XP,
+} from '../../../shared/constants';
+import {
+  computeStreakFromDates,
+  getHabitEffectiveMissDates,
+  getRolling7Days,
+  toDateKey,
+  toMonthKey,
+} from '../../../shared/dateUtils';
+import {
+  computePillarScores,
+  detectSelfGaps,
+  evaluateNonCrownBonusXp,
+} from '../../../shared/scoring';
+import type {
+  Goal,
+  Habit,
+  SelfGapBenchmark,
+  SquadMember,
+  WorkoutSession,
+} from '../../../shared/types';
+
+export interface LeaderboardUserRow {
+  id: string;
+  display_name: string;
+  handle: string;
+  avatar_key: string | null;
+}
+
+export function clampEpochDate(
+  raw: string | undefined | null,
+  fallback: string,
+  maxDateKey: string
+): string {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return fallback >= EPOCH_START_KEY ? fallback : EPOCH_START_KEY;
+  }
+  const lower = raw < EPOCH_START_KEY ? EPOCH_START_KEY : raw;
+  return lower > maxDateKey ? maxDateKey : lower;
+}
+
+function groupByUser<T extends { user_id: string }>(
+  items: T[]
+): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const list = map.get(item.user_id);
+    if (list) list.push(item);
+    else map.set(item.user_id, [item]);
+  }
+  return map;
+}
+
+export async function buildMemberStatsForUsers(
+  rows: LeaderboardUserRow[],
+  currentUserId: string,
+  formatLastAction: (opts: {
+    lastWorkout: { title: string; intensity: string } | undefined;
+    totalXp: number;
+  }) => string
+): Promise<SquadMember[]> {
+  if (rows.length === 0) return [];
+
+  const userIds = rows.map((r) => r.id);
+  const tKey = toDateKey();
+  const monthPrefix = toMonthKey();
+  const rolling = getRolling7Days();
+  const weekKeys = new Set(rolling.map((d) => d.key));
+  const windowDays = Math.max(1, weekKeys.size);
+  const storageReady = isStorageConfigured();
+
+  await ensureSchema();
+  const client = await getPool().connect();
+
+  let habRows: Array<{
+    user_id: string;
+    id: string;
+    title: string;
+    xp: number;
+    pillar: string;
+    target_days_per_week: number;
+    cue: string | null;
+    created_dt: string;
+  }>;
+  let logRows: Array<{ user_id: string; habit_id: string; dt: string }>;
+  let missRows: Array<{ user_id: string; habit_id: string; dt: string }>;
+  let woRows: Array<{
+    user_id: string;
+    id: string;
+    title: string;
+    category: 'calisthenics' | 'yoga';
+    pillar: string;
+    intensity: 'moderate' | 'high' | 'max';
+    duration_min: number;
+    dt: string;
+  }>;
+  let goalRows: Array<{
+    user_id: string;
+    id: string;
+    title: string;
+    pillar: string;
+    target_dt: string;
+    xp_reward: number;
+    status: string;
+    milestones: Array<{ id?: string; title?: string; done?: boolean }>;
+  }>;
+  let benchRows: Array<{
+    user_id: string;
+    id: string;
+    pillar: string;
+    metric: string;
+    unit: string;
+    current_value: number;
+    target_value: number;
+    action_step: string;
+  }>;
+  let setRows: Array<{
+    user_id: string;
+    daily_xp_target: number;
+    pillar_configs: Record<string, unknown>;
+  }>;
+  let sqMemRows: Array<{ user_id: string; squad_id: string }>;
+
+  try {
+    habRows = (
+      await client.query(
+        `SELECT user_id, id, title, xp, pillar, target_days_per_week, cue,
+                COALESCE(
+                  TO_CHAR(created_date, 'YYYY-MM-DD'),
+                  TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+                ) AS created_dt
+         FROM habits WHERE user_id = ANY($1::uuid[])`,
+        [userIds]
+      )
+    ).rows;
+    logRows = (
+      await client.query(
+        `SELECT user_id, habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+         FROM habit_logs WHERE user_id = ANY($1::uuid[]) AND completed_date >= $2`,
+        [userIds, EPOCH_START_KEY]
+      )
+    ).rows;
+    missRows = (
+      await client.query(
+        `SELECT user_id, habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
+         FROM habit_misses WHERE user_id = ANY($1::uuid[]) AND missed_date >= $2`,
+        [userIds, EPOCH_START_KEY]
+      )
+    ).rows;
+    woRows = (
+      await client.query(
+        `SELECT user_id, id, title, category, pillar, intensity, duration_min,
+                TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt
+         FROM workouts WHERE user_id = ANY($1::uuid[]) ORDER BY date_iso DESC`,
+        [userIds]
+      )
+    ).rows;
+    goalRows = (
+      await client.query(
+        `SELECT user_id, id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_dt,
+                xp_reward, status, milestones
+         FROM goals WHERE user_id = ANY($1::uuid[])`,
+        [userIds]
+      )
+    ).rows;
+    benchRows = (
+      await client.query(
+        `SELECT user_id, id, pillar, metric, unit, current_value, target_value, action_step
+         FROM benchmarks WHERE user_id = ANY($1::uuid[])`,
+        [userIds]
+      )
+    ).rows;
+    setRows = (
+      await client.query(
+        `SELECT user_id, daily_xp_target, pillar_configs
+         FROM user_settings WHERE user_id = ANY($1::uuid[])`,
+        [userIds]
+      )
+    ).rows;
+    sqMemRows = (
+      await client.query(
+        `SELECT user_id, squad_id
+         FROM squad_members WHERE user_id = ANY($1::uuid[])`,
+        [userIds]
+      )
+    ).rows;
+  } finally {
+    client.release();
+  }
+
+  const avatarUrls = await Promise.all(
+    rows.map((m) =>
+      m.avatar_key && storageReady
+        ? getPresignedUrl(m.avatar_key, 3600).catch(() => null)
+        : Promise.resolve(null)
+    )
+  );
+
+  const habitsByUser = groupByUser(habRows);
+  const logsByUser = groupByUser(logRows);
+  const missesByUser = groupByUser(missRows);
+  const workoutsByUser = groupByUser(woRows);
+  const goalsByUser = groupByUser(goalRows);
+  const benchmarksByUser = groupByUser(benchRows);
+  const settingsByUser = new Map(setRows.map((s) => [s.user_id, s]));
+  const squadIdByUser = new Map(sqMemRows.map((s) => [s.user_id, s.squad_id]));
+  const colors = ['#2081f9', '#f99820', '#09264a'];
+
+  const computed = rows.map((m, idx) => {
+    const rawHabits = habitsByUser.get(m.id) ?? [];
+    const userLogs = logsByUser.get(m.id) ?? [];
+    const userMisses = missesByUser.get(m.id) ?? [];
+    const rawWorkouts = workoutsByUser.get(m.id) ?? [];
+    const rawGoals = goalsByUser.get(m.id) ?? [];
+    const rawBenchmarks = benchmarksByUser.get(m.id) ?? [];
+    const userSet = settingsByUser.get(m.id);
+
+    const logsByHabit = new Map<string, string[]>();
+    for (const row of userLogs) {
+      const list = logsByHabit.get(row.habit_id);
+      if (list) list.push(row.dt);
+      else logsByHabit.set(row.habit_id, [row.dt]);
+    }
+
+    const missesByHabit = new Map<string, string[]>();
+    for (const row of userMisses) {
+      const list = missesByHabit.get(row.habit_id);
+      if (list) list.push(row.dt);
+      else missesByHabit.set(row.habit_id, [row.dt]);
+    }
+
+    const allDates: string[] = [];
+    let habitTotalXp = 0;
+    let habitMonthXp = 0;
+    let habitWeekXp = 0;
+    let todayHabitXp = 0;
+    let weekChecks = 0;
+
+    const habits: Habit[] = rawHabits.map((h) => {
+      const completed = (logsByHabit.get(h.id) ?? []).filter(
+        (d) => d >= EPOCH_START_KEY
+      );
+      const explicitMisses = (missesByHabit.get(h.id) ?? []).filter(
+        (d) => d >= EPOCH_START_KEY
+      );
+      const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
+      const effectiveMisses = getHabitEffectiveMissDates({
+        completedDates: completed,
+        missedDates: explicitMisses,
+        createdAt,
+        todayKey: tKey,
+      });
+
+      if (completed.includes(tKey)) todayHabitXp += FIXED_HABIT_XP;
+      if (effectiveMisses.includes(tKey)) todayHabitXp -= FIXED_HABIT_MISS_XP;
+
+      for (const dt of completed) {
+        allDates.push(dt);
+        habitTotalXp += FIXED_HABIT_XP;
+        if (dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_XP;
+        if (weekKeys.has(dt)) {
+          habitWeekXp += FIXED_HABIT_XP;
+          weekChecks++;
+        }
+      }
+
+      for (const dt of effectiveMisses) {
+        habitTotalXp -= FIXED_HABIT_MISS_XP;
+        if (dt.startsWith(monthPrefix)) habitMonthXp -= FIXED_HABIT_MISS_XP;
+        if (weekKeys.has(dt)) habitWeekXp -= FIXED_HABIT_MISS_XP;
+      }
+
+      return {
+        id: h.id,
+        title: h.title,
+        pillar: h.pillar,
+        xp: FIXED_HABIT_XP,
+        streak: computeStreakFromDates(completed),
+        targetDaysPerWeek: h.target_days_per_week ?? 6,
+        completedToday: completed.includes(tKey),
+        missedToday: effectiveMisses.includes(tKey),
+        completedDates: completed,
+        missedDates: explicitMisses,
+        createdAt,
+        history7d: rolling.map((d) => completed.includes(d.key)),
+        cue: h.cue ?? undefined,
+      };
+    });
+
+    const workouts: WorkoutSession[] = rawWorkouts
+      .filter((w) => w.dt >= EPOCH_START_KEY)
+      .map((w) => ({
+        id: w.id,
+        title: w.title,
+        category: w.category,
+        pillar: w.pillar,
+        dateISO: w.dt,
+        durationMin: w.duration_min || 0,
+        intensity: w.intensity,
+        xpEarned: getFixedWorkoutXp(w.intensity),
+        exercises: [],
+      }));
+
+    const workoutTotalXp = workouts.reduce((s, w) => s + w.xpEarned, 0);
+    const workoutMonthXp = workouts
+      .filter((w) => w.dateISO.startsWith(monthPrefix))
+      .reduce((s, w) => s + w.xpEarned, 0);
+    const workoutWeekXp = workouts
+      .filter((w) => weekKeys.has(w.dateISO))
+      .reduce((s, w) => s + w.xpEarned, 0);
+    const todayWorkoutXp = workouts
+      .filter((w) => w.dateISO === tKey)
+      .reduce((s, w) => s + w.xpEarned, 0);
+
+    const goals: Goal[] = rawGoals.map((g) => {
+      const ms = Array.isArray(g.milestones)
+        ? g.milestones.map((x, i) => ({
+            id: String(x.id || `ms-${i}`),
+            title: String(x.title || 'Milestone'),
+            done: Boolean(x.done),
+          }))
+        : [];
+      const doneCount = ms.filter((x) => x.done).length;
+      const completed = ms.length > 0 && doneCount === ms.length;
+      return {
+        id: g.id,
+        title: g.title,
+        pillar: g.pillar,
+        targetDate: g.target_dt,
+        xpReward: FIXED_GOAL_XP,
+        milestones: ms,
+        status: completed ? 'completed' : 'active',
+      };
+    });
+
+    const goalXp = goals.reduce((s, g) => {
+      const doneCount = g.milestones.filter((x) => x.done).length;
+      return (
+        s +
+        doneCount * FIXED_MILESTONE_XP +
+        (g.status === 'completed' ? FIXED_GOAL_XP : 0)
+      );
+    }, 0);
+
+    const benchmarks: SelfGapBenchmark[] = rawBenchmarks.map((b) => ({
+      id: b.id,
+      pillar: b.pillar,
+      metric: b.metric,
+      unit: b.unit,
+      current: b.current_value,
+      target: b.target_value,
+      actionStep: b.action_step,
+    }));
+
+    const baseTotalXp = habitTotalXp + workoutTotalXp + goalXp;
+    const baseMonthlyXp = habitMonthXp + workoutMonthXp + goalXp;
+    const weeklyXp = habitWeekXp + workoutWeekXp;
+    const todayXp = todayHabitXp + todayWorkoutXp;
+    const streakDays = computeStreakFromDates(allDates);
+
+    const detectedGaps = detectSelfGaps({
+      habits,
+      benchmarks,
+      workouts,
+      weekKeys,
+      windowDays,
+    });
+
+    const pillarConfigCount =
+      userSet?.pillar_configs && typeof userSet.pillar_configs === 'object'
+        ? Object.keys(userSet.pillar_configs).length
+        : 0;
+    const pillarCount = Math.max(1, pillarConfigCount > 0 ? pillarConfigCount : 6);
+    const dailyXpTarget = Math.max(1, userSet?.daily_xp_target ?? 240);
+
+    const nonCrownBonus = evaluateNonCrownBonusXp({
+      habits,
+      workouts,
+      goals,
+      benchmarks,
+      userStreak: streakDays,
+      userXp: baseTotalXp,
+      todayXp,
+      dailyXpTarget,
+      detectedGapCount: detectedGaps.length,
+      pillarCount,
+    });
+
+    const nonCrownXp = baseTotalXp + nonCrownBonus;
+    const habitRatePct =
+      habits.length > 0
+        ? Math.min(
+            100,
+            Math.round((weekChecks / (habits.length * windowDays)) * 100)
+          )
+        : 0;
+
+    const pillarIds = Array.from(
+      new Set<string>([
+        'physical',
+        'mental',
+        'business',
+        'skill',
+        'discipline',
+        'productivity',
+        ...(userSet?.pillar_configs && typeof userSet.pillar_configs === 'object'
+          ? Object.keys(userSet.pillar_configs)
+          : []),
+        ...habits.map((h) => h.pillar),
+        ...benchmarks.map((b) => b.pillar),
+        ...workouts.map((w) => w.pillar),
+      ])
+    );
+
+    const pillarScores = computePillarScores({
+      pillarIds,
+      habits,
+      benchmarks,
+      workouts,
+      weekKeys,
+      windowDays,
+    });
+
+    const initials = m.display_name
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('')
+      .slice(0, 2);
+
+    return {
+      idx,
+      m,
+      squadId: squadIdByUser.get(m.id) ?? m.id,
+      baseTotalXp,
+      baseMonthlyXp,
+      weeklyXp,
+      nonCrownBonus,
+      nonCrownXp,
+      streakDays,
+      workoutsThisWeek: workouts.filter((w) => weekKeys.has(w.dateISO)).length,
+      habitRatePct,
+      pillarScores,
+      lastWo: workouts[0],
+      initials: initials || 'ZQ',
+    };
+  });
+
+  // Pass 2: determine each squad's top non-crown XP leader for Squad #1 Crown
+  const squadTopXp = new Map<string, number>();
+  for (const c of computed) {
+    if (c.baseTotalXp <= 0) continue;
+    const prev = squadTopXp.get(c.squadId);
+    if (prev === undefined || c.nonCrownXp > prev) {
+      squadTopXp.set(c.squadId, c.nonCrownXp);
+    }
+  }
+
+  return computed.map((c) => {
+    const crownBonus =
+      c.baseTotalXp > 0 && squadTopXp.get(c.squadId) === c.nonCrownXp
+        ? SQUAD_CROWN_BONUS_XP
+        : 0;
+    const achievementBonusXp =
+      c.baseTotalXp > 0 ? c.nonCrownBonus + crownBonus : 0;
+    const totalXp = c.baseTotalXp + achievementBonusXp;
+    const monthlyXp = c.baseMonthlyXp + achievementBonusXp;
+
+    return {
+      id: c.m.id,
+      name: c.m.display_name,
+      handle: c.m.handle,
+      avatarInitials: c.initials,
+      avatarUrl: avatarUrls[c.idx] ?? null,
+      accentColor: colors[c.idx % colors.length],
+      isCurrentUser: c.m.id === currentUserId,
+      totalXp,
+      monthlyXp,
+      weeklyXp: c.weeklyXp,
+      nonCrownXp: c.nonCrownXp,
+      streakDays: c.streakDays,
+      workoutsThisWeek: c.workoutsThisWeek,
+      habitRatePct: c.habitRatePct,
+      lastAction: formatLastAction({ lastWorkout: c.lastWo, totalXp }),
+      pillarScores: c.pillarScores,
+    };
+  });
+}

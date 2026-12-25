@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useZeqon } from '../../context/ZeqonContext';
 import { AchievementCategory } from '../../types/zeqon';
-import { GlossBadge, GlossIcon } from '../icons/GlossIcon';
-import { ModuleHeader, ProgressTrack } from '../ui/Primitives';
+import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
+import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 
 const CATEGORIES: Array<{ id: 'all' | AchievementCategory; label: string }> = [
   { id: 'all', label: 'All' },

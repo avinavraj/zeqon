@@ -1,9 +1,9 @@
 import React from 'react';
-import { getRankTitle, useZeqon } from '../context/ZeqonContext';
-import { ModuleId } from '../types/zeqon';
-import { GlossIcon } from './icons/GlossIcon';
-import { GlossIconName } from './icons/glosslineData';
-import { ZeqonLogo } from './icons/ZeqonLogo';
+import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
+import { ModuleId } from '../../types/zeqon';
+import { GlossIcon } from '../icons/GlossIcon';
+import { GlossIconName } from '../icons/glosslineData';
+import { ZeqonLogo } from '../icons/ZeqonLogo';
 
 interface NavItem {
   id: ModuleId;

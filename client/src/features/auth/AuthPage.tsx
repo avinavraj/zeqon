@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AuthThemeMode, useZeqon } from '../context/ZeqonContext';
-import { ApiError } from '../lib/api';
-import { GlossIcon } from './icons/GlossIcon';
-import { ZeqonLogo } from './icons/ZeqonLogo';
+import { AuthThemeMode, useZeqon } from '../../context/ZeqonContext';
+import { ApiError } from '../../services/api';
+import { GlossIcon } from '../../components/icons/GlossIcon';
+import { ZeqonLogo } from '../../components/icons/ZeqonLogo';
 
 type TabMode = 'login' | 'signup';
 

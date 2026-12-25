@@ -1,5 +1,8 @@
-import { LifePillar, PillarConfig, PillarMeta, ZeqonState } from '../types/zeqon';
+import { DEFAULT_PILLAR_CONFIGS } from '../../../shared/constants';
+import { LifePillar, PillarMeta, ZeqonState } from '../types/zeqon';
 import { toDateKey } from '../utils/dateUtils';
+
+export { DEFAULT_PILLAR_CONFIGS };
 
 function daysAgoKey(n: number): string {
   const now = new Date();
@@ -15,45 +18,6 @@ function makeDates(flags: boolean[]): string[] {
   }
   return out;
 }
-
-export const DEFAULT_PILLAR_CONFIGS: Record<LifePillar, PillarConfig> = {
-  physical: {
-    label: 'Physical',
-    shortLabel: 'PHYS',
-    color: '#2081f9',
-    description: 'Strength, calisthenics, yoga, sleep & energy.',
-  },
-  mental: {
-    label: 'Mental',
-    shortLabel: 'MIND',
-    color: '#63a7fc',
-    description: 'Clarity, mindfulness, stress resilience & focus.',
-  },
-  business: {
-    label: 'Career',
-    shortLabel: 'CARE',
-    color: '#f99820',
-    description: 'Work craft, leverage, leadership & career velocity.',
-  },
-  skill: {
-    label: 'Skill Mastery',
-    shortLabel: 'SKIL',
-    color: '#7b8796',
-    description: 'Deliberate practice, craft depth & learning hours.',
-  },
-  discipline: {
-    label: 'Discipline',
-    shortLabel: 'DISC',
-    color: '#2081f9',
-    description: 'Non-negotiables, morning protocol & impulse control.',
-  },
-  productivity: {
-    label: 'Productivity',
-    shortLabel: 'PROD',
-    color: '#64748b',
-    description: 'Deep work blocks, zero-distraction output & execution.',
-  },
-};
 
 export const PILLARS: Record<LifePillar, PillarMeta> = {
   physical: { id: 'physical', ...DEFAULT_PILLAR_CONFIGS.physical, glow: 'rgba(32, 129, 249, 0.14)' },

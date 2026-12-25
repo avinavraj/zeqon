@@ -1,8 +1,8 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { useZeqon } from '../context/ZeqonContext';
-import { ModuleId } from '../types/zeqon';
-import { GlossIcon } from './icons/GlossIcon';
-import { GlossIconName } from './icons/glosslineData';
+import { useZeqon } from '../../context/ZeqonContext';
+import { ModuleId } from '../../types/zeqon';
+import { GlossIcon } from '../icons/GlossIcon';
+import { GlossIconName } from '../icons/glosslineData';
 
 interface CommandItem {
   id: string;

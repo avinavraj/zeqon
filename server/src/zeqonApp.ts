@@ -8,7 +8,9 @@ import {
   securityHeaders,
 } from './middleware/security';
 import { authRouter } from './routes/auth';
-import { apiRouter } from './routes/api';
+import { workspaceRouter } from './routes/workspace';
+import { squadRouter } from './routes/squad';
+import { leaderboardRouter } from './routes/leaderboard';
 import { storageRouter } from './routes/storage';
 import { realtimeRouter } from './routes/realtime';
 
@@ -59,9 +61,7 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   }
   res.json({
     ok: true,
-    service: 'zeqon-api',
     database: {
-      configured: isDbConfigured(),
       connected: dbReachable,
     },
     timestamp: new Date().toISOString(),
@@ -71,7 +71,9 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 app.use('/api/auth', authRouter);
 app.use('/api/storage', storageRouter);
 app.use('/api/realtime', realtimeRouter);
-app.use('/api', apiRouter);
+app.use('/api/workspace', workspaceRouter);
+app.use('/api/squad', squadRouter);
+app.use('/api/leaderboard', leaderboardRouter);
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'Endpoint not found.' });

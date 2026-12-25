@@ -6,8 +6,8 @@ import {
   TodoItem,
   TodoPriority,
 } from '../../types/zeqon';
-import { GlossIcon } from '../icons/GlossIcon';
-import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
+import { GlossIcon } from '../../components/icons/GlossIcon';
+import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 
 const HORIZONS: Array<{
   id: TodoHorizon;

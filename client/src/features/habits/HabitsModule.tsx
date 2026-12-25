@@ -13,8 +13,8 @@ import {
   toDateKey,
   toMonthKey,
 } from '../../utils/dateUtils';
-import { GlossIcon } from '../icons/GlossIcon';
-import { ModuleHeader, PillarBadge, ProgressTrack } from '../ui/Primitives';
+import { GlossIcon } from '../../components/icons/GlossIcon';
+import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 
 export const HabitsModule: React.FC = () => {
   const {

@@ -21,6 +21,7 @@ import {
   signupSchema,
 } from '../lib/validation';
 import { createRateLimiter, requireAuth } from '../middleware/security';
+import { DEFAULT_PILLAR_CONFIGS } from '../../../shared/constants';
 
 export const authRouter = Router();
 
@@ -32,45 +33,6 @@ const authLimiter = createRateLimiter({
   max: 25,
   keyPrefix: 'auth',
 });
-
-const DEFAULT_PILLAR_CONFIGS = {
-  physical: {
-    label: 'Physical',
-    shortLabel: 'PHYS',
-    color: '#2081f9',
-    description: 'Strength, calisthenics, yoga, sleep & energy.',
-  },
-  mental: {
-    label: 'Mental',
-    shortLabel: 'MIND',
-    color: '#63a7fc',
-    description: 'Clarity, mindfulness, stress resilience & focus.',
-  },
-  business: {
-    label: 'Career',
-    shortLabel: 'CARE',
-    color: '#f99820',
-    description: 'Work craft, leverage, leadership & career velocity.',
-  },
-  skill: {
-    label: 'Skill Mastery',
-    shortLabel: 'SKIL',
-    color: '#7b8796',
-    description: 'Deliberate practice, craft depth & learning hours.',
-  },
-  discipline: {
-    label: 'Discipline',
-    shortLabel: 'DISC',
-    color: '#2081f9',
-    description: 'Non-negotiables, morning protocol & impulse control.',
-  },
-  productivity: {
-    label: 'Productivity',
-    shortLabel: 'PROD',
-    color: '#64748b',
-    description: 'Deep work blocks, zero-distraction output & execution.',
-  },
-};
 
 function makeInviteCode(): string {
   return crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 8);

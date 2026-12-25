@@ -207,6 +207,10 @@ export const workspaceApi = {
       method: 'PUT',
       body: { state },
     }),
+  resetProgress: () =>
+    request<{ ok: boolean }>('/api/workspace/reset-progress', {
+      method: 'POST',
+    }),
   joinSquad: (inviteCode: string) =>
     request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/join', {
       method: 'POST',

@@ -4,7 +4,7 @@
   "private": true,
   "description": "Zeqon — Holistic self-transformation SaaS powered by Neon (Postgres, Object Storage, Realtime)",
   "scripts": {
-    "dev": "node dev.mjs",
+    "dev": "./server/node_modules/.bin/tsx dev.ts",
     "dev:client": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
     "build": "npm --prefix server run build && npm --prefix client run build",

@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { getFixedWorkoutXp, useZeqon } from '../../context/ZeqonContext';
 import { ExerciseEntry, WorkoutSession } from '../../types/zeqon';
-import { GlossIcon } from '../icons/GlossIcon';
-import { ModuleHeader, PillarBadge } from '../ui/Primitives';
+import { GlossIcon } from '../../components/icons/GlossIcon';
+import { ModuleHeader, PillarBadge } from '../../components/ui/Primitives';
 
 export const WorkoutsModule: React.FC = () => {
   const {

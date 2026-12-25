@@ -1,0 +1,82 @@
+import { Router, type Request, type Response } from 'express';
+import { workspaceSchema } from '../lib/validation';
+import { createRateLimiter, requireAuth } from '../middleware/security';
+import {
+  loadWorkspace,
+  resetUserProgressKeepHabits,
+  saveWorkspace,
+} from '../services/workspaceService';
+
+export const workspaceRouter = Router();
+
+workspaceRouter.use(requireAuth);
+
+const workspaceWriteLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyPrefix: 'workspace-write',
+});
+
+workspaceRouter.get('/', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.id;
+    const data = await loadWorkspace(uid);
+    if (!data.state.settings.displayName) {
+      data.state.settings.displayName = req.user!.displayName;
+    }
+    if (!data.state.settings.handle) {
+      data.state.settings.handle = req.user!.handle;
+    }
+    res.json(data);
+  } catch (err) {
+    console.error('Load workspace error:', err);
+    res.status(500).json({ error: 'Failed to load workspace.' });
+  }
+});
+
+workspaceRouter.put(
+  '/',
+  workspaceWriteLimiter,
+  async (req: Request, res: Response) => {
+    const parsed = workspaceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid workspace payload.',
+      });
+      return;
+    }
+
+    try {
+      const result = await saveWorkspace(
+        req.user!.id,
+        {
+          displayName: req.user!.displayName,
+          handle: req.user!.handle,
+        },
+        parsed.data.state
+      );
+      if (result.status !== 200) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json({ ok: true, syncedAt: result.syncedAt });
+    } catch (err) {
+      console.error('Save workspace error:', err);
+      res.status(500).json({ error: 'Failed to sync workspace.' });
+    }
+  }
+);
+
+workspaceRouter.post(
+  '/reset-progress',
+  workspaceWriteLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      await resetUserProgressKeepHabits(req.user!.id);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Reset progress error:', err);
+      res.status(500).json({ error: 'Failed to reset XP progress.' });
+    }
+  }
+);
