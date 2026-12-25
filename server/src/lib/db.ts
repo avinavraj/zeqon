@@ -159,10 +159,12 @@ CREATE TABLE IF NOT EXISTS todos (
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
   done BOOLEAN NOT NULL DEFAULT FALSE,
   due_date DATE,
+  scheduled_time TEXT,
   notes TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS scheduled_time TEXT;
 ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_horizon_check;
 ALTER TABLE todos ADD CONSTRAINT todos_horizon_check CHECK (horizon IN ('daily', 'weekly', 'monthly', 'yearly', 'lifetime'));
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
@@ -268,6 +270,12 @@ export async function ensureSchema(): Promise<void> {
                WHERE table_schema = 'public'
                  AND table_name = 'habits'
                  AND column_name = 'created_date'
+             )
+             AND EXISTS (
+               SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public'
+                 AND table_name = 'todos'
+                 AND column_name = 'scheduled_time'
              )
              AND EXISTS (
                SELECT 1 FROM pg_constraint

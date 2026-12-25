@@ -124,10 +124,18 @@ export async function loadWorkspace(uid: string) {
       priority: string;
       done: boolean;
       due_date: string | null;
+      scheduled_time: string | null;
       notes: string | null;
     }>(
       `SELECT id, title, horizon, pillar, priority, done,
-              TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date, notes
+              COALESCE(
+                TO_CHAR(due_date, 'YYYY-MM-DD'),
+                CASE WHEN horizon = 'daily'
+                  THEN TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+                  ELSE NULL
+                END
+              ) AS due_date,
+              scheduled_time, notes
        FROM todos WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
       [uid]
     ),
@@ -224,6 +232,7 @@ export async function loadWorkspace(uid: string) {
     priority: t.priority,
     done: Boolean(t.done),
     dueDate: t.due_date || undefined,
+    scheduledTime: t.scheduled_time || undefined,
     notes: t.notes || undefined,
   }));
 
@@ -560,8 +569,8 @@ export async function saveWorkspace(
 
     if (state.todos.length > 0) {
       await client.query(
-        `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, notes, sort_order)
-         SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.notes, t.sort_order
+        `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, sort_order)
+         SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.scheduled_time, t.notes, t.sort_order
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -571,8 +580,9 @@ export async function saveWorkspace(
            $7::boolean[],
            $8::date[],
            $9::text[],
-           $10::int[]
-         ) AS t(id, title, horizon, pillar, priority, done, due_date, notes, sort_order)`,
+           $10::text[],
+           $11::int[]
+         ) AS t(id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, sort_order)`,
         [
           state.todos.map((t) => t.id),
           uid,
@@ -582,6 +592,7 @@ export async function saveWorkspace(
           state.todos.map((t) => t.priority),
           state.todos.map((t) => t.done),
           state.todos.map((t) => t.dueDate || null),
+          state.todos.map((t) => t.scheduledTime || null),
           state.todos.map((t) => t.notes || null),
           state.todos.map((_, idx) => idx),
         ]

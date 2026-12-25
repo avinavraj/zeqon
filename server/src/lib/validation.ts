@@ -150,6 +150,7 @@ const todoSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
   done: z.boolean().default(false),
   dueDate: z.string().regex(ISO_DATE_REGEX).optional(),
+  scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   notes: safeText(0, 300).optional(),
 });
 
@@ -159,7 +160,7 @@ export const workspaceSchema = z.object({
     workouts: z.array(workoutSchema).max(500).default([]),
     goals: z.array(goalSchema).max(100).default([]),
     benchmarks: z.array(benchmarkSchema).max(100).default([]),
-    todos: z.array(todoSchema).max(200).default([]),
+    todos: z.array(todoSchema).max(1000).default([]),
     settings: settingsSchema.optional(),
   }),
 });

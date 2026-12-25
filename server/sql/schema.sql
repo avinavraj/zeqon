@@ -165,10 +165,12 @@ CREATE TABLE IF NOT EXISTS todos (
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
   done BOOLEAN NOT NULL DEFAULT FALSE,
   due_date DATE,
+  scheduled_time TEXT,
   notes TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS scheduled_time TEXT;
 ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_horizon_check;
 ALTER TABLE todos ADD CONSTRAINT todos_horizon_check CHECK (horizon IN ('daily', 'weekly', 'monthly', 'yearly', 'lifetime'));
 

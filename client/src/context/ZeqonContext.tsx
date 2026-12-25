@@ -176,7 +176,8 @@ interface ZeqonContextValue {
     visibleIds?: string[]
   ) => void;
   deleteTodo: (id: string) => void;
-  clearCompletedTodos: (horizon?: TodoHorizon) => void;
+  clearCompletedTodos: (horizon?: TodoHorizon, dateKey?: string) => void;
+  carryForwardTodos: (fromDate: string, toDate: string) => void;
   nudgeFriend: (friendId: string) => void;
   updateSettings: (partial: Partial<UserSettings>) => void;
   updatePillarConfig: (id: LifePillar, patch: Partial<PillarConfig>) => void;
@@ -293,6 +294,7 @@ function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
             : 'medium',
         done: Boolean(t.done),
         dueDate: t.dueDate || undefined,
+        scheduledTime: t.scheduledTime || undefined,
         notes: t.notes || undefined,
       }))
     : fresh.todos;
@@ -1265,9 +1267,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const addTodo = (todo: Omit<TodoItem, 'id' | 'done'>) => {
     const cleanTitle = todo.title.trim();
     if (!cleanTitle) return;
+    const resolvedDueDate =
+      todo.dueDate || (todo.horizon === 'daily' ? toDateKey() : undefined);
     const created: TodoItem = {
       ...todo,
       title: cleanTitle,
+      dueDate: resolvedDueDate,
+      scheduledTime: todo.scheduledTime || undefined,
       id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       done: false,
     };
@@ -1275,7 +1281,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...prev,
       todos: [created, ...(prev.todos ?? [])],
     }));
-    notify(`Added ${todo.horizon} task: "${cleanTitle}"`);
+    notify(
+      resolvedDueDate
+        ? `Logged task for ${resolvedDueDate}: "${cleanTitle}"`
+        : `Added ${todo.horizon} task: "${cleanTitle}"`
+    );
   };
 
   const toggleTodo = (id: string) => {
@@ -1343,18 +1353,47 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     }));
   };
 
-  const clearCompletedTodos = (horizon?: TodoHorizon) => {
+  const clearCompletedTodos = (horizon?: TodoHorizon, dateKey?: string) => {
     setState((prev) => ({
       ...prev,
-      todos: (prev.todos ?? []).filter(
-        (t) => !(t.done && (!horizon || t.horizon === horizon))
-      ),
+      todos: (prev.todos ?? []).filter((t) => {
+        if (!t.done) return true;
+        if (dateKey) return t.dueDate !== dateKey;
+        if (horizon) return t.horizon !== horizon;
+        return false;
+      }),
     }));
     notify(
-      horizon
-        ? `Cleared completed ${horizon} tasks`
-        : 'Cleared all completed tasks'
+      dateKey
+        ? `Cleared completed tasks for ${dateKey}`
+        : horizon
+          ? `Cleared completed ${horizon} tasks`
+          : 'Cleared all completed tasks'
     );
+  };
+
+  const carryForwardTodos = (fromDate: string, toDate: string) => {
+    if (!fromDate || !toDate || fromDate === toDate) return;
+    let movedCount = 0;
+    setState((prev) => {
+      const nextTodos = (prev.todos ?? []).map((t) => {
+        if (!t.done && t.dueDate === fromDate) {
+          movedCount += 1;
+          return {
+            ...t,
+            horizon: 'daily' as const,
+            dueDate: toDate,
+          };
+        }
+        return t;
+      });
+      return movedCount > 0 ? { ...prev, todos: nextTodos } : prev;
+    });
+    if (movedCount > 0) {
+      notify(
+        `Moved ${movedCount} open task${movedCount === 1 ? '' : 's'} to ${toDate}`
+      );
+    }
   };
 
   const nudgeFriend = (friendId: string) => {
@@ -1712,6 +1751,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         moveTodo,
         deleteTodo,
         clearCompletedTodos,
+        carryForwardTodos,
         nudgeFriend,
         updateSettings,
         updatePillarConfig,

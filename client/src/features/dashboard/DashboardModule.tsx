@@ -7,6 +7,7 @@ import {
 } from './DashboardCharts';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
+import { toDateKey } from '../../utils/dateUtils';
 
 export const DashboardModule: React.FC<{
   onNavigate: (id: ModuleId) => void;
@@ -42,18 +43,28 @@ export const DashboardModule: React.FC<{
   const [squadErr, setSquadErr] = useState('');
 
   const rank = getRankTitle(userTotalXp);
+  const todayKey = toDateKey();
   const allTodos = state.todos ?? [];
+  const matchesDashboardHorizon = (t: (typeof allTodos)[number], h: TodoHorizon) => {
+    if (t.horizon !== h) return false;
+    if (h === 'daily') {
+      return !t.dueDate || t.dueDate === todayKey;
+    }
+    return true;
+  };
   const horizonTodos = allTodos.filter((t) => {
-    const horizonMatch = t.horizon === todoHorizon;
+    const horizonMatch = matchesDashboardHorizon(t, todoHorizon);
     const pillarMatch = !pinnedPillar || t.pillar === pinnedPillar;
     return horizonMatch && pillarMatch;
   });
+  const byTimeOrder = (a: (typeof allTodos)[number], b: (typeof allTodos)[number]) =>
+    (a.scheduledTime || '99:99').localeCompare(b.scheduledTime || '99:99');
   const sortedHorizonTodos = [
-    ...horizonTodos.filter((t) => !t.done),
-    ...horizonTodos.filter((t) => t.done),
+    ...horizonTodos.filter((t) => !t.done).sort(byTimeOrder),
+    ...horizonTodos.filter((t) => t.done).sort(byTimeOrder),
   ];
   const openCountForHorizon = (h: TodoHorizon) =>
-    allTodos.filter((t) => t.horizon === h && !t.done).length;
+    allTodos.filter((t) => matchesDashboardHorizon(t, h) && !t.done).length;
 
   const handleQuickTodoAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +74,7 @@ export const DashboardModule: React.FC<{
       horizon: todoHorizon,
       priority: 'medium',
       pillar: pinnedPillar ?? 'productivity',
+      dueDate: todoHorizon === 'daily' ? todayKey : undefined,
     });
     setQuickTodoTitle('');
   };
@@ -228,9 +240,12 @@ export const DashboardModule: React.FC<{
                           {task.title}
                         </p>
                         <p className="text-[10px] text-zeqon-subtle capitalize">
+                          {task.scheduledTime ? `${task.scheduledTime} • ` : ''}
                           {pillars[task.pillar]?.label ?? 'General'} •{' '}
                           {task.priority}
-                          {task.dueDate ? ` • ${task.dueDate}` : ''}
+                          {task.dueDate && task.horizon !== 'daily'
+                            ? ` • ${task.dueDate}`
+                            : ''}
                         </p>
                       </div>
                     </div>

@@ -187,6 +187,7 @@ export interface TodoItem {
   priority: TodoPriority;
   done: boolean;
   dueDate?: string;
+  scheduledTime?: string;
   notes?: string;
 }
 
