@@ -63,8 +63,6 @@ export interface WorkspaceResponse {
   state: ZeqonState;
 }
 
-const TOKEN_PLACEHOLDER_UNUSED = ''; // HTTP-only session cookies handle auth; no client token storage
-
 function getApiBase(): string {
   const raw =
     typeof import.meta !== 'undefined' &&
@@ -76,7 +74,6 @@ function getApiBase(): string {
 }
 
 let memoryCsrfToken: string | null = null;
-void TOKEN_PLACEHOLDER_UNUSED;
 
 function readCsrfCookie(): string | null {
   if (typeof document === 'undefined') return null;

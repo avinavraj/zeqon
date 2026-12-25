@@ -185,3 +185,26 @@ export function getHabitEffectiveMissDates(opts: {
 
   return Array.from(missedSet).sort();
 }
+
+/** Parse a local YYYY-MM-DD key into a local Date at midnight */
+export function parseDateKey(dateKey: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+/** Shift a local YYYY-MM-DD key forward or backward by `delta` calendar days */
+export function addDaysToKey(dateKey: string, delta: number): string {
+  const dt = parseDateKey(dateKey);
+  dt.setDate(dt.getDate() + delta);
+  return toDateKey(dt);
+}
+
+/** Format 24-hour HH:MM into 12-hour AM/PM display text */
+export function formatTime12h(hhmm?: string): string {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return '';
+  const [hStr, mStr] = hhmm.split(':');
+  const h24 = Number(hStr);
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${mStr} ${period}`;
+}
