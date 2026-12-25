@@ -8,7 +8,7 @@
     "dev:client": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
     "build": "npm --prefix server run build && npm --prefix client run build",
-    "typecheck": "npm --prefix server run typecheck && npm --prefix client run build",
+    "typecheck": "./server/node_modules/.bin/tsc -p tsconfig.json --noEmit && npm --prefix server run typecheck && npm --prefix client run build",
     "preview": "npm --prefix client run preview"
   },
   "dependencies": {
