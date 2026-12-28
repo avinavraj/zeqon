@@ -1,7 +1,11 @@
 import React, { useMemo } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import { toMonthKey } from '../../../../shared/dateUtils';
-import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
+import {
+  getRankTitle,
+  useZeqonActions,
+  useZeqonData,
+} from '../../app/providers/ZeqonContext';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { GlossIconName } from '../icons/glosslineData';
@@ -47,9 +51,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     currentUserRank,
     detectedGaps,
     achievementStatuses,
-    updateSettings,
     authUser,
-  } = useZeqon();
+  } = useZeqonData();
+  const { updateSettings } = useZeqonActions();
 
   const collapsed = state.settings.compactSidebar;
   const rank = getRankTitle(userTotalXp);

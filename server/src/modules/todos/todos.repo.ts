@@ -9,10 +9,10 @@ export type TodoPatchInput = z.infer<typeof todoPatchSchema>;
 export async function createTodoEntity(
   uid: string,
   todo: TodoInput
-): Promise<{ status: 201 } | { status: 403; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('todos', todo.id, uid))) {
-    return { status: 403, error: 'Resource identifier conflict.' };
+    return { status: 409, error: 'Resource identifier conflict.' };
   }
 
   const resolvedMonthKey =
@@ -24,23 +24,14 @@ export async function createTodoEntity(
         ? resolveMonthKey(todo.monthKey, todo.dueDate)
         : null;
 
-  const upsertRes = await query(
+  const insertRes = await query<{ id: string }>(
     `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)
      VALUES (
        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
        COALESCE((SELECT MIN(sort_order) - 1 FROM todos WHERE user_id = $2), 0)
      )
-     ON CONFLICT (id) DO UPDATE SET
-       title = EXCLUDED.title,
-       horizon = EXCLUDED.horizon,
-       pillar = EXCLUDED.pillar,
-       priority = EXCLUDED.priority,
-       done = EXCLUDED.done,
-       due_date = EXCLUDED.due_date,
-       scheduled_time = EXCLUDED.scheduled_time,
-       notes = EXCLUDED.notes,
-       month_key = EXCLUDED.month_key
-     WHERE todos.user_id = EXCLUDED.user_id`,
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [
       todo.id,
       uid,
@@ -55,8 +46,15 @@ export async function createTodoEntity(
       resolvedMonthKey,
     ]
   );
-  if ((upsertRes.rowCount ?? 0) === 0) {
-    return { status: 403, error: 'Resource identifier conflict.' };
+  if ((insertRes.rowCount ?? 0) === 0) {
+    const existing = await query<{ user_id: string }>(
+      'SELECT user_id FROM todos WHERE id = $1 LIMIT 1',
+      [todo.id]
+    );
+    if (existing.rows[0]?.user_id === uid) {
+      return { status: 200 };
+    }
+    return { status: 409, error: 'Resource identifier conflict.' };
   }
   return { status: 201 };
 }

@@ -5,7 +5,10 @@ import {
   shiftMonthKey,
   toMonthKey,
 } from '../../../../shared/dateUtils';
-import { useZeqon } from '../../app/providers/ZeqonContext';
+import {
+  useZeqonActions,
+  useZeqonData,
+} from '../../app/providers/ZeqonContext';
 import { LifePillar, ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
@@ -16,15 +19,13 @@ interface GapsModuleProps {
 }
 
 export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
+  const { state, pillarList, detectedGaps } = useZeqonData();
   const {
-    state,
-    pillarList,
-    detectedGaps,
     updateBenchmark,
     addBenchmark,
     copyBenchmarksFromMonth,
     deleteBenchmark,
-  } = useZeqon();
+  } = useZeqonActions();
 
   const currentMonthKey = useMemo(() => toMonthKey(), []);
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);

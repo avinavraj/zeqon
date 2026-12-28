@@ -3,7 +3,8 @@ import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
-  useZeqon,
+  useZeqonActions,
+  useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { Habit, LifePillar } from '../../types/zeqon';
 import {
@@ -23,9 +24,8 @@ import { HabitQuickAddBar } from './HabitQuickAddBar';
 import { HabitRow } from './HabitRow';
 
 export const HabitsModule: React.FC = () => {
+  const { state, pillarList } = useZeqonData();
   const {
-    state,
-    pillarList,
     toggleHabitDate,
     toggleHabitMissDate,
     toggleHabitMissToday,
@@ -36,7 +36,7 @@ export const HabitsModule: React.FC = () => {
     reorderHabits,
     moveHabit,
     deleteHabit,
-  } = useZeqon();
+  } = useZeqonActions();
 
   const currentMonthKey = useMemo(() => toMonthKey(), []);
   const todayKey = useMemo(() => toDateKey(), []);

@@ -11,10 +11,10 @@ export type GoalPatchInput = z.infer<typeof goalPatchSchema>;
 export async function createGoalEntity(
   uid: string,
   g: GoalInput
-): Promise<{ status: 201 } | { status: 403; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('goals', g.id, uid))) {
-    return { status: 403, error: 'Resource identifier conflict.' };
+    return { status: 409, error: 'Resource identifier conflict.' };
   }
   const status =
     g.milestones.length > 0 && g.milestones.every((m) => m.done)
@@ -22,9 +22,11 @@ export async function createGoalEntity(
       : 'active';
   const monthKey = resolveMonthKey(g.monthKey);
 
-  await query(
+  const insertRes = await query<{ id: string }>(
     `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [
       g.id,
       uid,
@@ -37,6 +39,16 @@ export async function createGoalEntity(
       monthKey,
     ]
   );
+  if ((insertRes.rowCount ?? 0) === 0) {
+    const existing = await query<{ user_id: string }>(
+      'SELECT user_id FROM goals WHERE id = $1 LIMIT 1',
+      [g.id]
+    );
+    if (existing.rows[0]?.user_id === uid) {
+      return { status: 200 };
+    }
+    return { status: 409, error: 'Resource identifier conflict.' };
+  }
   serverCache.invalidatePrefix('leaderboard:');
   return { status: 201 };
 }

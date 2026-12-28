@@ -52,10 +52,11 @@ import {
   deriveZeqonMetrics,
   type PersonalBest,
 } from '../../lib/deriveMetrics';
-import { WORKSPACE_STORAGE_KEY } from '../../lib/storageKeys';
+import {
+  SETTINGS_STORAGE_KEY,
+  WORKSPACE_STORAGE_KEY,
+} from '../../lib/storageKeys';
 import { hydrateWorkspaceState } from '../../lib/hydrateWorkspace';
-
-const STORAGE_KEY = WORKSPACE_STORAGE_KEY;
 
 export type { AuthMode, AuthThemeMode, PersonalBest, SyncStatus };
 export {
@@ -227,9 +228,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       localStorage.removeItem('zeqon_state_v4');
       localStorage.removeItem('zeqon_guest_mode');
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        return hydrateWorkspaceState(JSON.parse(saved) as Partial<ZeqonState>);
+      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      const savedSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (savedSettings) {
+        const parsed = JSON.parse(savedSettings) as Partial<UserSettings>;
+        return hydrateWorkspaceState({ settings: parsed as UserSettings });
       }
     } catch {
       // ignore corrupted storage
@@ -361,13 +364,16 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     if (authMode !== 'authenticated') return;
     const timer = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(
+          SETTINGS_STORAGE_KEY,
+          JSON.stringify(state.settings)
+        );
       } catch {
         // ignore quota errors
       }
     }, 220);
     return () => clearTimeout(timer);
-  }, [state, authMode]);
+  }, [state.settings, authMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -396,7 +402,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             ? Number((err as { status: number }).status)
             : 0;
         try {
-          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+          localStorage.removeItem(SETTINGS_STORAGE_KEY);
         } catch {
           // ignore storage restrictions
         }
@@ -490,12 +497,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [derived.achievementStatuses, notify]);
 
+  const pillarsRef = useRef(derived.pillars);
+  pillarsRef.current = derived.pillars;
+
   const habitActions = useHabitActions({
     stateRef,
     setState,
     enqueueSync,
     notify,
-    pillars: derived.pillars,
+    pillarsRef,
   });
 
   const plannerActions = usePlannerActions({

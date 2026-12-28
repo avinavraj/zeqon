@@ -1,4 +1,4 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { toDateKey } from '../../../../shared/dateUtils';
 import {
@@ -20,7 +20,10 @@ import type {
   UserSettings,
   ZeqonState,
 } from '../../types/zeqon';
-import { WORKSPACE_STORAGE_KEY } from '../../lib/storageKeys';
+import {
+  SETTINGS_STORAGE_KEY,
+  WORKSPACE_STORAGE_KEY,
+} from '../../lib/storageKeys';
 import { hydrateWorkspaceState } from '../../lib/hydrateWorkspace';
 
 export type AuthMode = 'loading' | 'authenticated' | 'unauthenticated';
@@ -60,6 +63,7 @@ export function useAccountActions(deps: {
     notify,
   } = deps;
 
+  return useMemo(() => {
   const nudgeFriend = (friendId: string) => {
     const friend = stateRef.current.friends.find((f) => f.id === friendId);
     if (!friend) return;
@@ -212,6 +216,12 @@ export function useAccountActions(deps: {
       nudgedFriendIds: [],
     };
     setState(nextState);
+    try {
+      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    } catch {
+      // ignore storage restrictions
+    }
     notify('All personal data cleared — starting fresh at 0 XP');
     enqueueSync(() => workspaceApi.clearAll(), true);
   };
@@ -335,6 +345,7 @@ export function useAccountActions(deps: {
       }
       try {
         localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+        localStorage.removeItem(SETTINGS_STORAGE_KEY);
       } catch {
         // ignore storage restrictions
       }
@@ -411,6 +422,7 @@ export function useAccountActions(deps: {
     await authApi.deleteAccount(payload);
     try {
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      localStorage.removeItem(SETTINGS_STORAGE_KEY);
     } catch {
       // ignore storage restrictions
     }
@@ -443,4 +455,20 @@ export function useAccountActions(deps: {
     createSquad,
     leaveSquad,
   };
+  }, [
+    queryClient,
+    stateRef,
+    setState,
+    authMode,
+    authThemeMode,
+    setAuthMode,
+    setAuthThemeMode,
+    setAuthUser,
+    setSquadInfo,
+    setLiveFriends,
+    setSyncStatus,
+    setLastSyncedAt,
+    enqueueSync,
+    notify,
+  ]);
 }

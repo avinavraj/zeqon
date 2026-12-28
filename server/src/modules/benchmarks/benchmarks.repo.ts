@@ -14,17 +14,29 @@ export type BenchmarkPatchInput = z.infer<typeof benchmarkPatchSchema>;
 export async function createBenchmarkEntity(
   uid: string,
   b: BenchmarkInput
-): Promise<{ status: 201 } | { status: 403; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('benchmarks', b.id, uid))) {
-    return { status: 403, error: 'Resource identifier conflict.' };
+    return { status: 409, error: 'Resource identifier conflict.' };
   }
   const monthKey = resolveMonthKey(b.monthKey);
-  await query(
+  const insertRes = await query<{ id: string }>(
     `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [b.id, uid, b.pillar, b.metric, b.unit, b.current, b.target, b.actionStep, monthKey]
   );
+  if ((insertRes.rowCount ?? 0) === 0) {
+    const existing = await query<{ user_id: string }>(
+      'SELECT user_id FROM benchmarks WHERE id = $1 LIMIT 1',
+      [b.id]
+    );
+    if (existing.rows[0]?.user_id === uid) {
+      return { status: 200 };
+    }
+    return { status: 409, error: 'Resource identifier conflict.' };
+  }
   serverCache.invalidatePrefix('leaderboard:');
   return { status: 201 };
 }

@@ -13,11 +13,11 @@ workoutsRouter.post('/', async (req: Request, res: Response) => {
   }
   try {
     const result = await createWorkoutEntity(req.user!.id, parsed.data);
-    if (result.status !== 201) {
+    if ('error' in result) {
       res.status(result.status).json({ error: result.error });
       return;
     }
-    res.status(201).json({ ok: true, id: parsed.data.id });
+    res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
     console.error('Create workout error:', err);
     res.status(500).json({ error: 'Failed to log workout.' });

@@ -1,4 +1,4 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
   FIXED_GOAL_XP,
   getFixedWorkoutXp,
@@ -29,6 +29,7 @@ export function usePlannerActions(deps: {
 }) {
   const { stateRef, setState, enqueueSync, notify } = deps;
 
+  return useMemo(() => {
   // ---------- Workouts ----------
 
   const addWorkout = (workout: Omit<WorkoutSession, 'id' | 'xpEarned'>) => {
@@ -456,4 +457,5 @@ export function usePlannerActions(deps: {
     clearCompletedTodos,
     carryForwardTodos,
   };
+  }, [stateRef, setState, enqueueSync, notify]);
 }

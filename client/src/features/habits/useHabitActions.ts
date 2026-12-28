@@ -1,4 +1,4 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
   EPOCH_START_KEY,
   FIXED_HABIT_MISS_XP,
@@ -32,10 +32,11 @@ export function useHabitActions(deps: {
   setState: Dispatch<SetStateAction<ZeqonState>>;
   enqueueSync: (op: () => Promise<unknown>, refreshRankings?: boolean) => void;
   notify: (msg: string) => void;
-  pillars: Record<LifePillar, PillarMeta>;
+  pillarsRef: MutableRefObject<Record<LifePillar, PillarMeta>>;
 }) {
   const { stateRef, setState, enqueueSync, notify } = deps;
 
+  return useMemo(() => {
   const toggleHabitDate = (id: string, dateKey: string) => {
     const todayKey = toDateKey();
     const target = stateRef.current.habits.find((h) => h.id === id);
@@ -412,4 +413,5 @@ export function useHabitActions(deps: {
     moveHabit,
     deleteHabit,
   };
+  }, [stateRef, setState, enqueueSync, notify]);
 }

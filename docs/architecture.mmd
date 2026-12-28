@@ -1,0 +1,89 @@
+%%{init: {
+  'theme': 'base',
+  'flowchart': {
+    'curve': 'basis',
+    'nodeSpacing': 32,
+    'rankSpacing': 48,
+    'htmlLabels': true
+  },
+  'themeVariables': {
+    'background': '#0d1117',
+    'primaryColor': '#16202a',
+    'primaryTextColor': '#e6edf3',
+    'primaryBorderColor': '#4ebfb9',
+    'lineColor': '#7b8fa6',
+    'secondaryColor': '#1b2633',
+    'tertiaryColor': '#121820',
+    'clusterBkg': '#111821',
+    'clusterBorder': '#2e4052',
+    'titleColor': '#e6edf3',
+    'edgeLabelBackground': '#0d1117',
+    'fontFamily': 'Inter, system-ui, sans-serif',
+    'fontSize': '13px'
+  }
+}}%%
+flowchart LR
+  subgraph Client["Client · Vite + React 18 (Vercel Edge)"]
+    direction TB
+    UI["<b>Feature Modules</b><br/>Dashboard · Habits · Todos<br/>Workouts · Goals · Gaps<br/>Leaderboard · Profile · Settings"]
+    Pub["<b>Public & Error Routes</b><br/>AuthPage · LegalPage<br/>ErrorPage (ZQN-*)"]
+    SW["<b>Service Worker · sw.js</b><br/>zeqon-shell-v2<br/>(excludes /assets/*)"]
+    subgraph State["ZeqonContext.tsx (Split)"]
+      direction LR
+      DataCtx["<b>Data</b><br/>state · XP · pillars"]
+      ActCtx["<b>Actions</b><br/>habit / planner / account"]
+      StatCtx["<b>Status</b><br/>sync · toast · realtime"]
+    end
+    Sync["<b>enqueueSync</b><br/>serialized queue<br/>1-shot 1.5s retry"]
+    Api["<b>lib/api.ts</b><br/>15s timeout<br/>1-shot CSRF refresh"]
+    LS["<b>localStorage</b><br/>SETTINGS_STORAGE_KEY<br/>(settings only)"]
+    SW -.-> UI
+    UI --> DataCtx
+    UI --> ActCtx
+    UI --> StatCtx
+    ActCtx --> Sync --> Api
+    Pub --> Api
+    DataCtx -.-> LS
+  end
+
+  subgraph Server["Server · Express API (Vercel Serverless)"]
+    direction TB
+    MW["<b>security.ts Middleware</b><br/>CORS · CSP / HSTS · telemetry"]
+    Auth["<b>requireAuth</b><br/>HttpOnly session + triple CSRF<br/>last_seen_at throttled (5m)"]
+    RL["<b>Rate Limiters</b><br/>memory LRU (hot routes)<br/>Postgres (auth / account)"]
+    subgraph Mods["server/src/modules/"]
+      direction TB
+      AuthMod["<b>auth</b> (/api/auth)<br/>async scrypt · atomic lockout<br/>tx DELETE + squad cleanup"]
+      WsMod["<b>workspace</b> (/api/workspace)<br/>10/15m destructive limiter"]
+      EntMod["<b>core entities</b><br/>todos · habits · workouts · goals<br/>benchmarks · settings · pillars<br/>idempotent creates (200 / 409)"]
+      SocMod["<b>social & profile</b><br/>squad · leaderboard · profile<br/>parallel Promise.all · LRU 500<br/>1-pass /api/profile/:handle"]
+      MediaMod["<b>storage & realtime</b><br/>25/15m user upload<br/>60s sealed live queries"]
+    end
+    MW --> Auth --> RL
+    MW --> AuthMod
+    RL --> WsMod
+    RL --> EntMod
+    RL --> SocMod
+    RL --> MediaMod
+  end
+
+  subgraph Infra["Cloud Services & Shared"]
+    direction TB
+    Shared["<b>shared/</b><br/>constants.ts · scoring.ts<br/>dateUtils.ts (IANA timeZone)"]
+    DB[("<b>Neon Postgres</b><br/>TLS · rate_limit_buckets<br/>npm run db:migrate")]
+    S3[("<b>Object Storage (S3)</b><br/>avatars/{userId}/*<br/>magic-byte verified")]
+    RT(("<b>Neon Realtime</b><br/>AES-256-GCM<br/>sealed queries"))
+  end
+
+  Api -->|"HTTPS + Cookie / X-CSRF-Token"| MW
+  AuthMod --> DB
+  WsMod --> DB
+  EntMod --> DB
+  SocMod --> DB
+  MediaMod --> DB
+  MediaMod --> S3
+  MediaMod --> RT
+  AuthMod -.->|"delete avatars"| S3
+  Client -.-> Shared
+  Mods -.-> Shared
+  RT -.->|"live nudges / habits"| StatCtx

@@ -90,6 +90,7 @@ export function createRateLimiter(options: {
   max: number;
   keyPrefix: string;
   keyBy?: 'ip' | 'user';
+  store?: 'db' | 'memory';
 }) {
   const memoryHits = new Map<string, number[]>();
 
@@ -147,7 +148,7 @@ export function createRateLimiter(options: {
     const key = `${options.keyPrefix}:${subject}`;
     const windowSec = Math.max(1, Math.ceil(options.windowMs / 1000));
 
-    if (isDbConfigured()) {
+    if (options.store !== 'memory' && isDbConfigured()) {
       try {
         const result = await query<{ hits: number; ttl_sec: number }>(
           `INSERT INTO rate_limit_buckets (bucket_key, hits, reset_at)

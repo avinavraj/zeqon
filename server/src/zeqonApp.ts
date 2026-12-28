@@ -62,6 +62,7 @@ const apiGlobalLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 180,
   keyPrefix: 'api-global',
+  store: 'memory',
 });
 
 let lastHealthDb = { checkedAt: 0, connected: false };
@@ -94,6 +95,7 @@ const entityWriteLimiter = createRateLimiter({
   max: 180,
   keyPrefix: 'entity-write',
   keyBy: 'user',
+  store: 'memory',
 });
 
 app.use('/api/auth', authRouter);

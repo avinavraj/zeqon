@@ -19,10 +19,10 @@ export type HabitPatchInput = z.infer<typeof habitPatchSchema>;
 export async function createHabitEntity(
   uid: string,
   habit: HabitInput
-): Promise<{ status: 201 } | { status: 403; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('habits', habit.id, uid))) {
-    return { status: 403, error: 'Resource identifier conflict.' };
+    return { status: 409, error: 'Resource identifier conflict.' };
   }
 
   const maxDate = tomorrowDateKey();
@@ -49,13 +49,15 @@ export async function createHabitEntity(
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
-    await client.query(
+    const insertRes = await client.query<{ id: string }>(
       `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
        VALUES (
          $1, $2, $3, $4, $5, $6, $7,
          COALESCE((SELECT MIN(sort_order) - 1 FROM habits WHERE user_id = $2 AND month_key = $9), 0),
          $8, $9, $10
-       )`,
+       )
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [
         habit.id,
         uid,
@@ -69,6 +71,18 @@ export async function createHabitEntity(
         lineageId,
       ]
     );
+
+    if ((insertRes.rowCount ?? 0) === 0) {
+      const existing = await client.query<{ user_id: string }>(
+        'SELECT user_id FROM habits WHERE id = $1 LIMIT 1',
+        [habit.id]
+      );
+      await client.query('COMMIT');
+      if (existing.rows[0]?.user_id === uid) {
+        return { status: 200 };
+      }
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
 
     const validDates = Array.from(
       new Set(

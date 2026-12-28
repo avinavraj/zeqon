@@ -14,10 +14,10 @@ export type WorkoutInput = z.infer<typeof workoutSchema>;
 export async function createWorkoutEntity(
   uid: string,
   w: WorkoutInput
-): Promise<{ status: 201 } | { status: 400 | 403; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 400 | 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('workouts', w.id, uid))) {
-    return { status: 403, error: 'Resource identifier conflict.' };
+    return { status: 409, error: 'Resource identifier conflict.' };
   }
 
   const maxDate = tomorrowDateKey();
@@ -25,9 +25,11 @@ export async function createWorkoutEntity(
     return { status: 400, error: 'Workout date outside allowed range.' };
   }
 
-  await query(
+  const insertRes = await query<{ id: string }>(
     `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [
       w.id,
       uid,
@@ -42,6 +44,16 @@ export async function createWorkoutEntity(
       w.notes || null,
     ]
   );
+  if ((insertRes.rowCount ?? 0) === 0) {
+    const existing = await query<{ user_id: string }>(
+      'SELECT user_id FROM workouts WHERE id = $1 LIMIT 1',
+      [w.id]
+    );
+    if (existing.rows[0]?.user_id === uid) {
+      return { status: 200 };
+    }
+    return { status: 409, error: 'Resource identifier conflict.' };
+  }
   serverCache.invalidatePrefix('leaderboard:');
   return { status: 201 };
 }

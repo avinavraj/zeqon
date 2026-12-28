@@ -17,7 +17,7 @@ import {
   verifyPasswordAsync,
 } from '../../lib/auth';
 import { serverCache } from '../../lib/cache';
-import { ensureSchema, getPool, isDbConfigured, query } from '../../lib/db';
+import { getPool, isDbConfigured, query } from '../../lib/db';
 import { reconcileDepartedSquads } from '../squad/squad.service';
 import { logEvent } from '../../lib/logger';
 import {
@@ -238,7 +238,6 @@ authRouter.post('/signup', signupLimiter, async (req: Request, res: Response) =>
         throw err;
       }
     } else {
-      await ensureSchema();
       const client = await getPool().connect();
 
       try {
@@ -659,7 +658,6 @@ authRouter.post(
     }
 
     try {
-      await ensureSchema();
       const tokenHash = hashOpaqueToken(parsed.data.token);
       // Hash asynchronously before opening the DB transaction / row lock
       const newHash = await hashPasswordAsync(parsed.data.newPassword);

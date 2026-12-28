@@ -2,6 +2,10 @@
 
 A concise onboarding map for engineers working on Zeqon.
 
+![Zeqon System Architecture](./docs/architecture.svg)
+
+*Diagram source: [`docs/architecture.mmd`](./docs/architecture.mmd)*
+
 ## Monorepo Layout
 
 ```text
@@ -83,13 +87,14 @@ npm run db:migrate   # Applies pending SQL migrations manually
    - `totalXp` sums all months; `monthlyXp` sums only the current month.
    - Squad #1 Crown bonus (`+50 XP`) applies only in real squads with `>= 2` members.
 3. **Database Migrations:**
-   - Ordered SQL files in `server/sql/migrations/` (`001`→`005`) tracked in `schema_migrations`.
+   - Ordered SQL files in `server/sql/migrations/` (`001`→`006`) tracked in `schema_migrations`.
    - Serialized across cold starts via Postgres advisory lock (`pg_advisory_lock`).
    - Always update both `server/sql/migrations/00N_*.sql` and the matching entry in `server/src/lib/migrator.ts` and `server/sql/schema.sql`.
 
 ## Security Baseline
 - **Passwords:** async `crypto.scrypt` (`scrypt$N$r$p$salt$hash`, backwards-compatible with legacy `salt:hash`); signup/reset enforce `>= 10` chars.
 - **Sessions & CSRF:** 256-bit opaque session tokens stored SHA-256 hashed in Postgres; `HttpOnly` + `SameSite=Lax` cookie; triple-check CSRF (`X-CSRF-Token` header === cookie === DB token) + `Origin`/`Referer` check on mutations.
-- **Client storage:** `localStorage` caches workspace state only while authenticated and is wiped on logout / `401` / `403`.
-- **SQL & Uploads:** 100% parameterized queries; avatar uploads validated by magic bytes, 2 MB cap, server-generated UUID keys, and 1h presigned URLs.
-- **URL Routing:** History API routes (`/dashboard`, `/todos`, `/habits`, `/workouts`, `/goals`, `/gaps`, `/leaderboard`, `/achievements`, `/settings`, `/403`, `/500`, custom `404`).
+- **Rate Limits:** Auth/account security limiters (`signup`, `login`, `reset`, `deleteAccount`) stay Postgres-backed (`store: 'db'`); hot `apiGlobalLimiter` & `entityWriteLimiter` use bounded LRU in-memory limiting (`store: 'memory'`) to minimize WAL churn.
+- **Client storage:** `localStorage` caches only lightweight `state.settings` (`zeqon_settings_v1`) while authenticated and wipes both settings and legacy full-state keys on logout, account deletion, `clearAllData`, and `401`/`403`.
+- **SQL & Uploads:** 100% parameterized queries; idempotent entity creates (`ON CONFLICT (id) DO NOTHING`, `200` on same-user retry, `409` on cross-user conflict); avatar uploads validated by magic bytes, 2 MB cap, server-generated UUID keys, and 1h presigned URLs.
+- **URL Routing:** History API routes (`/dashboard`, `/todos`, `/habits`, `/workouts`, `/goals`, `/gaps`, `/leaderboard`, `/achievements`, `/profile`, `/u/:handle`, `/settings`, `/terms`, `/privacy`, `/cookies`, `/403`, `/500`, custom `404`).
