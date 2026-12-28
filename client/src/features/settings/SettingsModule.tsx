@@ -6,7 +6,6 @@ import { AccountSquadCard } from './AccountSquadCard';
 import { prepareAvatarUpload } from './avatarUpload';
 import { DataDangerZoneCard } from './DataDangerZoneCard';
 import { DataExportCard } from './DataExportCard';
-import { HabitQuickEditCard } from './HabitQuickEditCard';
 import { PillarManagerCard } from './PillarManagerCard';
 import { ProfileCard } from './ProfileCard';
 import { SurfacePracticeCard } from './SurfacePracticeCard';
@@ -62,13 +61,12 @@ export const SettingsModule: React.FC = () => {
             onAvatarRemove={() => void handleAvatarRemove()}
           />
           <PillarManagerCard />
-          <HabitQuickEditCard />
+          <DataExportCard />
         </div>
 
         <div className="xl:col-span-5 space-y-4">
           <SurfacePracticeCard />
           <DataDangerZoneCard />
-          <DataExportCard />
           <AccountSquadCard
             uploadingMedia={uploadingMedia}
             storageError={storageError}

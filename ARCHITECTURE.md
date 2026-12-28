@@ -22,7 +22,7 @@ zeqon/
 │       │   ├── gaps/          # GapsModule
 │       │   ├── leaderboard/   # LeaderboardModule
 │       │   ├── achievements/  # AchievementsModule
-│       │   └── settings/      # SettingsModule + Profile, Pillar, HabitQuickEdit, SurfacePractice, DataExport, DataDangerZone, AccountSquad cards
+│       │   └── settings/      # SettingsModule + Profile, Pillar, SurfacePractice, DataExport, DataDangerZone, AccountSquad cards
 │       ├── lib/         # api, deriveMetrics, hydrateWorkspace, seedData
 │       └── types/       # Re-exports shared/types.ts
 ├── server/          # Express 4 API bundled with esbuild for Vercel serverless
