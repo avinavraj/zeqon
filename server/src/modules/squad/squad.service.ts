@@ -245,3 +245,66 @@ export async function leaveCurrentSquad(userId: string) {
   serverCache.invalidatePrefix('leaderboard:');
   return buildSquadFriends(userId);
 }
+
+export async function rotateSquadInviteCode(userId: string) {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const memRes = await client.query<{ squad_id: string; role: string }>(
+      `SELECT squad_id, role
+       FROM squad_members
+       WHERE user_id = $1
+       LIMIT 1`,
+      [userId]
+    );
+    const membership = memRes.rows[0];
+    if (!membership) {
+      await client.query('ROLLBACK');
+      return { status: 404 as const, error: 'You are not currently in a squad.' };
+    }
+    if (membership.role !== 'owner') {
+      await client.query('ROLLBACK');
+      return {
+        status: 403 as const,
+        error: 'Only the squad owner can rotate the invite code.',
+      };
+    }
+
+    let rotated = false;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const nextCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+      try {
+        const upd = await client.query(
+          `UPDATE squads SET invite_code = $1 WHERE id = $2`,
+          [nextCode, membership.squad_id]
+        );
+        if ((upd.rowCount ?? 0) > 0) {
+          rotated = true;
+          break;
+        }
+      } catch (err) {
+        const pgErr = err as { code?: string };
+        if (pgErr?.code === '23505') continue;
+        throw err;
+      }
+    }
+
+    if (!rotated) {
+      await client.query('ROLLBACK');
+      return {
+        status: 500 as const,
+        error: 'Could not generate a unique invite code.',
+      };
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const squadData = await buildSquadFriends(userId);
+  return { status: 200 as const, data: squadData };
+}

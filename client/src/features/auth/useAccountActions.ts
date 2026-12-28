@@ -22,6 +22,7 @@ import type {
 } from '../../types/zeqon';
 import { navigateSpa } from '../../app/routes';
 import {
+  ONBOARDING_DISMISSED_KEY,
   SETTINGS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
 } from '../../lib/storageKeys';
@@ -220,6 +221,7 @@ export function useAccountActions(deps: {
     try {
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       localStorage.removeItem(SETTINGS_STORAGE_KEY);
+      localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
     } catch {
       // ignore storage restrictions
     }
@@ -347,6 +349,7 @@ export function useAccountActions(deps: {
       try {
         localStorage.removeItem(WORKSPACE_STORAGE_KEY);
         localStorage.removeItem(SETTINGS_STORAGE_KEY);
+        localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
       } catch {
         // ignore storage restrictions
       }
@@ -417,6 +420,14 @@ export function useAccountActions(deps: {
     notify('Left squad — switched to Solo Mode');
   };
 
+  const rotateSquadInvite = async () => {
+    const res = await workspaceApi.rotateSquadInvite();
+    setSquadInfo(res.squad);
+    setLiveFriends(res.friends);
+    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    notify(`New invite code generated: ${res.squad.inviteCode}`);
+  };
+
   const deleteAccount = async (payload: {
     password: string;
     confirmation: 'DELETE';
@@ -425,6 +436,7 @@ export function useAccountActions(deps: {
     try {
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       localStorage.removeItem(SETTINGS_STORAGE_KEY);
+      localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
     } catch {
       // ignore storage restrictions
     }
@@ -457,6 +469,7 @@ export function useAccountActions(deps: {
     joinSquadByCode,
     createSquad,
     leaveSquad,
+    rotateSquadInvite,
   };
   }, [
     queryClient,

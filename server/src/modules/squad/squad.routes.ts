@@ -11,6 +11,7 @@ import {
   createNewSquad,
   joinSquadByInvite,
   leaveCurrentSquad,
+  rotateSquadInviteCode,
 } from './squad.service';
 
 export const squadRouter = Router();
@@ -116,6 +117,24 @@ squadRouter.post(
     } catch (err) {
       console.error('Leave squad error:', err);
       res.status(500).json({ error: 'Failed to leave squad.' });
+    }
+  }
+);
+
+squadRouter.post(
+  '/rotate-invite',
+  squadMutationLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      const result = await rotateSquadInviteCode(req.user!.id);
+      if ('error' in result) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.status(result.status).json(result.data);
+    } catch (err) {
+      console.error('Rotate squad invite error:', err);
+      res.status(500).json({ error: 'Failed to rotate invite code.' });
     }
   }
 );

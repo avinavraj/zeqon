@@ -27,6 +27,7 @@ export const LeaderboardModule: React.FC = () => {
     joinSquadByCode,
     createSquad,
     leaveSquad,
+    rotateSquadInvite,
     refreshSquad,
   } = useZeqon();
 
@@ -517,26 +518,51 @@ export const LeaderboardModule: React.FC = () => {
             </div>
 
             {squadInfo?.inviteCode && (
-              <div className="neu-inset rounded-xl px-3.5 py-2 flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-[10.5px] text-zeqon-muted block">
+              <div className="neu-inset rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <span className="text-[10.5px] text-zeqon-muted block truncate">
                     {squadInfo.name} Invite Code
                   </span>
                   <span className="font-mono font-bold tracking-widest text-zeqon-ink">
                     {squadInfo.inviteCode}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(squadInfo.inviteCode);
-                    setCopiedInvite(true);
-                    setTimeout(() => setCopiedInvite(false), 1800);
-                  }}
-                  className="neu-btn px-2.5 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-ink"
-                >
-                  {copiedInvite ? 'Copied!' : 'Copy'}
-                </button>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    disabled={squadBusy}
+                    onClick={async () => {
+                      setSquadBusy(true);
+                      setSquadMsg(null);
+                      try {
+                        await rotateSquadInvite();
+                      } catch (err) {
+                        setSquadMsg(
+                          err instanceof Error
+                            ? err.message
+                            : 'Only the squad owner can rotate the invite code.'
+                        );
+                      } finally {
+                        setSquadBusy(false);
+                      }
+                    }}
+                    title="Generate a new invite code (squad owner only)"
+                    className="neu-btn px-2 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-muted hover:text-zeqon-ink disabled:opacity-50"
+                  >
+                    Rotate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(squadInfo.inviteCode);
+                      setCopiedInvite(true);
+                      setTimeout(() => setCopiedInvite(false), 1800);
+                    }}
+                    className="neu-btn px-2.5 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-ink"
+                  >
+                    {copiedInvite ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
               </div>
             )}
 

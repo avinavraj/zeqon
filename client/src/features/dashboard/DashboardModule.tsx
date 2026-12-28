@@ -3,6 +3,7 @@ import { useZeqon } from '../../app/providers/ZeqonContext';
 import { getPublicProfilePath, navigateSpa } from '../../app/routes';
 import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import { DistributionPieChart } from './DashboardCharts';
+import { OnboardingChecklist } from './OnboardingChecklist';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
@@ -141,6 +142,9 @@ export const DashboardModule: React.FC<{
           </button>
         }
       />
+
+      {/* First-run empty state guide (auto-hides once complete or dismissed) */}
+      <OnboardingChecklist onNavigate={onNavigate} />
 
       {/* Row 1: To-Do List + Active Goals + Squad Ladder */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">

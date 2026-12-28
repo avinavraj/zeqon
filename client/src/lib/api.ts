@@ -319,6 +319,10 @@ export const workspaceApi = {
     request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad/leave', {
       method: 'POST',
     }),
+  rotateSquadInvite: () =>
+    request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/rotate-invite', {
+      method: 'POST',
+    }),
   leaderboardAll: () =>
     request<{ members: SquadMember[] }>('/api/leaderboard/all'),
   nudge: (toUserId: string) =>

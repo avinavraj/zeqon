@@ -5,6 +5,7 @@ import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 import type { ModuleId } from '../../types/zeqon';
 import { ContributionHeatmap } from './ContributionHeatmap';
+import { MonthlyRecapCard } from './MonthlyRecapCard';
 import {
   normalizeSafeUrl,
   ProfileBioLinksEditor,
@@ -237,6 +238,9 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
 
       {/* Zeqon Contribution Heatmap */}
       <ContributionHeatmap />
+
+      {/* Shareable Monthly Recap Card */}
+      <MonthlyRecapCard />
 
       {/* Trophy Showcase */}
       <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3.5">

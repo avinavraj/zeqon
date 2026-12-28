@@ -113,7 +113,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
       title="Drag row to reorder"
     >
       <span className="inline-flex items-center gap-1">
-        <span className="opacity-35 group-hover:opacity-90 tracking-tighter text-[10px]">
+        <span className="opacity-50 md:opacity-0 md:group-hover:opacity-90 md:group-focus-within:opacity-90 tracking-tighter text-[10px] transition-opacity duration-100">
           ⋮⋮
         </span>
         <span>{rowIdx + 1}</span>
@@ -327,10 +327,10 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
             <button
               type="button"
               onClick={() => onToggleMissToday(habit.id)}
-              className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors duration-75 tabular-nums ${
+              className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-[opacity,color] duration-100 tabular-nums ${
                 habit.missedToday
                   ? 'habit-missed'
-                  : 'text-zeqon-subtle opacity-55 group-hover:opacity-100 hover:text-red-500'
+                  : 'text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-red-500'
               }`}
               title={
                 habit.missedToday
@@ -344,7 +344,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
               type="button"
               disabled={rowIdx === 0}
               onClick={() => onMove(habit.id, 'up', visibleIds)}
-              className="px-1 py-0.5 rounded-md text-[11px] font-bold text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-ink disabled:opacity-15 disabled:cursor-default transition-opacity duration-75"
+              className="px-1 py-0.5 rounded-md text-[11px] font-bold text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-zeqon-ink disabled:opacity-15 disabled:cursor-default transition-opacity duration-100"
               title="Move up"
               aria-label={`Move ${habit.title} up`}
             >
@@ -354,7 +354,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
               type="button"
               disabled={isLast}
               onClick={() => onMove(habit.id, 'down', visibleIds)}
-              className="px-1 py-0.5 rounded-md text-[11px] font-bold text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-ink disabled:opacity-15 disabled:cursor-default transition-opacity duration-75"
+              className="px-1 py-0.5 rounded-md text-[11px] font-bold text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-zeqon-ink disabled:opacity-15 disabled:cursor-default transition-opacity duration-100"
               title="Move down"
               aria-label={`Move ${habit.title} down`}
             >
@@ -363,7 +363,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
             <button
               type="button"
               onClick={() => onStartEdit(habit)}
-              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-accent transition-opacity duration-75"
+              className="p-1.5 rounded-lg text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-zeqon-accent transition-opacity duration-100"
               title="Edit habit"
             >
               <GlossIcon name="sliders" size={13} />
@@ -371,7 +371,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
             <button
               type="button"
               onClick={() => onDelete(habit.id)}
-              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-warm transition-opacity duration-75"
+              className="p-1.5 rounded-lg text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-zeqon-warm transition-opacity duration-100"
               title="Delete row"
             >
               <GlossIcon name="trash" size={14} />

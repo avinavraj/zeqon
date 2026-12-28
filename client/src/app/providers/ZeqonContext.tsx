@@ -205,6 +205,7 @@ interface ZeqonActionsValue {
   joinSquadByCode: (inviteCode: string) => Promise<void>;
   createSquad: (name: string) => Promise<void>;
   leaveSquad: () => Promise<void>;
+  rotateSquadInvite: () => Promise<void>;
   refreshSquad: () => Promise<void>;
   syncNow: () => Promise<void>;
   setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
