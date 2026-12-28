@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AuthThemeMode, useZeqon } from '../../app/providers/ZeqonContext';
+import { navigateSpa } from '../../app/routes';
 import { ApiError } from '../../lib/api';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ZeqonLogo } from '../../components/icons/ZeqonLogo';
@@ -380,23 +381,87 @@ export const AuthPage: React.FC = () => {
                   />
                 )}
               </button>
+
+              {tab === 'signup' && (
+                <p className="text-[10.5px] leading-relaxed text-zeqon-subtle text-center pt-1">
+                  By creating an account, you agree to our{' '}
+                  <a
+                    href="/terms"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateSpa('/terms');
+                    }}
+                    className="text-zeqon-muted hover:text-zeqon-accent underline"
+                  >
+                    Terms of Service
+                  </a>{' '}
+                  and{' '}
+                  <a
+                    href="/privacy"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateSpa('/privacy');
+                    }}
+                    className="text-zeqon-muted hover:text-zeqon-accent underline"
+                  >
+                    Privacy Policy
+                  </a>
+                  .
+                </p>
+              )}
             </form>
           </div>
 
-          {/* Minimal Mode Switch Footer */}
-          <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.08] flex items-center justify-between text-[11px] text-zeqon-muted">
-            <span>
-              {tab === 'login'
-                ? "Don't have an account?"
-                : 'Already have an account?'}
-            </span>
-            <button
-              type="button"
-              onClick={() => switchTab(tab === 'login' ? 'signup' : 'login')}
-              className="font-semibold text-zeqon-accent hover:underline"
-            >
-              {tab === 'login' ? 'Create account' : 'Sign in'}
-            </button>
+          {/* Minimal Mode Switch + Legal Footer */}
+          <div className="pt-3 border-t border-black/[0.07] dark:border-white/[0.08] space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] text-zeqon-muted">
+              <span>
+                {tab === 'login'
+                  ? "Don't have an account?"
+                  : 'Already have an account?'}
+              </span>
+              <button
+                type="button"
+                onClick={() => switchTab(tab === 'login' ? 'signup' : 'login')}
+                className="font-semibold text-zeqon-accent hover:underline"
+              >
+                {tab === 'login' ? 'Create account' : 'Sign in'}
+              </button>
+            </div>
+            <div className="flex items-center justify-center gap-3 text-[10.5px] text-zeqon-subtle">
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateSpa('/terms');
+                }}
+                className="hover:text-zeqon-ink"
+              >
+                Terms
+              </a>
+              <span aria-hidden="true">•</span>
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateSpa('/privacy');
+                }}
+                className="hover:text-zeqon-ink"
+              >
+                Privacy
+              </a>
+              <span aria-hidden="true">•</span>
+              <a
+                href="/cookies"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateSpa('/cookies');
+                }}
+                className="hover:text-zeqon-ink"
+              >
+                Cookies
+              </a>
+            </div>
           </div>
         </div>
 

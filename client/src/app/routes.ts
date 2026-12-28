@@ -1,4 +1,5 @@
 import type { ErrorCode } from '../components/ui/ErrorPage';
+import type { LegalDocId } from '../features/legal';
 import type { ModuleId } from '../types/zeqon';
 
 export const MODULE_PATHS: Record<ModuleId, string> = {
@@ -27,6 +28,13 @@ export const PATH_TO_MODULE: Record<string, ModuleId> = {
   '/settings': 'settings',
 };
 
+export const LEGAL_PATHS: Record<string, LegalDocId> = {
+  '/terms': 'terms',
+  '/tos': 'terms',
+  '/privacy': 'privacy',
+  '/cookies': 'cookies',
+};
+
 export function normalizePathname(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/';
 }
@@ -35,10 +43,22 @@ export function getModuleFromPath(pathname: string): ModuleId {
   return PATH_TO_MODULE[normalizePathname(pathname)] ?? 'dashboard';
 }
 
+export function getLegalPage(pathname: string): LegalDocId | null {
+  return LEGAL_PATHS[normalizePathname(pathname)] ?? null;
+}
+
 export function getRouteErrorCode(pathname: string): ErrorCode | null {
   const clean = normalizePathname(pathname);
-  if (clean in PATH_TO_MODULE) return null;
+  if (clean in PATH_TO_MODULE || clean in LEGAL_PATHS) return null;
   if (clean === '/403' || clean === '/forbidden') return 403;
   if (clean === '/500') return 500;
   return 404;
+}
+
+export function navigateSpa(path: string): void {
+  if (typeof window === 'undefined') return;
+  if (normalizePathname(window.location.pathname) !== normalizePathname(path)) {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }
 }

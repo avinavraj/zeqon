@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useZeqon, useZeqonStatus } from '../../app/providers/ZeqonContext';
+import { navigateSpa } from '../../app/routes';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 
 interface AccountSquadCardProps {
@@ -329,6 +330,41 @@ export const AccountSquadCard: React.FC<AccountSquadCardProps> = ({
                 Sign Out
               </button>
             </div>
+          </div>
+
+          <div className="pt-2.5 border-t border-black/[0.05] dark:border-white/[0.05] flex items-center justify-center gap-3 text-[10.5px] text-zeqon-subtle">
+            <a
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateSpa('/terms');
+              }}
+              className="hover:text-zeqon-ink"
+            >
+              Terms of Service
+            </a>
+            <span aria-hidden="true">•</span>
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateSpa('/privacy');
+              }}
+              className="hover:text-zeqon-ink"
+            >
+              Privacy Policy
+            </a>
+            <span aria-hidden="true">•</span>
+            <a
+              href="/cookies"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateSpa('/cookies');
+              }}
+              className="hover:text-zeqon-ink"
+            >
+              Cookies
+            </a>
           </div>
         </div>
       )}

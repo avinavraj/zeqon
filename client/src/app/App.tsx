@@ -7,10 +7,12 @@ import { NeonRealtimeSync } from '../components/realtime/NeonRealtimeSync';
 import { ErrorPage } from '../components/ui/ErrorPage';
 import { AuthPage } from '../features/auth';
 import { DashboardModule } from '../features/dashboard';
+import { LegalPage } from '../features/legal';
 import type { ModuleId } from '../types/zeqon';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
 import { ZeqonProvider, useZeqon, useZeqonStatus } from './providers/ZeqonContext';
 import {
+  getLegalPage,
   getModuleFromPath,
   getRouteErrorCode,
   MODULE_PATHS,
@@ -202,6 +204,24 @@ const AppGate: React.FC = () => {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  const legalDoc = getLegalPage(routePath);
+  if (legalDoc !== null) {
+    return (
+      <LegalPage
+        page={legalDoc}
+        onNavigateLegal={(next) => {
+          const target = `/${next}`;
+          window.history.pushState(null, '', target);
+          setRoutePath(target);
+        }}
+        onBack={() => {
+          window.history.pushState(null, '', '/');
+          setRoutePath('/');
+        }}
+      />
+    );
+  }
 
   const routeError = getRouteErrorCode(routePath);
   if (routeError !== null) {

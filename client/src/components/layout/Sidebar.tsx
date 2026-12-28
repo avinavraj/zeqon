@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import { toMonthKey } from '../../../../shared/dateUtils';
 import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
@@ -51,6 +51,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     authUser,
     logoutAccount,
   } = useZeqon();
+
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+
+  useEffect(() => {
+    if (!confirmSignOut) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmSignOut(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmSignOut]);
 
   const collapsed = state.settings.compactSidebar;
   const rank = getRankTitle(userTotalXp);
@@ -321,23 +332,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-muted hover:text-zeqon-ink ${
             collapsed
               ? 'w-11 h-11 mx-auto justify-center'
-              : 'w-full py-2 px-3 justify-between'
+              : 'w-full py-2 px-3 justify-start'
           }`}
-          title="Quick Command (⌘K / Ctrl+K)"
+          title="Quick Jump"
         >
           <span className="flex items-center gap-2">
             <GlossIcon name="search" size={14} />
             {!collapsed && <span>Quick Jump</span>}
           </span>
-          {!collapsed && (
-            <kbd className="px-1.5 py-0.5 rounded-md neu-inset text-[10px] font-semibold text-zeqon-ink">
-              ⌘K
-            </kbd>
-          )}
         </button>
 
         <button
-          onClick={logoutAccount}
+          type="button"
+          onClick={() => setConfirmSignOut(true)}
           className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-ink ${
             collapsed
               ? 'w-11 h-11 mx-auto justify-center'
@@ -382,6 +389,60 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <aside className="relative z-10 h-full neu-card rounded-3xl overflow-y-auto overscroll-y-contain">
             {sidebarBody}
           </aside>
+        </div>
+      )}
+
+      {confirmSignOut && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="signout-dialog-title"
+        >
+          <div
+            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+            onClick={() => setConfirmSignOut(false)}
+          />
+          <div className="relative z-10 w-full max-w-sm neu-card rounded-3xl p-6 space-y-4 animate-enter">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl neu-inset flex items-center justify-center text-zeqon-warm flex-shrink-0">
+                <GlossIcon name="lock" size={18} />
+              </div>
+              <div>
+                <h2
+                  id="signout-dialog-title"
+                  className="font-semibold tracking-tight text-base text-zeqon-ink"
+                >
+                  Sign out of Zeqon?
+                </h2>
+                <p className="text-xs text-zeqon-muted mt-1 leading-relaxed">
+                  You&apos;ll need to enter your email and password to sign back in.
+                  Your synced progress and habits remain safely saved.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmSignOut(false)}
+                className="neu-btn py-2.5 rounded-xl text-xs font-semibold text-zeqon-ink"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmSignOut(false);
+                  onCloseMobile();
+                  logoutAccount();
+                }}
+                className="py-2.5 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-500 text-white transition-colors"
+              >
+                Yes, Sign Out
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </>
