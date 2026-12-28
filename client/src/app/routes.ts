@@ -11,6 +11,7 @@ export const MODULE_PATHS: Record<ModuleId, string> = {
   gaps: '/gaps',
   leaderboard: '/leaderboard',
   achievements: '/achievements',
+  profile: '/profile',
   settings: '/settings',
 };
 
@@ -25,6 +26,7 @@ export const PATH_TO_MODULE: Record<string, ModuleId> = {
   '/gaps': 'gaps',
   '/leaderboard': 'leaderboard',
   '/achievements': 'achievements',
+  '/profile': 'profile',
   '/settings': 'settings',
 };
 

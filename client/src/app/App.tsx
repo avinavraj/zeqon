@@ -45,6 +45,11 @@ const AchievementsModule = lazy(() =>
     default: m.AchievementsModule,
   }))
 );
+const ProfileModule = lazy(() =>
+  import('../features/profile').then((m) => ({
+    default: m.ProfileModule,
+  }))
+);
 const SettingsModule = lazy(() =>
   import('../features/settings').then((m) => ({
     default: m.SettingsModule,
@@ -120,6 +125,8 @@ const ZeqonShell: React.FC = () => {
         return <LeaderboardModule />;
       case 'achievements':
         return <AchievementsModule />;
+      case 'profile':
+        return <ProfileModule onNavigate={navigateTo} />;
       case 'settings':
         return <SettingsModule />;
     }

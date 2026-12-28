@@ -7,6 +7,7 @@ export type ModuleId =
   | 'gaps'
   | 'goals'
   | 'workouts'
+  | 'profile'
   | 'settings';
 
 export type LifePillar = string;

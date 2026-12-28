@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import { toMonthKey } from '../../../../shared/dateUtils';
 import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
@@ -49,19 +49,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     achievementStatuses,
     updateSettings,
     authUser,
-    logoutAccount,
   } = useZeqon();
-
-  const [confirmSignOut, setConfirmSignOut] = useState(false);
-
-  useEffect(() => {
-    if (!confirmSignOut) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setConfirmSignOut(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [confirmSignOut]);
 
   const collapsed = state.settings.compactSidebar;
   const rank = getRankTitle(userTotalXp);
@@ -172,9 +160,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {/* User Status Card (Spline-inspired staggered pulse when expanded) */}
+        {/* User Status Card — clicks open Profile module */}
         {!collapsed ? (
-          <div className="neu-pulse-card rounded-2xl p-3.5 mb-4 space-y-2.5">
+          <button
+            type="button"
+            onClick={() => handleNavClick('profile')}
+            title="Open Profile & Activity Heatmap"
+            className={`w-full text-left neu-pulse-card rounded-2xl p-3.5 mb-4 space-y-2.5 transition-opacity hover:opacity-95 ${
+              activeModule === 'profile' ? 'ring-1 ring-zeqon-accent/45' : ''
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {authUser?.avatarUrl && (
@@ -256,11 +251,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="tabular-nums">7D Pulse</span>
               </div>
             </div>
-          </div>
+          </button>
         ) : (
-          <div
-            className="neu-inset rounded-2xl p-2 mb-4 flex flex-col items-center gap-1.5"
-            title={`${state.settings.displayName} • Lvl ${rank.level} (${userTotalXp.toLocaleString()} XP • ${userStreak}d streak)`}
+          <button
+            type="button"
+            onClick={() => handleNavClick('profile')}
+            className={`w-full neu-inset rounded-2xl p-2 mb-4 flex flex-col items-center gap-1.5 hover:opacity-90 transition-opacity ${
+              activeModule === 'profile' ? 'ring-1 ring-zeqon-accent/45' : ''
+            }`}
+            title={`${state.settings.displayName} • Lvl ${rank.level} (${userTotalXp.toLocaleString()} XP • ${userStreak}d streak) — Open Profile`}
           >
             <span className="text-[11px] font-bold text-zeqon-ink tracking-wide">
               {initials}
@@ -274,7 +273,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
               />
             </div>
-          </div>
+          </button>
         )}
 
         {/* 8 Modules */}
@@ -344,29 +343,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <button
           type="button"
-          onClick={() => setConfirmSignOut(true)}
-          className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-ink ${
+          onClick={() => handleNavClick('profile')}
+          className={`rounded-xl flex items-center text-xs font-semibold transition-colors ${
+            activeModule === 'profile'
+              ? 'neu-inset text-zeqon-accent'
+              : 'neu-btn text-zeqon-ink'
+          } ${
             collapsed
               ? 'w-11 h-11 mx-auto justify-center'
               : 'w-full py-2 px-3 justify-between'
           }`}
-          title={collapsed ? 'Sign Out' : undefined}
+          title={collapsed ? 'Open Profile' : undefined}
         >
           <span className="flex items-center gap-2 truncate">
-            <GlossIcon
-              name="lock"
-              size={14}
-              className="text-zeqon-muted"
-            />
+            {authUser?.avatarUrl ? (
+              <img
+                src={authUser.avatarUrl}
+                alt={state.settings.displayName}
+                className="w-4 h-4 rounded-md object-cover flex-shrink-0"
+              />
+            ) : (
+              <GlossIcon
+                name="shield-check"
+                size={14}
+                className="text-zeqon-muted"
+              />
+            )}
             {!collapsed && (
               <span className="truncate">
-                {authUser?.displayName || 'Sign Out'}
+                {state.settings.displayName || authUser?.displayName || 'Profile'}
               </span>
             )}
           </span>
           {!collapsed && (
             <span className="text-[10px] uppercase tracking-wider text-zeqon-subtle flex-shrink-0">
-              Sign Out
+              Profile
             </span>
           )}
         </button>
@@ -389,60 +400,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <aside className="relative z-10 h-full neu-card rounded-3xl overflow-y-auto overscroll-y-contain">
             {sidebarBody}
           </aside>
-        </div>
-      )}
-
-      {confirmSignOut && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="signout-dialog-title"
-        >
-          <div
-            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
-            onClick={() => setConfirmSignOut(false)}
-          />
-          <div className="relative z-10 w-full max-w-sm neu-card rounded-3xl p-6 space-y-4 animate-enter">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl neu-inset flex items-center justify-center text-zeqon-warm flex-shrink-0">
-                <GlossIcon name="lock" size={18} />
-              </div>
-              <div>
-                <h2
-                  id="signout-dialog-title"
-                  className="font-semibold tracking-tight text-base text-zeqon-ink"
-                >
-                  Sign out of Zeqon?
-                </h2>
-                <p className="text-xs text-zeqon-muted mt-1 leading-relaxed">
-                  You&apos;ll need to enter your email and password to sign back in.
-                  Your synced progress and habits remain safely saved.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setConfirmSignOut(false)}
-                className="neu-btn py-2.5 rounded-xl text-xs font-semibold text-zeqon-ink"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmSignOut(false);
-                  onCloseMobile();
-                  logoutAccount();
-                }}
-                className="py-2.5 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-500 text-white transition-colors"
-              >
-                Yes, Sign Out
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </>

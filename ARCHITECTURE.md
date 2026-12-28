@@ -22,6 +22,7 @@ zeqon/
 │       │   ├── gaps/          # GapsModule
 │       │   ├── leaderboard/   # LeaderboardModule
 │       │   ├── achievements/  # AchievementsModule
+│       │   ├── profile/       # ProfileModule, ContributionHeatmap
 │       │   └── settings/      # SettingsModule + Profile, Pillar, SurfacePractice, DataExport, DataDangerZone, AccountSquad cards
 │       ├── lib/         # api, deriveMetrics, hydrateWorkspace, seedData
 │       └── types/       # Re-exports shared/types.ts

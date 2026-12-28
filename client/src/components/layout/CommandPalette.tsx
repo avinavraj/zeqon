@@ -25,6 +25,7 @@ const MODULE_COMMANDS: Array<{ id: ModuleId; label: string; icon: GlossIconName 
   { id: 'gaps', label: 'Gaps', icon: 'chart-line' },
   { id: 'leaderboard', label: 'Leaderboard', icon: 'trophy' },
   { id: 'achievements', label: 'Achievements', icon: 'medal' },
+  { id: 'profile', label: 'Profile', icon: 'shield-check' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
