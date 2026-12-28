@@ -167,7 +167,7 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
             <span className="font-serif font-semibold text-xl text-zeqon-ink">Zeqon</span>
           </div>
           <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-            {activeModule}
+            {publicProfileHandle ? 'profile' : activeModule}
           </span>
         </header>
 

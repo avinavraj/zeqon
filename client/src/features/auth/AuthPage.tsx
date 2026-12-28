@@ -244,11 +244,17 @@ export const AuthPage: React.FC = () => {
               {tab === 'signup' && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-medium text-zeqon-muted mb-1">
+                    <label
+                      htmlFor="auth-display-name"
+                      className="block text-[11px] font-medium text-zeqon-muted mb-1"
+                    >
                       Name
                     </label>
                     <input
+                      id="auth-display-name"
+                      name="displayName"
                       type="text"
+                      autoComplete="name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Your name"
@@ -257,11 +263,17 @@ export const AuthPage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-zeqon-muted mb-1">
+                    <label
+                      htmlFor="auth-handle"
+                      className="block text-[11px] font-medium text-zeqon-muted mb-1"
+                    >
                       Handle
                     </label>
                     <input
+                      id="auth-handle"
+                      name="handle"
                       type="text"
+                      autoComplete="nickname"
                       value={handle}
                       onChange={(e) => setHandle(e.target.value)}
                       placeholder="@username"
@@ -272,12 +284,17 @@ export const AuthPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-[11px] font-medium text-zeqon-muted mb-1">
+                <label
+                  htmlFor="auth-email"
+                  className="block text-[11px] font-medium text-zeqon-muted mb-1"
+                >
                   Email
                 </label>
                 <input
+                  id="auth-email"
+                  name="email"
                   type="email"
-                  autoComplete="email"
+                  autoComplete={tab === 'login' ? 'username' : 'email'}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"

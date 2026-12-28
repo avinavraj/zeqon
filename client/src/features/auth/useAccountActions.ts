@@ -20,6 +20,7 @@ import type {
   UserSettings,
   ZeqonState,
 } from '../../types/zeqon';
+import { navigateSpa } from '../../app/routes';
 import {
   SETTINGS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
@@ -358,6 +359,7 @@ export function useAccountActions(deps: {
       setLastSyncedAt(null);
       setAuthThemeMode('system');
       setAuthMode('unauthenticated');
+      navigateSpa('/');
       notify(
         revokedOnServer
           ? 'Signed out & session revoked'
@@ -435,6 +437,7 @@ export function useAccountActions(deps: {
     setLastSyncedAt(null);
     setAuthThemeMode('system');
     setAuthMode('unauthenticated');
+    navigateSpa('/');
     notify('Your account and all data have been permanently deleted');
   };
 
