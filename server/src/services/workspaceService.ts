@@ -49,6 +49,7 @@ export async function loadWorkspace(uid: string) {
       pillar_configs: Record<string, unknown>;
       nudge_notifications: boolean;
       compact_sidebar: boolean;
+      timezone: string | null;
     }>('SELECT * FROM user_settings WHERE user_id = $1', [uid]),
     query<{
       id: string;
@@ -307,6 +308,7 @@ export async function loadWorkspace(uid: string) {
         pillarConfigs: setRow?.pillar_configs ?? {},
         nudgeNotifications: setRow?.nudge_notifications ?? true,
         compactSidebar: setRow?.compact_sidebar ?? false,
+        timezone: setRow?.timezone || undefined,
       },
     },
   };

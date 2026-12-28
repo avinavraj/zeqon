@@ -8,6 +8,7 @@ import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader } from '../../components/ui/Primitives';
 import { ScenicThemeToggle, TactileToggle } from '../../components/ui/TactileControls';
+import { DataExportCard } from './DataExportCard';
 
 function readFileBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -761,6 +762,9 @@ export const SettingsModule: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Export Backup & CSV */}
+          <DataExportCard />
 
           {/* Account & Squad Sync */}
           <div className="liquid-glass rounded-2xl p-4 sm:p-5 space-y-3.5">

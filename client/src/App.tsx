@@ -81,11 +81,71 @@ class ModuleErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 }
 
+const MODULE_PATHS: Record<ModuleId, string> = {
+  dashboard: '/',
+  todos: '/todos',
+  habits: '/habits',
+  workouts: '/workouts',
+  goals: '/goals',
+  gaps: '/gaps',
+  leaderboard: '/leaderboard',
+  achievements: '/achievements',
+  settings: '/settings',
+};
+
+const PATH_TO_MODULE: Record<string, ModuleId> = {
+  '/': 'dashboard',
+  '/index.html': 'dashboard',
+  '/dashboard': 'dashboard',
+  '/todos': 'todos',
+  '/habits': 'habits',
+  '/workouts': 'workouts',
+  '/goals': 'goals',
+  '/gaps': 'gaps',
+  '/leaderboard': 'leaderboard',
+  '/achievements': 'achievements',
+  '/settings': 'settings',
+};
+
+function normalizePathname(pathname: string): string {
+  return pathname.replace(/\/+$/, '') || '/';
+}
+
+function getModuleFromPath(pathname: string): ModuleId {
+  return PATH_TO_MODULE[normalizePathname(pathname)] ?? 'dashboard';
+}
+
+function getRouteErrorCode(pathname: string): ErrorCode | null {
+  const clean = normalizePathname(pathname);
+  if (clean in PATH_TO_MODULE) return null;
+  if (clean === '/403' || clean === '/forbidden') return 403;
+  if (clean === '/500') return 500;
+  return 404;
+}
+
 const ZeqonShell: React.FC = () => {
-  const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [activeModule, setActiveModule] = useState<ModuleId>(() =>
+    typeof window === 'undefined' ? 'dashboard' : getModuleFromPath(window.location.pathname)
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { toastMessage, dismissToast } = useZeqon();
+
+  const navigateTo = useCallback((mod: ModuleId) => {
+    setActiveModule(mod);
+    if (typeof window === 'undefined') return;
+    const targetPath = MODULE_PATHS[mod];
+    const currentClean = normalizePathname(window.location.pathname);
+    if (currentClean !== targetPath) {
+      window.history.pushState({ module: mod }, '', targetPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setActiveModule(getModuleFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const handleClosePalette = useCallback(() => setPaletteOpen(false), []);
   const handleOpenPalette = useCallback(() => setPaletteOpen(true), []);
@@ -104,7 +164,7 @@ const ZeqonShell: React.FC = () => {
   const renderModule = () => {
     switch (activeModule) {
       case 'dashboard':
-        return <DashboardModule onNavigate={setActiveModule} />;
+        return <DashboardModule onNavigate={navigateTo} />;
       case 'todos':
         return <TodosModule />;
       case 'habits':
@@ -114,7 +174,7 @@ const ZeqonShell: React.FC = () => {
       case 'goals':
         return <GoalsModule />;
       case 'gaps':
-        return <GapsModule onNavigate={setActiveModule} />;
+        return <GapsModule onNavigate={navigateTo} />;
       case 'leaderboard':
         return <LeaderboardModule />;
       case 'achievements':
@@ -128,7 +188,7 @@ const ZeqonShell: React.FC = () => {
     <div className="min-h-screen flex bg-zeqon-base text-zeqon-ink relative">
       <Sidebar
         activeModule={activeModule}
-        onSelect={setActiveModule}
+        onSelect={navigateTo}
         onOpenPalette={handleOpenPalette}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
@@ -173,7 +233,7 @@ const ZeqonShell: React.FC = () => {
       <CommandPalette
         open={paletteOpen}
         onClose={handleClosePalette}
-        onNavigate={setActiveModule}
+        onNavigate={navigateTo}
       />
 
       {/* Liquid Toast */}
@@ -202,14 +262,6 @@ export function App() {
       <AppGate />
     </ZeqonProvider>
   );
-}
-
-function getRouteErrorCode(pathname: string): ErrorCode | null {
-  const clean = pathname.replace(/\/+$/, '') || '/';
-  if (clean === '/' || clean === '/index.html') return null;
-  if (clean === '/403' || clean === '/forbidden') return 403;
-  if (clean === '/500') return 500;
-  return 404;
 }
 
 const AppGate: React.FC = () => {

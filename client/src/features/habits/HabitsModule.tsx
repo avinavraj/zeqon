@@ -18,6 +18,8 @@ import {
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
+import { HabitCarryOverBanner } from './HabitCarryOverBanner';
+import { HabitQuickAddBar } from './HabitQuickAddBar';
 
 export const HabitsModule: React.FC = () => {
   const {
@@ -453,25 +455,12 @@ export const HabitsModule: React.FC = () => {
 
       {/* Carry-over banner when starting a fresh month */}
       {monthHabits.length === 0 && prevMonthHabitCount > 0 && (
-        <div className="neu-card rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold text-zeqon-ink">
-              Start {monthLabel} with your {prevMonthHabitCount} habits from{' '}
-              {formatMonthKeyLabel(prevMonthKey)}
-            </p>
-            <p className="text-[11px] text-zeqon-muted mt-0.5">
-              Creates an independent copy for {monthLabel}. Editing or deleting
-              here will never change {formatMonthKeyLabel(prevMonthKey)}.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => copyHabitsFromMonth(prevMonthKey, selectedMonth)}
-            className="neu-action px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap"
-          >
-            Carry Over {prevMonthHabitCount} Habits
-          </button>
-        </div>
+        <HabitCarryOverBanner
+          monthLabel={monthLabel}
+          prevMonthKey={prevMonthKey}
+          prevMonthCount={prevMonthHabitCount}
+          onCarryOver={() => copyHabitsFromMonth(prevMonthKey, selectedMonth)}
+        />
       )}
 
       {/* Google Sheets-style Habit Matrix */}
@@ -884,51 +873,16 @@ export const HabitsModule: React.FC = () => {
         </div>
 
         {/* Responsive Quick-Add Bar outside horizontal scroll so Add Row is never clipped */}
-        <form
+        <HabitQuickAddBar
+          newTitle={newTitle}
+          newCue={newCue}
+          newPillar={newPillar}
+          pillarList={pillarList}
+          onTitleChange={setNewTitle}
+          onCueChange={setNewCue}
+          onPillarChange={setNewPillar}
           onSubmit={handleQuickAdd}
-          className="border-t border-black/[0.06] dark:border-white/[0.06] bg-black/[0.015] dark:bg-white/[0.015] px-4 py-3 flex flex-wrap items-center gap-2.5"
-        >
-          <span className="text-zeqon-accent flex-shrink-0" aria-hidden="true">
-            <GlossIcon name="plus" size={14} />
-          </span>
-          <input
-            type="text"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            placeholder="Add new habit row and press Enter..."
-            className="flex-1 min-w-[200px] neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
-          />
-          <input
-            type="text"
-            value={newCue}
-            onChange={(e) => setNewCue(e.target.value)}
-            placeholder="Time / Cue (optional)"
-            className="w-36 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
-          />
-          <select
-            value={newPillar}
-            onChange={(e) => setNewPillar(e.target.value as LifePillar)}
-            className="neu-inset rounded-xl px-2.5 py-1.5 text-xs text-zeqon-ink outline-none"
-          >
-            {pillarList.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          <span
-            title="Fixed standardized XP per check"
-            className="neu-inset rounded-xl px-3 py-1.5 text-[11px] font-semibold text-zeqon-muted tabular-nums flex-shrink-0"
-          >
-            +{FIXED_HABIT_XP} XP fixed
-          </span>
-          <button
-            type="submit"
-            className="neu-action px-3.5 py-1.5 rounded-xl text-xs font-semibold flex-shrink-0"
-          >
-            Add Row
-          </button>
-        </form>
+        />
       </div>
     </div>
   );

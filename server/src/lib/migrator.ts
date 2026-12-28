@@ -101,10 +101,18 @@ export const MIGRATIONS: MigrationDef[] = [
       CREATE INDEX IF NOT EXISTS idx_todos_user_month ON todos(user_id, month_key);
     `,
   },
+  {
+    version: '005',
+    name: 'user_timezone',
+    filename: '005_user_timezone.sql',
+    fallbackSql: `
+      ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS timezone TEXT;
+    `,
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION =
-  MIGRATIONS[MIGRATIONS.length - 1]?.version ?? '004';
+  MIGRATIONS[MIGRATIONS.length - 1]?.version ?? '005';
 
 export async function isSchemaAtLatest(pool: Pool): Promise<boolean> {
   const res = await pool.query<{ latest_applied: boolean }>(

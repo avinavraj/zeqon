@@ -178,6 +178,7 @@ export const settingsSchema = z.object({
   pillarConfigs: pillarConfigsRecordSchema.default({}),
   nudgeNotifications: z.boolean().default(true),
   compactSidebar: z.boolean().default(false),
+  timezone: safeText(1, 64).optional(),
 });
 
 export const todoSchema = z.object({

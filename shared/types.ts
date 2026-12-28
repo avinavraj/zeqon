@@ -182,6 +182,8 @@ export interface UserSettings {
   pillarConfigs: Record<LifePillar, PillarConfig>;
   nudgeNotifications: boolean;
   compactSidebar: boolean;
+  /** Optional IANA timezone identifier (e.g. "Asia/Kolkata", "America/New_York") */
+  timezone?: string;
 }
 
 export type TodoHorizon = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'lifetime';

@@ -1,0 +1,95 @@
+import type { z } from 'zod';
+import { serverCache } from '../../lib/cache';
+import { ensureSchema, query } from '../../lib/db';
+import type { goalPatchSchema, goalSchema } from '../../lib/validation';
+import { FIXED_GOAL_XP } from '../../../../shared/constants';
+import { assertIdOwnedOrAvailable, resolveMonthKey } from './shared';
+
+export type GoalInput = z.infer<typeof goalSchema>;
+export type GoalPatchInput = z.infer<typeof goalPatchSchema>;
+
+export async function createGoalEntity(
+  uid: string,
+  g: GoalInput
+): Promise<{ status: 201 } | { status: 403; error: string }> {
+  await ensureSchema();
+  if (!(await assertIdOwnedOrAvailable('goals', g.id, uid))) {
+    return { status: 403, error: 'Resource identifier conflict.' };
+  }
+  const status =
+    g.milestones.length > 0 && g.milestones.every((m) => m.done)
+      ? 'completed'
+      : 'active';
+  const monthKey = resolveMonthKey(g.monthKey);
+
+  await query(
+    `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
+    [
+      g.id,
+      uid,
+      g.title,
+      g.pillar,
+      g.targetDate,
+      FIXED_GOAL_XP,
+      JSON.stringify(g.milestones),
+      status,
+      monthKey,
+    ]
+  );
+  serverCache.invalidatePrefix('leaderboard:');
+  return { status: 201 };
+}
+
+export async function patchGoalEntity(
+  uid: string,
+  id: string,
+  patch: GoalPatchInput
+): Promise<{ status: 200 } | { status: 404; error: string }> {
+  await ensureSchema();
+  const res = await query<{
+    title: string;
+    pillar: string;
+    target_date: string;
+    milestones: unknown[];
+  }>(
+    `SELECT title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_date, milestones
+     FROM goals WHERE id = $1 AND user_id = $2 LIMIT 1`,
+    [id, uid]
+  );
+  const row = res.rows[0];
+  if (!row) return { status: 404, error: 'Goal not found.' };
+
+  const nextMilestones =
+    patch.milestones !== undefined
+      ? patch.milestones
+      : Array.isArray(row.milestones)
+        ? (row.milestones as Array<{ done?: boolean }>)
+        : [];
+  const nextStatus =
+    nextMilestones.length > 0 && nextMilestones.every((m) => Boolean(m?.done))
+      ? 'completed'
+      : 'active';
+
+  await query(
+    `UPDATE goals
+     SET title = $3, pillar = $4, target_date = $5, milestones = $6::jsonb, status = $7
+     WHERE id = $1 AND user_id = $2`,
+    [
+      id,
+      uid,
+      patch.title ?? row.title,
+      patch.pillar ?? row.pillar,
+      patch.targetDate ?? row.target_date,
+      JSON.stringify(nextMilestones),
+      nextStatus,
+    ]
+  );
+  serverCache.invalidatePrefix('leaderboard:');
+  return { status: 200 };
+}
+
+export async function deleteGoalEntity(uid: string, id: string): Promise<void> {
+  await query('DELETE FROM goals WHERE id = $1 AND user_id = $2', [id, uid]);
+  serverCache.invalidatePrefix('leaderboard:');
+}

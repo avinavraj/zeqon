@@ -1,0 +1,19 @@
+{
+  "name": "Zeqon — Rewire OS",
+  "short_name": "Zeqon",
+  "description": "Monthly-isolated habits, timed to-do calendar, workouts, goals, and squad leaderboard.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0d0e10",
+  "theme_color": "#0d0e10",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

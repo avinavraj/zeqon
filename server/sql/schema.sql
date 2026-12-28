@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
   pillar_configs JSONB NOT NULL DEFAULT '{}'::jsonb,
   nudge_notifications BOOLEAN NOT NULL DEFAULT TRUE,
   compact_sidebar BOOLEAN NOT NULL DEFAULT FALSE,
+  timezone TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

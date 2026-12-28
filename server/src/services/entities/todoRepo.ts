@@ -1,0 +1,208 @@
+import type { z } from 'zod';
+import { ensureSchema, query } from '../../lib/db';
+import type { todoPatchSchema, todoSchema } from '../../lib/validation';
+import { assertIdOwnedOrAvailable, resolveMonthKey } from './shared';
+
+export type TodoInput = z.infer<typeof todoSchema>;
+export type TodoPatchInput = z.infer<typeof todoPatchSchema>;
+
+export async function createTodoEntity(
+  uid: string,
+  todo: TodoInput
+): Promise<{ status: 201 } | { status: 403; error: string }> {
+  await ensureSchema();
+  if (!(await assertIdOwnedOrAvailable('todos', todo.id, uid))) {
+    return { status: 403, error: 'Resource identifier conflict.' };
+  }
+
+  const resolvedMonthKey =
+    todo.horizon === 'daily'
+      ? todo.dueDate
+        ? resolveMonthKey(todo.monthKey, todo.dueDate)
+        : resolveMonthKey(todo.monthKey)
+      : todo.horizon === 'weekly' || todo.horizon === 'monthly'
+        ? resolveMonthKey(todo.monthKey, todo.dueDate)
+        : null;
+
+  const upsertRes = await query(
+    `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)
+     VALUES (
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+       COALESCE((SELECT MIN(sort_order) - 1 FROM todos WHERE user_id = $2), 0)
+     )
+     ON CONFLICT (id) DO UPDATE SET
+       title = EXCLUDED.title,
+       horizon = EXCLUDED.horizon,
+       pillar = EXCLUDED.pillar,
+       priority = EXCLUDED.priority,
+       done = EXCLUDED.done,
+       due_date = EXCLUDED.due_date,
+       scheduled_time = EXCLUDED.scheduled_time,
+       notes = EXCLUDED.notes,
+       month_key = EXCLUDED.month_key
+     WHERE todos.user_id = EXCLUDED.user_id`,
+    [
+      todo.id,
+      uid,
+      todo.title,
+      todo.horizon,
+      todo.pillar,
+      todo.priority,
+      todo.done,
+      todo.dueDate || null,
+      todo.scheduledTime || null,
+      todo.notes || null,
+      resolvedMonthKey,
+    ]
+  );
+  if ((upsertRes.rowCount ?? 0) === 0) {
+    return { status: 403, error: 'Resource identifier conflict.' };
+  }
+  return { status: 201 };
+}
+
+export async function patchTodoEntity(
+  uid: string,
+  id: string,
+  patch: TodoPatchInput
+): Promise<{ status: 200 } | { status: 404; error: string }> {
+  await ensureSchema();
+  const existing = await query<{
+    title: string;
+    horizon: string;
+    pillar: string;
+    priority: string;
+    done: boolean;
+    due_date: string | null;
+    scheduled_time: string | null;
+    notes: string | null;
+    month_key: string | null;
+  }>(
+    `SELECT title, horizon, pillar, priority, done,
+            TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
+            scheduled_time, notes, month_key
+     FROM todos WHERE id = $1 AND user_id = $2 LIMIT 1`,
+    [id, uid]
+  );
+  const row = existing.rows[0];
+  if (!row) return { status: 404, error: 'Task not found.' };
+
+  const nextHorizon = patch.horizon ?? row.horizon;
+  const nextDue =
+    patch.dueDate === undefined
+      ? row.due_date
+      : patch.dueDate === null || patch.dueDate === ''
+        ? null
+        : patch.dueDate;
+  const nextTime =
+    patch.scheduledTime === undefined
+      ? row.scheduled_time
+      : patch.scheduledTime === null || patch.scheduledTime === ''
+        ? null
+        : patch.scheduledTime;
+  const nextNotes =
+    patch.notes === undefined
+      ? row.notes
+      : patch.notes === null || patch.notes === ''
+        ? null
+        : patch.notes;
+  const nextMonthKey =
+    patch.monthKey === undefined
+      ? nextDue &&
+        (nextHorizon === 'daily' ||
+          nextHorizon === 'weekly' ||
+          nextHorizon === 'monthly')
+        ? resolveMonthKey(row.month_key, nextDue)
+        : nextHorizon === 'yearly' || nextHorizon === 'lifetime'
+          ? null
+          : row.month_key
+      : patch.monthKey === null || patch.monthKey === ''
+        ? null
+        : resolveMonthKey(patch.monthKey, nextDue);
+
+  await query(
+    `UPDATE todos
+     SET title = $3,
+         horizon = $4,
+         pillar = $5,
+         priority = $6,
+         done = $7,
+         due_date = $8,
+         scheduled_time = $9,
+         notes = $10,
+         month_key = $11
+     WHERE id = $1 AND user_id = $2`,
+    [
+      id,
+      uid,
+      patch.title ?? row.title,
+      nextHorizon,
+      patch.pillar ?? row.pillar,
+      patch.priority ?? row.priority,
+      patch.done ?? row.done,
+      nextDue,
+      nextTime,
+      nextNotes,
+      nextMonthKey,
+    ]
+  );
+  return { status: 200 };
+}
+
+export async function deleteTodoEntity(uid: string, id: string): Promise<void> {
+  await query('DELETE FROM todos WHERE id = $1 AND user_id = $2', [id, uid]);
+}
+
+export async function reorderTodoEntities(
+  uid: string,
+  orderedIds: string[]
+): Promise<void> {
+  await ensureSchema();
+  if (orderedIds.length === 0) return;
+  await query(
+    `UPDATE todos AS t
+     SET sort_order = v.ord
+     FROM UNNEST($2::text[], $3::int[]) AS v(id, ord)
+     WHERE t.id = v.id AND t.user_id = $1`,
+    [uid, orderedIds, orderedIds.map((_, idx) => idx)]
+  );
+}
+
+export async function carryForwardTodoEntities(
+  uid: string,
+  fromDate: string,
+  toDate: string
+): Promise<number> {
+  const res = await query(
+    `UPDATE todos
+     SET horizon = 'daily', due_date = $3
+     WHERE user_id = $1 AND done = FALSE AND due_date = $2`,
+    [uid, fromDate, toDate]
+  );
+  return res.rowCount ?? 0;
+}
+
+export async function clearCompletedTodoEntities(
+  uid: string,
+  opts: { horizon?: string; dateKey?: string }
+): Promise<number> {
+  if (opts.dateKey) {
+    const res = await query(
+      `DELETE FROM todos WHERE user_id = $1 AND done = TRUE AND due_date = $2`,
+      [uid, opts.dateKey]
+    );
+    return res.rowCount ?? 0;
+  }
+  if (opts.horizon) {
+    const res = await query(
+      `DELETE FROM todos WHERE user_id = $1 AND done = TRUE AND horizon = $2`,
+      [uid, opts.horizon]
+    );
+    return res.rowCount ?? 0;
+  }
+  const res = await query(
+    `DELETE FROM todos WHERE user_id = $1 AND done = TRUE`,
+    [uid]
+  );
+  return res.rowCount ?? 0;
+}
