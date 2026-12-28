@@ -379,7 +379,10 @@ export const WorkoutsModule: React.FC = () => {
               <button
                 key={cat}
                 type="button"
-                onClick={() => setCategory(cat)}
+                onClick={() => {
+                  setCategory(cat);
+                  setPickerQuery('');
+                }}
                 className={`py-2 rounded-xl text-xs font-semibold capitalize transition-colors duration-75 ${
                   category === cat
                     ? 'neu-card text-zeqon-accent'
@@ -835,26 +838,31 @@ export const WorkoutsModule: React.FC = () => {
                             {ex.sets}×{ex.amount} {ex.unit}
                           </span>
                         </div>
-                        {hasPerSet && ex.setEntries && (
-                          <div className="flex flex-wrap gap-1">
-                            {ex.setEntries.map((s, si) => (
-                              <span
-                                key={si}
-                                className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
-                                  s.completed
-                                    ? 'bg-zeqon-accent/[0.12] text-zeqon-ink'
-                                    : 'opacity-45 text-zeqon-subtle line-through'
-                                }`}
-                              >
-                                {s.value}
-                                {ex.unit === 'reps' ? '' : ex.unit}
-                                {s.weightKg && s.weightKg > 0
-                                  ? ` @+${s.weightKg}kg`
-                                  : ''}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+                        {hasPerSet && ex.setEntries && (() => {
+                          const anyCompleted = ex.setEntries.some((item) => item.completed);
+                          return (
+                            <div className="flex flex-wrap gap-1">
+                              {ex.setEntries.map((s, si) => (
+                                <span
+                                  key={si}
+                                  className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
+                                    s.completed
+                                      ? 'bg-zeqon-accent/[0.12] text-zeqon-ink'
+                                      : anyCompleted
+                                        ? 'opacity-45 text-zeqon-subtle line-through'
+                                        : 'bg-black/[0.04] dark:bg-white/[0.05] text-zeqon-muted'
+                                  }`}
+                                >
+                                  {s.value}
+                                  {ex.unit === 'reps' ? '' : ex.unit}
+                                  {s.weightKg && s.weightKg > 0
+                                    ? ` @+${s.weightKg}kg`
+                                    : ''}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
