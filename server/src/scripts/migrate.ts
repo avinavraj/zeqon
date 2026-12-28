@@ -1,7 +1,7 @@
 import '../lib/env';
 import pg from 'pg';
 import { applyPendingMigrations, MIGRATIONS } from '../lib/migrator';
-import { formatConnectionString } from '../lib/db';
+import { formatConnectionString, isLocalDbUrl } from '../lib/db';
 
 const { Client } = pg;
 
@@ -13,13 +13,11 @@ async function main() {
     throw new Error('DATABASE_URL or DATABASE_URL_UNPOOLED is required.');
   }
 
-  const isLocal =
-    connectionString.includes('localhost') ||
-    connectionString.includes('127.0.0.1');
+  const isLocal = isLocalDbUrl(connectionString);
 
   const client = new Client({
     connectionString,
-    ssl: isLocal ? false : undefined,
+    ssl: isLocal ? false : { rejectUnauthorized: true },
   });
 
   await client.connect();

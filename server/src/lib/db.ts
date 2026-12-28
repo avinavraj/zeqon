@@ -84,6 +84,7 @@ export function getPool(): Pool {
 }
 
 export async function ensureSchema(): Promise<void> {
+  if (process.env.AUTO_MIGRATE_ON_BOOT !== 'true') return;
   if (schemaReady) return;
   if (!schemaPromise) {
     schemaPromise = (async () => {
@@ -140,7 +141,9 @@ export async function query<R extends QueryResultRow = QueryResultRow>(
   text: string,
   params: unknown[] = []
 ): Promise<QueryResult<R>> {
-  await ensureSchema();
+  if (process.env.AUTO_MIGRATE_ON_BOOT === 'true') {
+    await ensureSchema();
+  }
   try {
     return await getPool().query<R>(text, params);
   } catch (err) {

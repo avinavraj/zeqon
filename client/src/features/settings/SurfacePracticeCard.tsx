@@ -1,9 +1,42 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useZeqon } from '../../app/providers/ZeqonContext';
 import { ScenicThemeToggle, TactileToggle } from '../../components/ui/TactileControls';
 
+const COMMON_TIMEZONES = [
+  'UTC',
+  'Asia/Kolkata',
+  'Asia/Singapore',
+  'Asia/Tokyo',
+  'Asia/Dubai',
+  'Europe/London',
+  'Europe/Berlin',
+  'Europe/Paris',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Toronto',
+  'America/Sao_Paulo',
+  'Australia/Sydney',
+  'Pacific/Auckland',
+];
+
 export const SurfacePracticeCard: React.FC = () => {
   const { state, updateSettings } = useZeqon();
+
+  const browserTz = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }, []);
+
+  const timezoneOptions = useMemo(() => {
+    const set = new Set<string>([browserTz, ...COMMON_TIMEZONES]);
+    if (state.settings.timezone) set.add(state.settings.timezone);
+    return Array.from(set).sort();
+  }, [browserTz, state.settings.timezone]);
 
   return (
     <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3.5">
@@ -48,6 +81,27 @@ export const SurfacePracticeCard: React.FC = () => {
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 pt-3 border-t border-black/5 dark:border-white/5">
+        <div>
+          <p className="text-xs font-semibold text-zeqon-ink">Timezone</p>
+          <p className="text-[11px] text-zeqon-muted">
+            Saved preference (detected: {browserTz})
+          </p>
+        </div>
+        <select
+          aria-label="Timezone"
+          value={state.settings.timezone || browserTz}
+          onChange={(e) => updateSettings({ timezone: e.target.value })}
+          className="neu-inset rounded-xl px-2.5 py-1.5 text-[11px] font-medium text-zeqon-ink outline-none max-w-[180px]"
+        >
+          {timezoneOptions.map((tz) => (
+            <option key={tz} value={tz}>
+              {tz}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="flex items-center justify-between gap-4 pt-3 border-t border-black/5 dark:border-white/5">

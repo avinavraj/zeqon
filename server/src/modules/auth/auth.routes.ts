@@ -18,8 +18,13 @@ import {
 } from '../../lib/auth';
 import { ensureSchema, getPool, isDbConfigured, query } from '../../lib/db';
 import { logEvent } from '../../lib/logger';
-import { getPresignedUrl, isStorageConfigured } from '../../lib/storage';
 import {
+  deleteObject,
+  getPresignedUrl,
+  isStorageConfigured,
+} from '../../lib/storage';
+import {
+  deleteAccountSchema,
   loginSchema,
   passwordResetConfirmSchema,
   passwordResetRequestSchema,
@@ -462,6 +467,63 @@ authRouter.post('/logout-all', requireAuth, authSessionLimiter, async (req: Requ
   } catch (err) {
     console.error('Logout all error:', err);
     res.status(500).json({ error: 'Failed to revoke sessions.' });
+  }
+});
+
+authRouter.delete('/account', requireAuth, authSessionLimiter, async (req: Request, res: Response) => {
+  const parsed = deleteAccountSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Type DELETE and enter your password.',
+    });
+    return;
+  }
+
+  try {
+    const uid = req.user!.id;
+    const userRes = await query<{ password_hash: string; avatar_key: string | null }>(
+      'SELECT password_hash, avatar_key FROM users WHERE id = $1 LIMIT 1',
+      [uid]
+    );
+    const user = userRes.rows[0];
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+
+    const valid = await verifyPasswordAsync(parsed.data.password, user.password_hash);
+    if (!valid) {
+      res.status(401).json({ error: 'Incorrect password.' });
+      return;
+    }
+
+    const prefix = `avatars/${uid}/`;
+    const mediaRes = await query<{ object_key: string }>(
+      'SELECT object_key FROM media_uploads WHERE user_id = $1',
+      [uid]
+    );
+    const keysToDelete = new Set<string>();
+    for (const row of mediaRes.rows) {
+      if (row.object_key.startsWith(prefix)) keysToDelete.add(row.object_key);
+    }
+    if (user.avatar_key && user.avatar_key.startsWith(prefix)) {
+      keysToDelete.add(user.avatar_key);
+    }
+
+    await query('DELETE FROM users WHERE id = $1', [uid]);
+
+    if (keysToDelete.size > 0 && isStorageConfigured()) {
+      await Promise.allSettled(Array.from(keysToDelete).map((k) => deleteObject(k)));
+    }
+
+    clearAuthCookies(req, res);
+    res.json({ ok: true });
+  } catch (err) {
+    logEvent('error', 'delete_account_error', {
+      requestId: req.requestId,
+      message: err instanceof Error ? err.message : String(err),
+    });
+    res.status(500).json({ error: 'Failed to delete account.' });
   }
 });
 

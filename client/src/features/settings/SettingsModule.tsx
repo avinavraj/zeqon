@@ -67,12 +67,7 @@ export const SettingsModule: React.FC = () => {
         <div className="xl:col-span-5 space-y-4">
           <SurfacePracticeCard />
           <DataDangerZoneCard />
-          <AccountSquadCard
-            uploadingMedia={uploadingMedia}
-            storageError={storageError}
-            onAvatarUpload={(file) => void handleAvatarUpload(file)}
-            onAvatarRemove={() => void handleAvatarRemove()}
-          />
+          <AccountSquadCard />
         </div>
       </div>
     </div>

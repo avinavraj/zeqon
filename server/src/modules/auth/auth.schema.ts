@@ -30,3 +30,8 @@ export const passwordResetConfirmSchema = z.object({
   token: z.string().trim().regex(/^[a-f0-9]{64}$/, 'Invalid reset token.'),
   newPassword: passwordPolicySchema,
 });
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Password is required.').max(128),
+  confirmation: z.literal('DELETE'),
+});

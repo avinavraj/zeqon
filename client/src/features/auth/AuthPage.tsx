@@ -16,6 +16,12 @@ const AUTH_THEME_OPTIONS: Array<{
   { mode: 'dark', label: 'Dark theme' },
 ];
 
+function getInitialInviteFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  const raw = new URLSearchParams(window.location.search).get('invite');
+  return raw ? raw.trim().toUpperCase().slice(0, 12) : '';
+}
+
 export const AuthPage: React.FC = () => {
   const {
     authThemeMode,
@@ -24,12 +30,14 @@ export const AuthPage: React.FC = () => {
     signupAccount,
   } = useZeqon();
 
-  const [tab, setTab] = useState<TabMode>('login');
+  const [inviteCode, setInviteCode] = useState<string>(getInitialInviteFromUrl);
+  const [tab, setTab] = useState<TabMode>(() =>
+    getInitialInviteFromUrl() ? 'signup' : 'login'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [handle, setHandle] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

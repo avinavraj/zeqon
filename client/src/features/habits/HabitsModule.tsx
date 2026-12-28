@@ -17,9 +17,10 @@ import {
 } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
-import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
+import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 import { HabitCarryOverBanner } from './HabitCarryOverBanner';
 import { HabitQuickAddBar } from './HabitQuickAddBar';
+import { HabitRow } from './HabitRow';
 
 export const HabitsModule: React.FC = () => {
   const {
@@ -582,41 +583,52 @@ export const HabitsModule: React.FC = () => {
             <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.05]">
               {visibleHabits.map((habit, rowIdx) => {
                 const rowMeta = habitRowMeta.get(habit.id);
-                const dateSet = rowMeta?.dateSet ?? new Set<string>();
-                const effectiveMissSet =
-                  rowMeta?.effectiveMissSet ?? new Set<string>();
-                const ratePct =
-                  effectiveViewMode === 'week'
-                    ? rowMeta?.weekRatePct ?? 0
-                    : rowMeta?.monthRatePct ?? 0;
-                const isEditing = editingId === habit.id;
-
                 return (
-                  <tr
+                  <HabitRow
                     key={habit.id}
-                    draggable={!isEditing}
-                    onDragStart={(e) => {
-                      if (isEditing) return;
-                      setDraggedHabitId(habit.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', habit.id);
-                    }}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      if (draggedHabitId && draggedHabitId !== habit.id) {
-                        setDragOverHabitId(habit.id);
+                    habit={habit}
+                    rowIdx={rowIdx}
+                    isLast={rowIdx === visibleHabits.length - 1}
+                    effectiveViewMode={effectiveViewMode}
+                    days={effectiveViewMode === 'week' ? rolling7 : monthDays}
+                    dateSet={rowMeta?.dateSet ?? new Set<string>()}
+                    effectiveMissSet={rowMeta?.effectiveMissSet ?? new Set<string>()}
+                    ratePct={
+                      effectiveViewMode === 'week'
+                        ? rowMeta?.weekRatePct ?? 0
+                        : rowMeta?.monthRatePct ?? 0
+                    }
+                    pillarList={pillarList}
+                    visibleIds={visibleIds}
+                    isEditing={editingId === habit.id}
+                    editTitle={editTitle}
+                    editCue={editCue}
+                    editPillar={editPillar}
+                    isDragged={draggedHabitId === habit.id}
+                    isDragOver={dragOverHabitId === habit.id}
+                    onEditTitleChange={setEditTitle}
+                    onEditCueChange={setEditCue}
+                    onEditPillarChange={setEditPillar}
+                    onStartEdit={startEdit}
+                    onSaveEdit={saveEdit}
+                    onCancelEdit={() => setEditingId(null)}
+                    onToggleDate={toggleHabitDate}
+                    onToggleMissDate={toggleHabitMissDate}
+                    onToggleMissToday={toggleHabitMissToday}
+                    onMove={moveHabit}
+                    onDelete={deleteHabit}
+                    onDragStart={setDraggedHabitId}
+                    onDragOver={(id) => {
+                      if (draggedHabitId && draggedHabitId !== id) {
+                        setDragOverHabitId(id);
                       }
                     }}
-                    onDragLeave={() => {
-                      if (dragOverHabitId === habit.id) setDragOverHabitId(null);
+                    onDragLeave={(id) => {
+                      if (dragOverHabitId === id) setDragOverHabitId(null);
                     }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const src =
-                        draggedHabitId || e.dataTransfer.getData('text/plain');
-                      if (src && src !== habit.id) {
-                        reorderHabits(src, habit.id);
-                      }
+                    onDrop={(transferred, targetId) => {
+                      const src = draggedHabitId || transferred;
+                      if (src && src !== targetId) reorderHabits(src, targetId);
                       setDraggedHabitId(null);
                       setDragOverHabitId(null);
                     }}
@@ -624,308 +636,7 @@ export const HabitsModule: React.FC = () => {
                       setDraggedHabitId(null);
                       setDragOverHabitId(null);
                     }}
-                    className={`group hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors duration-75 ${
-                      dragOverHabitId === habit.id
-                        ? 'border-t-2 border-t-zeqon-accent bg-zeqon-accent/[0.04]'
-                        : ''
-                    } ${draggedHabitId === habit.id ? 'opacity-50' : ''}`}
-                  >
-                    <td
-                      className="py-2 pl-3 pr-2 text-center text-[11px] font-medium text-zeqon-subtle tabular-nums select-none cursor-grab active:cursor-grabbing"
-                      title="Drag row to reorder"
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <span className="opacity-35 group-hover:opacity-90 tracking-tighter text-[10px]">
-                          ⋮⋮
-                        </span>
-                        <span>{rowIdx + 1}</span>
-                      </span>
-                    </td>
-
-                    <td className="py-2 px-3">
-                      {isEditing ? (
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={editTitle}
-                            onChange={(e) => setEditTitle(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') saveEdit();
-                              if (e.key === 'Escape') setEditingId(null);
-                            }}
-                            className="flex-1 neu-inset rounded-lg px-2.5 py-1 text-xs text-zeqon-ink outline-none"
-                            autoFocus
-                          />
-                          <input
-                            type="text"
-                            value={editCue}
-                            onChange={(e) => setEditCue(e.target.value)}
-                            placeholder="Cue"
-                            className="w-24 neu-inset rounded-lg px-2 py-1 text-xs text-zeqon-ink outline-none"
-                          />
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`text-[13px] font-medium ${habit.completedToday
-                              ? 'text-zeqon-muted'
-                              : 'text-zeqon-ink'
-                              }`}
-                          >
-                            {habit.title}
-                          </span>
-                          {habit.cue && (
-                            <span className="text-[10px] text-zeqon-subtle hidden sm:inline flex-shrink-0">
-                              {habit.cue}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-
-                    <td className="py-2 px-3">
-                      {isEditing ? (
-                        <select
-                          value={editPillar}
-                          onChange={(e) =>
-                            setEditPillar(e.target.value as LifePillar)
-                          }
-                          className="neu-inset rounded-lg px-2 py-1 text-[11px] text-zeqon-ink outline-none"
-                        >
-                          {pillarList.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.shortLabel}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <PillarBadge pillar={habit.pillar} compact />
-                      )}
-                    </td>
-
-                    <td
-                      className="py-2 px-2 text-right text-xs font-medium text-zeqon-muted tabular-nums"
-                      title="Fixed XP per check"
-                    >
-                      +{FIXED_HABIT_XP}
-                    </td>
-
-                    {effectiveViewMode === 'week'
-                      ? rolling7.map((d) => {
-                        const checked = dateSet.has(d.key);
-                        const missed = !checked && effectiveMissSet.has(d.key);
-                        return (
-                          <td
-                            key={d.key}
-                            className={`py-1.5 px-1.5 text-center ${d.isToday
-                              ? 'bg-black/[0.025] dark:bg-white/[0.03]'
-                              : ''
-                              }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => toggleHabitDate(habit.id, d.key)}
-                              onContextMenu={(e) => {
-                                e.preventDefault();
-                                toggleHabitMissDate(habit.id, d.key);
-                              }}
-                              title={
-                                missed
-                                  ? `Missed (−${FIXED_HABIT_MISS_XP} XP) • Click to check off`
-                                  : checked
-                                    ? `Checked (+${FIXED_HABIT_XP} XP)`
-                                    : d.isToday
-                                      ? `Click to check (+${FIXED_HABIT_XP} XP) • Right-click to mark missed (−${FIXED_HABIT_MISS_XP} XP)`
-                                      : `${d.key}`
-                              }
-                              aria-label={`${habit.title} — ${d.key}`}
-                              className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${checked
-                                ? d.isToday
-                                  ? 'habit-checked-today'
-                                  : 'habit-checked-past'
-                                : missed
-                                  ? 'habit-missed'
-                                  : d.isToday
-                                    ? 'neu-btn text-transparent hover:border-zeqon-accent'
-                                    : 'neu-inset text-transparent opacity-70 hover:opacity-100'
-                                }`}
-                            >
-                              {checked ? (
-                                <GlossIcon
-                                  name="check"
-                                  size={15}
-                                  strokeWidth={15}
-                                />
-                              ) : missed ? (
-                                <GlossIcon
-                                  name="close"
-                                  size={13}
-                                  strokeWidth={15}
-                                />
-                              ) : null}
-                            </button>
-                          </td>
-                        );
-                      })
-                      : monthDays.map((d) => {
-                        const checked = dateSet.has(d.key);
-                        const missed =
-                          !d.isFuture && !checked && effectiveMissSet.has(d.key);
-                        return (
-                          <td
-                            key={d.key}
-                            className={`py-1.5 px-0.5 text-center ${d.isToday
-                              ? 'bg-black/[0.025] dark:bg-white/[0.03]'
-                              : ''
-                              }`}
-                          >
-                            <button
-                              type="button"
-                              disabled={d.isFuture}
-                              onClick={() => toggleHabitDate(habit.id, d.key)}
-                              onContextMenu={(e) => {
-                                if (d.isFuture) return;
-                                e.preventDefault();
-                                toggleHabitMissDate(habit.id, d.key);
-                              }}
-                              title={
-                                missed
-                                  ? `Missed (−${FIXED_HABIT_MISS_XP} XP)`
-                                  : `${d.key}`
-                              }
-                              aria-label={`${habit.title} — ${d.key}`}
-                              className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${d.isFuture
-                                ? 'opacity-20 cursor-not-allowed neu-inset'
-                                : checked
-                                  ? d.isToday
-                                    ? 'habit-checked-today'
-                                    : 'habit-checked-past'
-                                  : missed
-                                    ? 'habit-missed'
-                                    : d.isToday
-                                      ? 'neu-btn text-transparent'
-                                      : 'neu-inset text-transparent opacity-65 hover:opacity-100'
-                                }`}
-                            >
-                              {checked ? (
-                                <GlossIcon
-                                  name="check"
-                                  size={12}
-                                  strokeWidth={16}
-                                />
-                              ) : missed ? (
-                                <GlossIcon
-                                  name="close"
-                                  size={10}
-                                  strokeWidth={16}
-                                />
-                              ) : null}
-                            </button>
-                          </td>
-                        );
-                      })}
-
-                    <td className="py-2 px-3 text-center">
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-zeqon-warm tabular-nums">
-                        <GlossIcon name="sparkles" size={12} />
-                        {habit.streak}d
-                      </span>
-                    </td>
-
-                    <td className="py-2 px-3 text-right">
-                      <span
-                        className={`text-xs font-semibold tabular-nums ${ratePct >= 80
-                          ? 'text-zeqon-ink'
-                          : ratePct < 55
-                            ? 'text-zeqon-warm'
-                            : 'text-zeqon-muted'
-                          }`}
-                      >
-                        {ratePct}%
-                      </span>
-                    </td>
-
-                    <td className="py-2 pl-2 pr-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        {isEditing ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={saveEdit}
-                              className="px-2 py-1 rounded-lg neu-action text-[10px] font-semibold"
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingId(null)}
-                              className="p-1 text-zeqon-subtle hover:text-zeqon-ink"
-                              title="Cancel"
-                            >
-                              <GlossIcon name="close" size={13} />
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => toggleHabitMissToday(habit.id)}
-                              className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors duration-75 tabular-nums ${
-                                habit.missedToday
-                                  ? 'habit-missed'
-                                  : 'text-zeqon-subtle opacity-55 group-hover:opacity-100 hover:text-red-500'
-                              }`}
-                              title={
-                                habit.missedToday
-                                  ? `Clear miss penalty (−${FIXED_HABIT_MISS_XP} XP)`
-                                  : `Mark missed today (−${FIXED_HABIT_MISS_XP} XP)`
-                              }
-                            >
-                              {habit.missedToday ? `−${FIXED_HABIT_MISS_XP}` : 'Miss'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={rowIdx === 0}
-                              onClick={() => moveHabit(habit.id, 'up', visibleIds)}
-                              className="px-1 py-0.5 rounded-md text-[11px] font-bold text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-ink disabled:opacity-15 disabled:cursor-default transition-opacity duration-75"
-                              title="Move up"
-                              aria-label={`Move ${habit.title} up`}
-                            >
-                              ↑
-                            </button>
-                            <button
-                              type="button"
-                              disabled={rowIdx === visibleHabits.length - 1}
-                              onClick={() =>
-                                moveHabit(habit.id, 'down', visibleIds)
-                              }
-                              className="px-1 py-0.5 rounded-md text-[11px] font-bold text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-ink disabled:opacity-15 disabled:cursor-default transition-opacity duration-75"
-                              title="Move down"
-                              aria-label={`Move ${habit.title} down`}
-                            >
-                              ↓
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => startEdit(habit)}
-                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-accent transition-opacity duration-75"
-                              title="Edit habit"
-                            >
-                              <GlossIcon name="sliders" size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteHabit(habit.id)}
-                              className="p-1.5 rounded-lg text-zeqon-subtle opacity-40 group-hover:opacity-100 hover:text-zeqon-warm transition-opacity duration-75"
-                              title="Delete row"
-                            >
-                              <GlossIcon name="trash" size={14} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                  />
                 );
               })}
 

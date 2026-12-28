@@ -57,8 +57,9 @@ export function getRouteErrorCode(pathname: string): ErrorCode | null {
 
 export function navigateSpa(path: string): void {
   if (typeof window === 'undefined') return;
-  if (normalizePathname(window.location.pathname) !== normalizePathname(path)) {
-    window.history.pushState(null, '', path);
+  const target = normalizePathname(path);
+  if (normalizePathname(window.location.pathname) !== target) {
+    window.history.pushState(null, '', target);
     window.dispatchEvent(new PopStateEvent('popstate'));
   }
 }

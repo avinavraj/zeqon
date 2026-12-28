@@ -108,19 +108,24 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 15000;
+const CSRF_ERROR_MESSAGE = 'Invalid or missing CSRF token';
+
 async function request<T>(
   path: string,
   options: {
     method?: string;
     body?: unknown;
-  } = {}
+  } = {},
+  retried = false
 ): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
 
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+  if (isMutation) {
     const csrf = memoryCsrfToken || readCsrfCookie();
     if (csrf) {
       headers['X-CSRF-Token'] = csrf;
@@ -133,9 +138,14 @@ async function request<T>(
       method,
       headers,
       credentials: 'include',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
-  } catch {
+  } catch (err) {
+    const errName = (err as { name?: string } | null)?.name;
+    if (errName === 'TimeoutError' || errName === 'AbortError') {
+      throw new ApiError('Request timed out. Please try again.', 0);
+    }
     throw new ApiError('Unable to reach Zeqon API server.', 0);
   }
 
@@ -154,6 +164,29 @@ async function request<T>(
         typeof (data as { error?: unknown }).error === 'string'
         ? (data as { error: string }).error
         : `Request failed (${res.status})`;
+
+    if (
+      res.status === 403 &&
+      errMsg === CSRF_ERROR_MESSAGE &&
+      isMutation &&
+      path !== '/api/auth/me' &&
+      !retried
+    ) {
+      try {
+        const refreshed = await request<{ csrfToken?: string }>(
+          '/api/auth/me',
+          { method: 'GET' },
+          true
+        );
+        if (refreshed?.csrfToken) {
+          setCsrfToken(refreshed.csrfToken);
+          return request<T>(path, options, true);
+        }
+      } catch {
+        // Fall through to throw the original 403 error
+      }
+    }
+
     throw new ApiError(errMsg, res.status);
   }
 
@@ -199,6 +232,13 @@ export const authApi = {
     } finally {
       setCsrfToken(null);
     }
+  },
+  deleteAccount: async (payload: { password: string; confirmation: 'DELETE' }) => {
+    await request<{ ok: boolean }>('/api/auth/account', {
+      method: 'DELETE',
+      body: payload,
+    });
+    setCsrfToken(null);
   },
   me: async () => {
     const res = await request<{

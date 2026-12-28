@@ -79,11 +79,10 @@ interface ZeqonStatusValue {
   dismissToast: () => void;
 }
 
-interface ZeqonContextValue {
+interface ZeqonDataValue {
   state: ZeqonState;
   authMode: AuthMode;
   authThemeMode: AuthThemeMode;
-  setAuthThemeMode: (mode: AuthThemeMode) => void;
   authUser: AuthUser | null;
   squadInfo: SquadInfo | null;
   pillars: Record<LifePillar, PillarMeta>;
@@ -107,6 +106,10 @@ interface ZeqonContextValue {
     progress: number;
     max: number;
   }>;
+}
+
+interface ZeqonActionsValue {
+  setAuthThemeMode: (mode: AuthThemeMode) => void;
   toggleHabitToday: (id: string) => void;
   toggleHabitDay: (id: string, dayIndex: number) => void;
   toggleHabitDate: (id: string, dateKey: string) => void;
@@ -193,6 +196,10 @@ interface ZeqonContextValue {
     squadName?: string;
   }) => Promise<void>;
   logoutAccount: () => void;
+  deleteAccount: (payload: {
+    password: string;
+    confirmation: 'DELETE';
+  }) => Promise<void>;
   joinSquadByCode: (inviteCode: string) => Promise<void>;
   createSquad: (name: string) => Promise<void>;
   leaveSquad: () => Promise<void>;
@@ -202,7 +209,10 @@ interface ZeqonContextValue {
   setAvatarUrl: (avatarUrl: string | null) => void;
 }
 
-const ZeqonContext = createContext<ZeqonContextValue | null>(null);
+type ZeqonContextValue = ZeqonDataValue & ZeqonActionsValue;
+
+const ZeqonDataContext = createContext<ZeqonDataValue | null>(null);
+const ZeqonActionsContext = createContext<ZeqonActionsValue | null>(null);
 const ZeqonStatusContext = createContext<ZeqonStatusValue | null>(null);
 
 export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -533,15 +543,21 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     ]
   );
 
-  const contextValue = useMemo<ZeqonContextValue>(
+  const dataValue = useMemo<ZeqonDataValue>(
     () => ({
       state,
       authMode,
       authThemeMode,
-      setAuthThemeMode,
       authUser,
       squadInfo,
       ...derived,
+    }),
+    [state, authMode, authThemeMode, authUser, squadInfo, derived]
+  );
+
+  const actionsValue = useMemo<ZeqonActionsValue>(
+    () => ({
+      setAuthThemeMode,
       ...habitActions,
       ...plannerActions,
       ...accountActions,
@@ -551,12 +567,6 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       setAvatarUrl,
     }),
     [
-      state,
-      authMode,
-      authThemeMode,
-      authUser,
-      squadInfo,
-      derived,
       habitActions,
       plannerActions,
       accountActions,
@@ -568,18 +578,34 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   return (
-    <ZeqonContext.Provider value={contextValue}>
-      <ZeqonStatusContext.Provider value={statusValue}>
-        {children}
-      </ZeqonStatusContext.Provider>
-    </ZeqonContext.Provider>
+    <ZeqonDataContext.Provider value={dataValue}>
+      <ZeqonActionsContext.Provider value={actionsValue}>
+        <ZeqonStatusContext.Provider value={statusValue}>
+          {children}
+        </ZeqonStatusContext.Provider>
+      </ZeqonActionsContext.Provider>
+    </ZeqonDataContext.Provider>
   );
 };
 
-export function useZeqon(): ZeqonContextValue {
-  const ctx = useContext(ZeqonContext);
-  if (!ctx) throw new Error('useZeqon must be used inside ZeqonProvider');
+export function useZeqonData(): ZeqonDataValue {
+  const ctx = useContext(ZeqonDataContext);
+  if (!ctx) throw new Error('useZeqonData must be used inside ZeqonProvider');
   return ctx;
+}
+
+export function useZeqonActions(): ZeqonActionsValue {
+  const ctx = useContext(ZeqonActionsContext);
+  if (!ctx) {
+    throw new Error('useZeqonActions must be used inside ZeqonProvider');
+  }
+  return ctx;
+}
+
+export function useZeqon(): ZeqonContextValue {
+  const data = useZeqonData();
+  const actions = useZeqonActions();
+  return useMemo(() => ({ ...data, ...actions }), [data, actions]);
 }
 
 export function useZeqonStatus(): ZeqonStatusValue {

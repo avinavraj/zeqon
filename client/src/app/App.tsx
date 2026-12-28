@@ -16,7 +16,7 @@ import {
   getModuleFromPath,
   getRouteErrorCode,
   MODULE_PATHS,
-  normalizePathname,
+  navigateSpa,
 } from './routes';
 
 const TodosModule = lazy(() =>
@@ -78,13 +78,7 @@ const ZeqonShell: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const navigateTo = useCallback((mod: ModuleId) => {
-    setActiveModule(mod);
-    if (typeof window === 'undefined') return;
-    const targetPath = MODULE_PATHS[mod];
-    const currentClean = normalizePathname(window.location.pathname);
-    if (currentClean !== targetPath) {
-      window.history.pushState({ module: mod }, '', targetPath);
-    }
+    navigateSpa(MODULE_PATHS[mod]);
   }, []);
 
   useEffect(() => {

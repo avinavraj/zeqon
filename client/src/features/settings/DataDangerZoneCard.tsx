@@ -1,15 +1,40 @@
 import React, { useState } from 'react';
-import { useZeqon } from '../../app/providers/ZeqonContext';
+import { useZeqonActions } from '../../app/providers/ZeqonContext';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 
 export const DataDangerZoneCard: React.FC = () => {
-  const { clearAllData, resetProgressKeepHabits, resetDemoData } = useZeqon();
+  const {
+    clearAllData,
+    resetProgressKeepHabits,
+    resetDemoData,
+    deleteAccount,
+  } = useZeqonActions();
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleClearAll = () => {
     clearAllData();
     setConfirmWipe(false);
+  };
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deleteText !== 'DELETE' || !deletePassword) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await deleteAccount({ password: deletePassword, confirmation: 'DELETE' });
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Could not delete account.'
+      );
+      setDeleteBusy(false);
+    }
   };
 
   return (
@@ -100,6 +125,74 @@ export const DataDangerZoneCard: React.FC = () => {
             </div>
           </div>
         )}
+
+        <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06]">
+          {!showDeleteAccount ? (
+            <button
+              type="button"
+              onClick={() => {
+                setShowDeleteAccount(true);
+                setDeleteError(null);
+              }}
+              className="w-full py-2 px-4 rounded-xl text-[11px] font-semibold text-red-500/90 hover:text-red-500 hover:bg-red-500/[0.06] transition-colors"
+            >
+              Permanently Delete Account
+            </button>
+          ) : (
+            <form
+              onSubmit={(e) => void handleDeleteAccount(e)}
+              className="neu-inset rounded-xl p-3 space-y-2.5 border border-red-500/25"
+            >
+              <p className="text-[11px] font-semibold text-red-500">
+                This permanently deletes your account, habits, workouts, goals,
+                todos, and avatar. Type <code className="font-bold">DELETE</code>{' '}
+                and enter your password to confirm.
+              </p>
+              <input
+                type="text"
+                value={deleteText}
+                onChange={(e) => setDeleteText(e.target.value)}
+                placeholder="Type DELETE"
+                className="w-full neu-card rounded-lg px-3 py-1.5 text-xs text-zeqon-ink outline-none"
+              />
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Current password"
+                className="w-full neu-card rounded-lg px-3 py-1.5 text-xs text-zeqon-ink outline-none"
+              />
+              {deleteError && (
+                <p className="text-[11px] font-medium text-red-500">
+                  {deleteError}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={deleteBusy}
+                  onClick={() => {
+                    setShowDeleteAccount(false);
+                    setDeleteText('');
+                    setDeletePassword('');
+                    setDeleteError(null);
+                  }}
+                  className="neu-btn py-2 rounded-lg text-xs font-semibold text-zeqon-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleteBusy || deleteText !== 'DELETE' || !deletePassword}
+                  className="py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white"
+                >
+                  {deleteBusy ? 'Deleting...' : 'Delete Account'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
     </div>
   );

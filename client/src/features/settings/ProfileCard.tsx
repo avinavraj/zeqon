@@ -19,7 +19,7 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
   return (
     <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3.5">
       <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
-        Profile &amp; Squad Identity
+        Profile
       </h2>
 
       {authUser && (
@@ -105,17 +105,6 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
             type="text"
             value={state.settings.handle}
             onChange={(e) => updateSettings({ handle: e.target.value })}
-            className="w-full neu-inset rounded-xl px-3.5 py-2 text-xs text-zeqon-ink outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
-            Squad Name (4 Friends)
-          </label>
-          <input
-            type="text"
-            value={state.settings.squadName}
-            onChange={(e) => updateSettings({ squadName: e.target.value })}
             className="w-full neu-inset rounded-xl px-3.5 py-2 text-xs text-zeqon-ink outline-none"
           />
         </div>

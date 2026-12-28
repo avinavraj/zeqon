@@ -403,6 +403,28 @@ export function useAccountActions(deps: {
     notify('Left squad — switched to Solo Mode');
   };
 
+  const deleteAccount = async (payload: {
+    password: string;
+    confirmation: 'DELETE';
+  }) => {
+    await authApi.deleteAccount(payload);
+    try {
+      localStorage.removeItem('zeqon_state_v5');
+    } catch {
+      // ignore storage restrictions
+    }
+    queryClient.clear();
+    setState(getInitialState());
+    setAuthUser(null);
+    setSquadInfo(null);
+    setLiveFriends(null);
+    setSyncStatus('idle');
+    setLastSyncedAt(null);
+    setAuthThemeMode('system');
+    setAuthMode('unauthenticated');
+    notify('Your account and all data have been permanently deleted');
+  };
+
   return {
     nudgeFriend,
     updateSettings,
@@ -415,6 +437,7 @@ export function useAccountActions(deps: {
     loginAccount,
     signupAccount,
     logoutAccount,
+    deleteAccount,
     joinSquadByCode,
     createSquad,
     leaveSquad,
