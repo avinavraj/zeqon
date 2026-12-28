@@ -280,7 +280,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         )}
 
-        {/* 8 Modules */}
+        {/* 9 Modules */}
         <nav className="space-y-2" aria-label="Primary Modules">
           {NAV_ITEMS.map((item) => {
             const isActive = activeModule === item.id;
