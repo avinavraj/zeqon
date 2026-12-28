@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { memo, useId, useState } from 'react';
 
 interface SocialPlatformIconProps {
   label: string;
@@ -104,7 +104,7 @@ const GlobeIcon: React.FC<{ size: number }> = ({ size }) => (
   </svg>
 );
 
-export const SocialPlatformIcon: React.FC<SocialPlatformIconProps> = ({
+export const SocialPlatformIcon: React.FC<SocialPlatformIconProps> = memo(({
   label,
   url,
   size = 14,
@@ -293,4 +293,4 @@ export const SocialPlatformIcon: React.FC<SocialPlatformIconProps> = ({
       );
     }
   }
-};
+});

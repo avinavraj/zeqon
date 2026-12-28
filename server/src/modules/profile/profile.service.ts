@@ -97,62 +97,78 @@ export async function getPublicProfileByHandle(
   const todayKey = toDateKey();
   const { start: monthStart, end: monthEnd } = getMonthBounds(currentMonth);
 
-  const [setRes, squadRes, statsList, habitLogsRes, workoutLogsRes, monthHabRes, goalsRes, benchRes, avatarUrl] =
-    await Promise.all([
-      query<{ bio: string | null; social_links: unknown; daily_xp_target: number }>(
-        `SELECT bio, social_links, daily_xp_target FROM user_settings WHERE user_id = $1 LIMIT 1`,
-        [uid]
-      ),
-      query<{ name: string }>(
-        `SELECT s.name
-         FROM squads s
-         JOIN squad_members sm ON sm.squad_id = s.id
-         WHERE sm.user_id = $1
-         ORDER BY sm.joined_at ASC
-         LIMIT 1`,
-        [uid]
-      ),
-      buildMemberStatsForUsers(
-        [user],
-        viewerId,
-        ({ totalXp }) => (totalXp !== 0 ? 'Active on Zeqon' : 'Getting started')
-      ),
-      query<{ dt: string; cnt: number }>(
-        `SELECT TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt, COUNT(*)::int AS cnt
-         FROM habit_logs
-         WHERE user_id = $1 AND completed_date >= GREATEST($2::date, CURRENT_DATE - INTERVAL '370 days')
-         GROUP BY completed_date`,
-        [uid, EPOCH_START_KEY]
-      ),
-      query<{ dt: string; intensity: string; category: string; duration_min: number }>(
-        `SELECT TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt, intensity, category, duration_min
-         FROM workouts
-         WHERE user_id = $1 AND date_iso >= GREATEST($2::date, CURRENT_DATE - INTERVAL '370 days')`,
-        [uid, EPOCH_START_KEY]
-      ),
-      query<{ id: string; pillar: string; target_days_per_week: number; created_dt: string }>(
-        `SELECT id, pillar, target_days_per_week,
-                COALESCE(TO_CHAR(created_date, 'YYYY-MM-DD'), TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')) AS created_dt
-         FROM habits
-         WHERE user_id = $1 AND COALESCE(NULLIF(month_key, ''), '2026-12') = $2`,
-        [uid, currentMonth]
-      ),
-      query<{ id: string; pillar: string; status: string; milestones: unknown }>(
-        `SELECT id, pillar, status, milestones
-         FROM goals
-         WHERE user_id = $1 AND COALESCE(NULLIF(month_key, ''), '2026-12') = $2`,
-        [uid, currentMonth]
-      ),
-      query<{ id: string; pillar: string; current_value: number; target_value: number }>(
-        `SELECT id, pillar, current_value, target_value
-         FROM benchmarks
-         WHERE user_id = $1 AND COALESCE(NULLIF(month_key, ''), '2026-12') = $2`,
-        [uid, currentMonth]
-      ),
-      user.avatar_key && isStorageConfigured()
-        ? getPresignedUrl(user.avatar_key, 3600).catch(() => null)
-        : Promise.resolve(null),
-    ]);
+  const [
+    setRes,
+    squadRes,
+    statsList,
+    habitLogsRes,
+    workoutLogsRes,
+    monthHabRes,
+    habitDatesRes,
+    goalsRes,
+    benchRes,
+    avatarUrl,
+  ] = await Promise.all([
+    query<{ bio: string | null; social_links: unknown; daily_xp_target: number }>(
+      `SELECT bio, social_links, daily_xp_target FROM user_settings WHERE user_id = $1 LIMIT 1`,
+      [uid]
+    ),
+    query<{ name: string }>(
+      `SELECT s.name
+       FROM squads s
+       JOIN squad_members sm ON sm.squad_id = s.id
+       WHERE sm.user_id = $1
+       ORDER BY sm.joined_at ASC
+       LIMIT 1`,
+      [uid]
+    ),
+    buildMemberStatsForUsers(
+      [user],
+      viewerId,
+      ({ totalXp }) => (totalXp !== 0 ? 'Active on Zeqon' : 'Getting started')
+    ),
+    query<{ dt: string; cnt: number }>(
+      `SELECT TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt, COUNT(*)::int AS cnt
+       FROM habit_logs
+       WHERE user_id = $1 AND completed_date >= GREATEST($2::date, CURRENT_DATE - INTERVAL '370 days')
+       GROUP BY completed_date`,
+      [uid, EPOCH_START_KEY]
+    ),
+    query<{ dt: string; intensity: string; category: string; duration_min: number }>(
+      `SELECT TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt, intensity, category, duration_min
+       FROM workouts
+       WHERE user_id = $1 AND date_iso >= GREATEST($2::date, CURRENT_DATE - INTERVAL '370 days')`,
+      [uid, EPOCH_START_KEY]
+    ),
+    query<{ id: string; pillar: string; target_days_per_week: number; created_dt: string }>(
+      `SELECT id, pillar, target_days_per_week,
+              COALESCE(TO_CHAR(created_date, 'YYYY-MM-DD'), TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')) AS created_dt
+       FROM habits
+       WHERE user_id = $1 AND COALESCE(NULLIF(month_key, ''), '2026-12') = $2`,
+      [uid, currentMonth]
+    ),
+    query<{ habit_id: string; dt: string }>(
+      `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_logs
+       WHERE user_id = $1 AND completed_date BETWEEN $2::date AND $3::date`,
+      [uid, monthStart, monthEnd]
+    ),
+    query<{ id: string; pillar: string; status: string; milestones: unknown }>(
+      `SELECT id, pillar, status, milestones
+       FROM goals
+       WHERE user_id = $1 AND COALESCE(NULLIF(month_key, ''), '2026-12') = $2`,
+      [uid, currentMonth]
+    ),
+    query<{ id: string; pillar: string; current_value: number; target_value: number }>(
+      `SELECT id, pillar, current_value, target_value
+       FROM benchmarks
+       WHERE user_id = $1 AND COALESCE(NULLIF(month_key, ''), '2026-12') = $2`,
+      [uid, currentMonth]
+    ),
+    user.avatar_key && isStorageConfigured()
+      ? getPresignedUrl(user.avatar_key, 3600).catch(() => null)
+      : Promise.resolve(null),
+  ]);
 
   // Build anonymized daily activity map (counts & XP only — zero private titles!)
   const activityMap = new Map<string, PublicDailyActivity>();
@@ -186,13 +202,6 @@ export async function getPublicProfileByHandle(
     }
   }
 
-  // Fetch per-habit dates for accurate current-month trophy showcase
-  const habitDatesRes = await query<{ habit_id: string; dt: string }>(
-    `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
-     FROM habit_logs
-     WHERE user_id = $1 AND completed_date BETWEEN $2::date AND $3::date`,
-    [uid, monthStart, monthEnd]
-  );
   const datesByHabit = new Map<string, string[]>();
   for (const r of habitDatesRes.rows) {
     const arr = datesByHabit.get(r.habit_id) ?? [];

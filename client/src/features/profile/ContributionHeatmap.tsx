@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { useZeqonData } from '../../app/providers/ZeqonContext';
 import type { PublicDailyActivity } from '../../lib/api';
@@ -87,7 +87,7 @@ const LEVEL_STYLES: Record<0 | 1 | 2 | 3 | 4, React.CSSProperties> = {
   4: { backgroundColor: 'var(--accent-primary)', opacity: 1 },
 };
 
-export const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
+export const ContributionHeatmap: React.FC<ContributionHeatmapProps> = memo(({
   externalActivity,
 }) => {
   const { state } = useZeqonData();
@@ -449,4 +449,4 @@ export const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
       </div>
     </div>
   );
-};
+});
