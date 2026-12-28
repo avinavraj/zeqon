@@ -1,7 +1,7 @@
 import React from 'react';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
-import { useZeqon } from '../../context/ZeqonContext';
+import { useZeqon } from '../../app/providers/ZeqonContext';
 
 function escapeCsvCell(value: unknown): string {
   const s = String(value ?? '');

@@ -4,7 +4,7 @@ import {
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
   useZeqon,
-} from '../../context/ZeqonContext';
+} from '../../app/providers/ZeqonContext';
 import { Habit, LifePillar } from '../../types/zeqon';
 import {
   formatMonthKeyLabel,

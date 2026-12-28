@@ -1,5 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
-import { FIXED_HABIT_MISS_XP, useZeqon } from '../../context/ZeqonContext';
+import { FIXED_HABIT_MISS_XP, useZeqon } from '../../app/providers/ZeqonContext';
 import { Habit, LifePillar } from '../../types/zeqon';
 import {
   getHabitEffectiveMissDates,

@@ -9,24 +9,51 @@ zeqon/
 ├── client/          # React 18 + Vite 6 + Tailwind CSS v3 + TanStack Query
 │   ├── public/      # Static assets, 404.html, PWA manifest & service worker
 │   └── src/
-│       ├── components/  # Reusable UI primitives, layout shell, icons, realtime
-│       ├── context/     # ZeqonContext (auth, state, sync queue, derived metrics)
-│       ├── features/    # Module views (dashboard, todos, habits, workouts, goals, gaps, leaderboard, achievements, settings, auth)
-│       ├── hooks/       # Domain actions (useHabitActions, usePlannerActions, useAccountActions)
-│       ├── services/    # Typed API client (cookie auth + CSRF)
-│       └── utils/       # Pure state hydration & derived metrics selectors
+│       ├── main.tsx     # Entrypoint + prod service worker registration
+│       ├── app/         # App.tsx, routes.ts, ModuleErrorBoundary, providers/ZeqonContext
+│       ├── components/  # Shared UI only (icons, layout, realtime, ui primitives)
+│       ├── features/    # One folder per module (UI + hooks + helpers + index.ts barrel)
+│       │   ├── auth/          # AuthPage, useAccountActions
+│       │   ├── dashboard/     # DashboardModule, DashboardCharts
+│       │   ├── habits/        # HabitsModule, HabitCarryOverBanner, HabitQuickAddBar, useHabitActions
+│       │   ├── todos/         # TodosModule, CalendarLogSidebar, DayAgendaPanel, HorizonsListPanel, todosMeta, usePlannerActions
+│       │   ├── workouts/      # WorkoutsModule
+│       │   ├── goals/         # GoalsModule
+│       │   ├── gaps/          # GapsModule
+│       │   ├── leaderboard/   # LeaderboardModule
+│       │   ├── achievements/  # AchievementsModule
+│       │   └── settings/      # SettingsModule + Profile, Pillar, HabitQuickEdit, SurfacePractice, DataExport, DataDangerZone, AccountSquad cards
+│       ├── lib/         # api, deriveMetrics, hydrateWorkspace, seedData
+│       └── types/       # Re-exports shared/types.ts
 ├── server/          # Express 4 API bundled with esbuild for Vercel serverless
 │   ├── api/index.js # Vercel entrypoint
 │   ├── sql/         # Base schema + ordered migrations (001–005)
 │   └── src/
-│       ├── lib/     # auth, db (TLS verify-full), migrator (advisory lock), validation (Zod), storage, realtime, logger, cache
+│       ├── zeqonApp.ts  # Express app assembly (mounts domain modules)
+│       ├── localEntry.ts
+│       ├── modules/     # One folder per domain (routes + schema + repo/service side-by-side)
+│       │   ├── auth/        # auth.routes, auth.schema
+│       │   ├── habits/      # habits.routes, habits.schema, habits.repo
+│       │   ├── todos/       # todos.routes, todos.schema, todos.repo
+│       │   ├── workouts/    # workouts.routes, workouts.schema, workouts.repo
+│       │   ├── goals/       # goals.routes, goals.schema, goals.repo
+│       │   ├── benchmarks/  # benchmarks.routes, benchmarks.schema, benchmarks.repo
+│       │   ├── settings/    # settings.routes, settings.schema, settings.repo
+│       │   ├── workspace/   # workspace.routes, workspace.schema, workspace.service
+│       │   ├── squad/       # squad.routes, squad.schema, squad.service
+│       │   ├── leaderboard/ # leaderboard.routes, leaderboard.service
+│       │   ├── storage/     # storage.routes, storage.schema
+│       │   └── realtime/    # realtime.routes
+│       ├── lib/         # Shared infra (auth, db, migrator, cache, logger, repoHelpers, validationHelpers, storage, realtime, env)
 │       ├── middleware/  # security headers, DB-backed rate limiter, requireAuth + CSRF
-│       ├── routes/      # HTTP route handlers
-│       └── services/    # Domain logic & entity repositories
-│           └── entities/  # todoRepo, habitRepo, workoutRepo, goalRepo, benchmarkRepo, settingsRepo
+│       └── scripts/     # migrate.ts
 ├── shared/          # Single source of truth for constants, date utils, scoring, and TS types
 └── vercel.json      # Vercel services routing + SPA security headers
 ```
+
+### Module Conventions
+1. **Change one feature → open one folder** on both `client/src/features/<mod>/` and `server/src/modules/<domain>/`.
+2. **Import direction:** `shared` → `lib` / `components` → `features` / `modules` → `app` / `zeqonApp.ts` (import other client features through their `index.ts` barrel).
 
 ## Local Development
 

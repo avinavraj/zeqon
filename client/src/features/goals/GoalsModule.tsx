@@ -9,7 +9,7 @@ import {
   FIXED_GOAL_XP,
   FIXED_MILESTONE_XP,
   useZeqon,
-} from '../../context/ZeqonContext';
+} from '../../app/providers/ZeqonContext';
 import { Goal, GoalMilestone, LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';

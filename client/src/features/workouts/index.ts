@@ -1,0 +1,1 @@
+export { WorkoutsModule } from './WorkoutsModule';

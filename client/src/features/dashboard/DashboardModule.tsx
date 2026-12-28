@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
+import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
 import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import {
   DistributionPieChart,

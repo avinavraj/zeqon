@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import { toMonthKey } from '../../../../shared/dateUtils';
-import { useZeqon } from '../../context/ZeqonContext';
+import { useZeqon } from '../../app/providers/ZeqonContext';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { GlossIconName } from '../icons/glosslineData';

@@ -5,7 +5,7 @@ import {
   shiftMonthKey,
   toMonthKey,
 } from '../../../../shared/dateUtils';
-import { useZeqon } from '../../context/ZeqonContext';
+import { useZeqon } from '../../app/providers/ZeqonContext';
 import { LifePillar, ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';

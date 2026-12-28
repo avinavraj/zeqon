@@ -1,0 +1,248 @@
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { GlossIcon } from '../components/icons/GlossIcon';
+import { ZeqonLogo } from '../components/icons/ZeqonLogo';
+import { CommandPalette } from '../components/layout/CommandPalette';
+import { Sidebar } from '../components/layout/Sidebar';
+import { NeonRealtimeSync } from '../components/realtime/NeonRealtimeSync';
+import { ErrorPage } from '../components/ui/ErrorPage';
+import { AuthPage } from '../features/auth';
+import { DashboardModule } from '../features/dashboard';
+import type { ModuleId } from '../types/zeqon';
+import { ModuleErrorBoundary } from './ModuleErrorBoundary';
+import { ZeqonProvider, useZeqon } from './providers/ZeqonContext';
+import {
+  getModuleFromPath,
+  getRouteErrorCode,
+  MODULE_PATHS,
+  normalizePathname,
+} from './routes';
+
+const TodosModule = lazy(() =>
+  import('../features/todos').then((m) => ({ default: m.TodosModule }))
+);
+const HabitsModule = lazy(() =>
+  import('../features/habits').then((m) => ({ default: m.HabitsModule }))
+);
+const WorkoutsModule = lazy(() =>
+  import('../features/workouts').then((m) => ({ default: m.WorkoutsModule }))
+);
+const GoalsModule = lazy(() =>
+  import('../features/goals').then((m) => ({ default: m.GoalsModule }))
+);
+const GapsModule = lazy(() =>
+  import('../features/gaps').then((m) => ({ default: m.GapsModule }))
+);
+const LeaderboardModule = lazy(() =>
+  import('../features/leaderboard').then((m) => ({
+    default: m.LeaderboardModule,
+  }))
+);
+const AchievementsModule = lazy(() =>
+  import('../features/achievements').then((m) => ({
+    default: m.AchievementsModule,
+  }))
+);
+const SettingsModule = lazy(() =>
+  import('../features/settings').then((m) => ({
+    default: m.SettingsModule,
+  }))
+);
+
+const ToastBanner: React.FC = () => {
+  const { toastMessage, dismissToast } = useZeqon();
+  if (!toastMessage) return null;
+  return (
+    <div className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm animate-enter">
+      <span className="w-7 h-7 rounded-xl neu-inset text-zeqon-accent flex items-center justify-center flex-shrink-0">
+        <GlossIcon name="sparkles" size={16} />
+      </span>
+      <p className="text-xs font-semibold text-zeqon-ink">{toastMessage}</p>
+      <button
+        onClick={dismissToast}
+        className="text-zeqon-subtle hover:text-zeqon-ink"
+        aria-label="Dismiss notification"
+      >
+        <GlossIcon name="close" size={14} />
+      </button>
+    </div>
+  );
+};
+
+const ZeqonShell: React.FC = () => {
+  const [activeModule, setActiveModule] = useState<ModuleId>(() =>
+    typeof window === 'undefined' ? 'dashboard' : getModuleFromPath(window.location.pathname)
+  );
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const navigateTo = useCallback((mod: ModuleId) => {
+    setActiveModule(mod);
+    if (typeof window === 'undefined') return;
+    const targetPath = MODULE_PATHS[mod];
+    const currentClean = normalizePathname(window.location.pathname);
+    if (currentClean !== targetPath) {
+      window.history.pushState({ module: mod }, '', targetPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setActiveModule(getModuleFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const handleClosePalette = useCallback(() => setPaletteOpen(false), []);
+  const handleOpenPalette = useCallback(() => setPaletteOpen(true), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const renderModule = () => {
+    switch (activeModule) {
+      case 'dashboard':
+        return <DashboardModule onNavigate={navigateTo} />;
+      case 'todos':
+        return <TodosModule />;
+      case 'habits':
+        return <HabitsModule />;
+      case 'workouts':
+        return <WorkoutsModule />;
+      case 'goals':
+        return <GoalsModule />;
+      case 'gaps':
+        return <GapsModule onNavigate={navigateTo} />;
+      case 'leaderboard':
+        return <LeaderboardModule />;
+      case 'achievements':
+        return <AchievementsModule />;
+      case 'settings':
+        return <SettingsModule />;
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex bg-zeqon-base text-zeqon-ink relative">
+      <Sidebar
+        activeModule={activeModule}
+        onSelect={navigateTo}
+        onOpenPalette={handleOpenPalette}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col overflow-x-clip">
+        <header className="lg:hidden sticky top-0 z-30 px-4 py-3 flex items-center justify-between liquid-glass-strong [transform:translateZ(0)]">
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => setMobileOpen(true)}
+              className="w-9 h-9 rounded-xl neu-btn flex items-center justify-center text-zeqon-ink"
+              aria-label="Open navigation"
+            >
+              <GlossIcon name="menu" size={16} />
+            </button>
+            <ZeqonLogo size={22} className="text-zeqon-ink" />
+            <span className="font-serif font-semibold text-xl text-zeqon-ink">Zeqon</span>
+          </div>
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+            {activeModule}
+          </span>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1220px] w-full mx-auto">
+          <ModuleErrorBoundary resetKey={activeModule}>
+            <Suspense
+              fallback={
+                <div className="min-h-[320px] flex items-center justify-center">
+                  <div className="zeqon-boot-bar" />
+                </div>
+              }
+            >
+              <div key={activeModule} className="animate-enter">
+                {renderModule()}
+              </div>
+            </Suspense>
+          </ModuleErrorBoundary>
+        </main>
+      </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={handleClosePalette}
+        onNavigate={navigateTo}
+      />
+      <ToastBanner />
+    </div>
+  );
+};
+
+export function App() {
+  return (
+    <ZeqonProvider>
+      <AppGate />
+    </ZeqonProvider>
+  );
+}
+
+const AppGate: React.FC = () => {
+  const { authMode } = useZeqon();
+  const [routePath, setRoutePath] = useState<string>(() =>
+    typeof window === 'undefined' ? '/' : window.location.pathname
+  );
+
+  useEffect(() => {
+    const onPop = () => setRoutePath(window.location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const routeError = getRouteErrorCode(routePath);
+  if (routeError !== null) {
+    return (
+      <ErrorPage
+        code={routeError}
+        path={routePath}
+        primaryLabel="Back to Zeqon"
+        onPrimary={() => {
+          window.history.replaceState(null, '', '/');
+          setRoutePath('/');
+        }}
+      />
+    );
+  }
+
+  if (authMode === 'loading') {
+    return (
+      <div className="min-h-screen bg-zeqon-base text-zeqon-ink flex flex-col items-center justify-center gap-[14px]">
+        <ZeqonLogo size={44} className="text-zeqon-ink" />
+        <div className="font-serif text-[24px] tracking-[-0.02em]">Zeqon</div>
+        <div className="zeqon-boot-bar" />
+      </div>
+    );
+  }
+
+  if (authMode === 'unauthenticated') {
+    return (
+      <>
+        <AuthPage />
+        <ToastBanner />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <NeonRealtimeSync />
+      <ZeqonShell />
+    </>
+  );
+};
+
+export default App;

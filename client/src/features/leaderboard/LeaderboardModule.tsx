@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
-import { workspaceApi } from '../../services/api';
+import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
+import { workspaceApi } from '../../lib/api';
 import { SquadMember } from '../../types/zeqon';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';

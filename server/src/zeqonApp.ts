@@ -6,15 +6,21 @@ import { logEvent, requestTelemetry } from './lib/logger';
 import {
   createRateLimiter,
   getAllowedOrigins,
+  requireAuth,
   securityHeaders,
 } from './middleware/security';
-import { authRouter } from './routes/auth';
-import { workspaceRouter } from './routes/workspace';
-import { squadRouter } from './routes/squad';
-import { leaderboardRouter } from './routes/leaderboard';
-import { storageRouter } from './routes/storage';
-import { realtimeRouter } from './routes/realtime';
-import { entitiesRouter } from './routes/entities';
+import { authRouter } from './modules/auth/auth.routes';
+import { benchmarksRouter } from './modules/benchmarks/benchmarks.routes';
+import { goalsRouter } from './modules/goals/goals.routes';
+import { habitsRouter } from './modules/habits/habits.routes';
+import { leaderboardRouter } from './modules/leaderboard/leaderboard.routes';
+import { realtimeRouter } from './modules/realtime/realtime.routes';
+import { settingsRouter } from './modules/settings/settings.routes';
+import { squadRouter } from './modules/squad/squad.routes';
+import { storageRouter } from './modules/storage/storage.routes';
+import { todosRouter } from './modules/todos/todos.routes';
+import { workoutsRouter } from './modules/workouts/workouts.routes';
+import { workspaceRouter } from './modules/workspace/workspace.routes';
 
 export const app = express();
 
@@ -84,13 +90,24 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   });
 });
 
+const entityWriteLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 180,
+  keyPrefix: 'entity-write',
+});
+
 app.use('/api/auth', authRouter);
 app.use('/api/storage', storageRouter);
 app.use('/api/realtime', realtimeRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/squad', squadRouter);
 app.use('/api/leaderboard', leaderboardRouter);
-app.use('/api', entitiesRouter);
+app.use('/api/todos', requireAuth, entityWriteLimiter, todosRouter);
+app.use('/api/habits', requireAuth, entityWriteLimiter, habitsRouter);
+app.use('/api/workouts', requireAuth, entityWriteLimiter, workoutsRouter);
+app.use('/api/goals', requireAuth, entityWriteLimiter, goalsRouter);
+app.use('/api/benchmarks', requireAuth, entityWriteLimiter, benchmarksRouter);
+app.use('/api', requireAuth, entityWriteLimiter, settingsRouter);
 
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'Endpoint not found.' });

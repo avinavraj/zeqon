@@ -1,0 +1,23 @@
+import { z } from 'zod';
+import {
+  MONTH_KEY_REGEX,
+  SAFE_ID_REGEX,
+  safeText,
+} from '../../lib/validationHelpers';
+
+export const benchmarkSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  pillar: z.string().regex(SAFE_ID_REGEX),
+  metric: safeText(1, 100),
+  unit: safeText(1, 20).default('hrs'),
+  current: z.coerce.number().min(0).max(100000),
+  target: z.coerce.number().min(1).max(100000),
+  actionStep: safeText(0, 160).default(''),
+  monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
+});
+
+export const benchmarkPatchSchema = z.object({
+  current: z.coerce.number().min(0).max(100000).optional(),
+  target: z.coerce.number().min(1).max(100000).optional(),
+  actionStep: safeText(0, 160).optional(),
+});

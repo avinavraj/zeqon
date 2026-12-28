@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AuthThemeMode, useZeqon } from '../../context/ZeqonContext';
-import { ApiError } from '../../services/api';
+import { AuthThemeMode, useZeqon } from '../../app/providers/ZeqonContext';
+import { ApiError } from '../../lib/api';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ZeqonLogo } from '../../components/icons/ZeqonLogo';
 

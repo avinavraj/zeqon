@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader } from '../../components/ui/Primitives';
-import { useZeqon } from '../../context/ZeqonContext';
+import { useZeqon } from '../../app/providers/ZeqonContext';
 import { TodoHorizon, TodoItem } from '../../types/zeqon';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {

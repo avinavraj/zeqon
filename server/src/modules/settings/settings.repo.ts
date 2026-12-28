@@ -1,0 +1,150 @@
+import type { z } from 'zod';
+import { serverCache } from '../../lib/cache';
+import { ensureSchema, getPool, query } from '../../lib/db';
+import type {
+  deletePillarSchema,
+  settingsPatchSchema,
+} from './settings.schema';
+
+export type SettingsPatchInput = z.infer<typeof settingsPatchSchema>;
+export type DeletePillarInput = z.infer<typeof deletePillarSchema>;
+
+export async function patchSettingsEntity(
+  uid: string,
+  patch: SettingsPatchInput
+): Promise<void> {
+  await ensureSchema();
+  const existing = await query<{
+    theme: string;
+    daily_xp_target: number;
+    primary_practice: string;
+    active_pillars: string[];
+    pillar_configs: Record<string, unknown>;
+    nudge_notifications: boolean;
+    compact_sidebar: boolean;
+    timezone: string | null;
+  }>(`SELECT * FROM user_settings WHERE user_id = $1 LIMIT 1`, [uid]);
+  const cur = existing.rows[0];
+
+  if (patch.displayName) {
+    await query('UPDATE users SET display_name = $1 WHERE id = $2', [
+      patch.displayName,
+      uid,
+    ]);
+  }
+  if (patch.squadName && patch.squadName !== 'Solo Mode') {
+    await query(
+      `UPDATE squads SET name = $1
+       WHERE id IN (
+         SELECT squad_id FROM squad_members WHERE user_id = $2 AND role = 'owner'
+       )`,
+      [patch.squadName, uid]
+    );
+  }
+
+  const nextConfigs =
+    patch.pillarConfigs && Object.keys(patch.pillarConfigs).length > 0
+      ? patch.pillarConfigs
+      : cur?.pillar_configs && Object.keys(cur.pillar_configs).length > 0
+        ? cur.pillar_configs
+        : {};
+  const fallbackActive =
+    Object.keys(nextConfigs).length > 0
+      ? Object.keys(nextConfigs)
+      : [
+          'physical',
+          'mental',
+          'business',
+          'skill',
+          'discipline',
+          'productivity',
+        ];
+  const nextActive =
+    Array.isArray(patch.activePillars) && patch.activePillars.length > 0
+      ? patch.activePillars
+      : Array.isArray(cur?.active_pillars) && cur.active_pillars.length > 0
+        ? cur.active_pillars
+        : fallbackActive;
+
+  await query(
+    `INSERT INTO user_settings (
+       user_id, theme, daily_xp_target, primary_practice,
+       active_pillars, pillar_configs, nudge_notifications, compact_sidebar, timezone, updated_at
+     ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,NOW())
+     ON CONFLICT (user_id) DO UPDATE SET
+       theme = EXCLUDED.theme,
+       daily_xp_target = EXCLUDED.daily_xp_target,
+       primary_practice = EXCLUDED.primary_practice,
+       active_pillars = EXCLUDED.active_pillars,
+       pillar_configs = EXCLUDED.pillar_configs,
+       nudge_notifications = EXCLUDED.nudge_notifications,
+       compact_sidebar = EXCLUDED.compact_sidebar,
+       timezone = EXCLUDED.timezone,
+       updated_at = NOW()`,
+    [
+      uid,
+      patch.theme ?? cur?.theme ?? 'dark',
+      patch.dailyXpTarget ?? cur?.daily_xp_target ?? 240,
+      patch.primaryPractice ?? cur?.primary_practice ?? 'both',
+      JSON.stringify(nextActive),
+      JSON.stringify(nextConfigs),
+      patch.nudgeNotifications ?? cur?.nudge_notifications ?? true,
+      patch.compactSidebar ?? cur?.compact_sidebar ?? false,
+      patch.timezone ?? cur?.timezone ?? null,
+    ]
+  );
+  serverCache.invalidatePrefix('leaderboard:');
+}
+
+export async function deletePillarEntity(
+  uid: string,
+  pillarId: string,
+  input: DeletePillarInput
+): Promise<void> {
+  if (
+    input.fallbackPillar === pillarId ||
+    !Object.prototype.hasOwnProperty.call(
+      input.pillarConfigs,
+      input.fallbackPillar
+    )
+  ) {
+    throw new Error('Invalid fallback pillar.');
+  }
+  await ensureSchema();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    for (const table of [
+      'habits',
+      'workouts',
+      'goals',
+      'benchmarks',
+      'todos',
+    ] as const) {
+      await client.query(
+        `UPDATE ${table} SET pillar = $3 WHERE user_id = $1 AND pillar = $2`,
+        [uid, pillarId, input.fallbackPillar]
+      );
+    }
+    await client.query(
+      `INSERT INTO user_settings (user_id, active_pillars, pillar_configs, updated_at)
+       VALUES ($1, $2::jsonb, $3::jsonb, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         active_pillars = EXCLUDED.active_pillars,
+         pillar_configs = EXCLUDED.pillar_configs,
+         updated_at = NOW()`,
+      [
+        uid,
+        JSON.stringify(input.activePillars),
+        JSON.stringify(input.pillarConfigs),
+      ]
+    );
+    await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}

@@ -1,0 +1,541 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  FIXED_GOAL_XP,
+  FIXED_HABIT_MISS_XP,
+  FIXED_HABIT_XP,
+  FIXED_MILESTONE_XP,
+  getFixedWorkoutXp,
+  HABIT_MISS_MULTIPLIER,
+} from '../../../../shared/constants';
+import { ACHIEVEMENTS, getRankTitle } from '../../../../shared/scoring';
+import { getDeviceTheme, getInitialState } from '../../lib/seedData';
+import {
+  useAccountActions,
+  type AuthMode,
+  type AuthThemeMode,
+  type SyncStatus,
+} from '../../features/auth/useAccountActions';
+import { useHabitActions } from '../../features/habits/useHabitActions';
+import { usePlannerActions } from '../../features/todos/usePlannerActions';
+import {
+  authApi,
+  AuthUser,
+  SquadInfo,
+  workspaceApi,
+} from '../../lib/api';
+import {
+  AchievementDef,
+  DetectedGap,
+  GoalMilestone,
+  Habit,
+  LifePillar,
+  PillarConfig,
+  PillarMeta,
+  SelfGapBenchmark,
+  SquadMember,
+  TodoHorizon,
+  TodoItem,
+  UserSettings,
+  WorkoutSession,
+  ZeqonState,
+} from '../../types/zeqon';
+import {
+  deriveZeqonMetrics,
+  type PersonalBest,
+} from '../../lib/deriveMetrics';
+import { hydrateWorkspaceState } from '../../lib/hydrateWorkspace';
+
+const STORAGE_KEY = 'zeqon_state_v5';
+
+export type { AuthMode, AuthThemeMode, PersonalBest, SyncStatus };
+export {
+  ACHIEVEMENTS,
+  FIXED_GOAL_XP,
+  FIXED_HABIT_MISS_XP,
+  FIXED_HABIT_XP,
+  FIXED_MILESTONE_XP,
+  getFixedWorkoutXp,
+  getRankTitle,
+  HABIT_MISS_MULTIPLIER,
+};
+
+export type RealtimeStatus = 'idle' | 'connecting' | 'live' | 'error';
+
+interface ZeqonContextValue {
+  state: ZeqonState;
+  authMode: AuthMode;
+  authThemeMode: AuthThemeMode;
+  setAuthThemeMode: (mode: AuthThemeMode) => void;
+  authUser: AuthUser | null;
+  squadInfo: SquadInfo | null;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  realtimeStatus: RealtimeStatus;
+  liveNudgeCount: number;
+  pillars: Record<LifePillar, PillarMeta>;
+  pillarList: PillarMeta[];
+  userTotalXp: number;
+  userMonthlyXp: number;
+  userWeeklyXp: number;
+  todayXpEarned: number;
+  userStreak: number;
+  achievementBonusXp: number;
+  personalBests: PersonalBest[];
+  workoutPrExerciseIds: string[];
+  squadLeaderboard: SquadMember[];
+  currentUserMember: SquadMember;
+  currentUserRank: number;
+  detectedGaps: DetectedGap[];
+  pillarScores: Record<LifePillar, number>;
+  achievementStatuses: Array<{
+    def: AchievementDef;
+    unlocked: boolean;
+    progress: number;
+    max: number;
+  }>;
+  toastMessage: string | null;
+  dismissToast: () => void;
+  toggleHabitToday: (id: string) => void;
+  toggleHabitDay: (id: string, dayIndex: number) => void;
+  toggleHabitDate: (id: string, dateKey: string) => void;
+  toggleHabitMissToday: (id: string) => void;
+  toggleHabitMissDate: (id: string, dateKey: string) => void;
+  checkAllHabitsToday: (monthKey?: string) => void;
+  copyHabitsFromMonth: (fromMonth: string, toMonth: string) => void;
+  addHabit: (
+    habit: Omit<
+      Habit,
+      'id' | 'xp' | 'streak' | 'completedToday' | 'completedDates' | 'history7d'
+    > & { xp?: number }
+  ) => void;
+  updateHabit: (
+    id: string,
+    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'targetDaysPerWeek' | 'cue'>>
+  ) => void;
+  reorderHabits: (sourceId: string, targetId: string) => void;
+  moveHabit: (
+    id: string,
+    direction: 'up' | 'down',
+    visibleIds?: string[]
+  ) => void;
+  deleteHabit: (id: string) => void;
+  addWorkout: (workout: Omit<WorkoutSession, 'id' | 'xpEarned'>) => void;
+  deleteWorkout: (id: string) => void;
+  toggleMilestone: (goalId: string, milestoneId: string) => void;
+  addGoal: (goal: {
+    title: string;
+    pillar: LifePillar;
+    targetDate: string;
+    xpReward?: number;
+    milestones: string[];
+    metricLabel?: string;
+    targetValue?: number;
+    monthKey?: string;
+  }) => void;
+  updateGoal: (
+    goalId: string,
+    patch: {
+      title?: string;
+      pillar?: LifePillar;
+      targetDate?: string;
+      milestones?: GoalMilestone[];
+    }
+  ) => void;
+  deleteGoal: (goalId: string) => void;
+  updateBenchmark: (id: string, current: number, target?: number) => void;
+  addBenchmark: (benchmark: Omit<SelfGapBenchmark, 'id'>) => void;
+  copyBenchmarksFromMonth: (fromMonth: string, toMonth: string) => void;
+  deleteBenchmark: (id: string) => void;
+  addTodo: (todo: Omit<TodoItem, 'id' | 'done'>) => void;
+  toggleTodo: (id: string) => void;
+  updateTodo: (id: string, patch: Partial<Omit<TodoItem, 'id'>>) => void;
+  reorderTodos: (sourceId: string, targetId: string) => void;
+  moveTodo: (
+    id: string,
+    direction: 'up' | 'down',
+    visibleIds?: string[]
+  ) => void;
+  deleteTodo: (id: string) => void;
+  clearCompletedTodos: (horizon?: TodoHorizon, dateKey?: string) => void;
+  carryForwardTodos: (fromDate: string, toDate: string) => void;
+  nudgeFriend: (friendId: string) => void;
+  updateSettings: (partial: Partial<UserSettings>) => void;
+  updatePillarConfig: (id: LifePillar, patch: Partial<PillarConfig>) => void;
+  addPillar: (cfg: {
+    label: string;
+    shortLabel?: string;
+    color: string;
+    description?: string;
+  }) => void;
+  deletePillar: (id: LifePillar) => void;
+  clearAllData: () => void;
+  resetProgressKeepHabits: () => void;
+  resetDemoData: () => void;
+  loginAccount: (payload: { email: string; password: string }) => Promise<void>;
+  signupAccount: (payload: {
+    email: string;
+    password: string;
+    displayName: string;
+    handle?: string;
+    inviteCode?: string;
+    squadName?: string;
+  }) => Promise<void>;
+  logoutAccount: () => void;
+  joinSquadByCode: (inviteCode: string) => Promise<void>;
+  createSquad: (name: string) => Promise<void>;
+  leaveSquad: () => Promise<void>;
+  refreshSquad: () => Promise<void>;
+  syncNow: () => Promise<void>;
+  setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
+  setAvatarUrl: (avatarUrl: string | null) => void;
+}
+
+const ZeqonContext = createContext<ZeqonContextValue | null>(null);
+
+export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const queryClient = useQueryClient();
+
+  const [state, setState] = useState<ZeqonState>(() => {
+    const fresh = getInitialState();
+    if (typeof window === 'undefined') return fresh;
+    try {
+      localStorage.removeItem('zeqon_state_v4');
+      localStorage.removeItem('zeqon_guest_mode');
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        return hydrateWorkspaceState(JSON.parse(saved) as Partial<ZeqonState>);
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    return fresh;
+  });
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const [authMode, setAuthMode] = useState<AuthMode>(() =>
+    typeof window === 'undefined' ? 'unauthenticated' : 'loading'
+  );
+  const [authThemeMode, setAuthThemeMode] = useState<AuthThemeMode>('system');
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
+  const [liveFriends, setLiveFriends] = useState<SquadMember[] | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatusState] =
+    useState<RealtimeStatus>('idle');
+  const [liveNudgeCount, setLiveNudgeCount] = useState<number>(0);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingWritesRef = useRef(0);
+
+  const notify = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  const dismissToast = useCallback(() => setToastMessage(null), []);
+
+  const setRealtimeStatus = useCallback(
+    (status: RealtimeStatus, nudgeCount: number) => {
+      setRealtimeStatusState(status);
+      setLiveNudgeCount(nudgeCount);
+    },
+    []
+  );
+
+  const setAvatarUrl = useCallback((avatarUrl: string | null) => {
+    setAuthUser((prev) => (prev ? { ...prev, avatarUrl } : prev));
+  }, []);
+
+  const refreshSquad = useCallback(async () => {
+    if (authMode !== 'authenticated') return;
+    try {
+      const res = await queryClient.fetchQuery({
+        queryKey: ['squad'],
+        queryFn: () => workspaceApi.squad(),
+        staleTime: 5000,
+      });
+      setSquadInfo(res.squad);
+      setLiveFriends(res.friends);
+    } catch {
+      // Ignore transient network errors when refreshing squad
+    }
+  }, [authMode, queryClient]);
+
+  const { mutateAsync: executeRemoteOp } = useMutation({
+    mutationFn: async (task: {
+      op: () => Promise<unknown>;
+      refreshRankings?: boolean;
+    }) => {
+      await task.op();
+      if (task.refreshRankings) {
+        await queryClient.invalidateQueries({ queryKey: ['squad'] });
+        const sq = await workspaceApi.squad();
+        setSquadInfo(sq.squad);
+        setLiveFriends(sq.friends);
+      }
+    },
+  });
+
+  const enqueueSync = useCallback(
+    (op: () => Promise<unknown>, refreshRankings = false) => {
+      if (authMode !== 'authenticated') return;
+      pendingWritesRef.current += 1;
+      setSyncStatus('saving');
+
+      const next = mutationQueueRef.current
+        .catch(() => {})
+        .then(async () => {
+          try {
+            await executeRemoteOp({ op, refreshRankings });
+            setLastSyncedAt(new Date().toISOString());
+          } catch {
+            setSyncStatus('error');
+            notify('Sync failed — check your connection');
+          } finally {
+            pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+            if (pendingWritesRef.current === 0) {
+              setSyncStatus((prev) => (prev === 'error' ? 'error' : 'synced'));
+            }
+          }
+        });
+
+      mutationQueueRef.current = next;
+    },
+    [authMode, executeRemoteOp, notify]
+  );
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(null), 3200);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    if (authMode !== 'authenticated') return;
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // ignore quota errors
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [state, authMode]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let active = true;
+    (async () => {
+      try {
+        const me = await authApi.me();
+        if (!active) return;
+        const ws = await queryClient.fetchQuery({
+          queryKey: ['workspace'],
+          queryFn: () => workspaceApi.load(),
+          staleTime: 0,
+        });
+        if (!active) return;
+        setAuthUser(me.user);
+        setSquadInfo(ws.squad ?? me.squad);
+        setLiveFriends(null);
+        setState(hydrateWorkspaceState(ws.state));
+        setAuthMode('authenticated');
+        setSyncStatus('synced');
+        setLastSyncedAt(new Date().toISOString());
+      } catch (err) {
+        if (!active) return;
+        const status =
+          err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status: number }).status)
+            : 0;
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch {
+          // ignore storage restrictions
+        }
+        setState(getInitialState());
+        setAuthUser(null);
+        setSquadInfo(null);
+        setLiveFriends(null);
+        setAuthMode('unauthenticated');
+        if (status !== 401 && status !== 403) {
+          setSyncStatus('error');
+          const isLocalHost =
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1';
+          notify(
+            isLocalHost
+              ? 'Local server offline — run `npm run dev`'
+              : 'Service temporarily unavailable. Please try again shortly.'
+          );
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [queryClient, notify]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const applyTheme = (theme: 'light' | 'dark') => {
+      if (theme === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    };
+
+    if (authMode === 'authenticated') {
+      applyTheme(state.settings.theme);
+      return;
+    }
+
+    if (authThemeMode === 'system') {
+      applyTheme(getDeviceTheme());
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        const media = window.matchMedia('(prefers-color-scheme: dark)');
+        const handleChange = (e: MediaQueryListEvent) => {
+          applyTheme(e.matches ? 'dark' : 'light');
+        };
+        media.addEventListener('change', handleChange);
+        return () => media.removeEventListener('change', handleChange);
+      }
+      return;
+    }
+
+    applyTheme(authThemeMode);
+  }, [authMode, authThemeMode, state.settings.theme]);
+
+  const derived = useMemo(
+    () =>
+      deriveZeqonMetrics({
+        state,
+        avatarUrl: authUser?.avatarUrl,
+        liveFriends,
+      }),
+    [state, authUser?.avatarUrl, liveFriends]
+  );
+
+  const prevUnlockedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const unlockedNow = new Set(
+      derived.achievementStatuses.filter((a) => a.unlocked).map((a) => a.def.id)
+    );
+    if (prevUnlockedRef.current === null) {
+      prevUnlockedRef.current = unlockedNow;
+      return;
+    }
+    const newlyUnlocked = derived.achievementStatuses.find(
+      (a) => a.unlocked && !prevUnlockedRef.current?.has(a.def.id)
+    );
+    prevUnlockedRef.current = unlockedNow;
+    if (newlyUnlocked) {
+      notify(
+        `Trophy Unlocked: ${newlyUnlocked.def.title} (+${newlyUnlocked.def.xpBonus} XP)`
+      );
+    }
+  }, [derived.achievementStatuses, notify]);
+
+  const habitActions = useHabitActions({
+    stateRef,
+    setState,
+    enqueueSync,
+    notify,
+    pillars: derived.pillars,
+  });
+
+  const plannerActions = usePlannerActions({
+    stateRef,
+    setState,
+    enqueueSync,
+    notify,
+  });
+
+  const accountActions = useAccountActions({
+    queryClient,
+    stateRef,
+    setState,
+    authMode,
+    authThemeMode,
+    setAuthMode,
+    setAuthThemeMode,
+    setAuthUser,
+    setSquadInfo,
+    setLiveFriends,
+    setSyncStatus,
+    setLastSyncedAt,
+    enqueueSync,
+    notify,
+  });
+
+  const syncNow = async () => {
+    if (authMode !== 'authenticated') return;
+    setSyncStatus('saving');
+    try {
+      await mutationQueueRef.current.catch(() => {});
+      const ws = await queryClient.fetchQuery({
+        queryKey: ['workspace'],
+        queryFn: () => workspaceApi.load(),
+        staleTime: 0,
+      });
+      setSquadInfo(ws.squad);
+      setState(hydrateWorkspaceState(ws.state));
+      setSyncStatus('synced');
+      setLastSyncedAt(new Date().toISOString());
+      notify('Workspace synced');
+    } catch {
+      setSyncStatus('error');
+      notify('Sync failed — check your connection');
+    }
+  };
+
+  return (
+    <ZeqonContext.Provider
+      value={{
+        state,
+        authMode,
+        authThemeMode,
+        setAuthThemeMode,
+        authUser,
+        squadInfo,
+        syncStatus,
+        lastSyncedAt,
+        realtimeStatus,
+        liveNudgeCount,
+        ...derived,
+        toastMessage,
+        dismissToast,
+        ...habitActions,
+        ...plannerActions,
+        ...accountActions,
+        refreshSquad,
+        syncNow,
+        setRealtimeStatus,
+        setAvatarUrl,
+      }}
+    >
+      {children}
+    </ZeqonContext.Provider>
+  );
+};
+
+export function useZeqon(): ZeqonContextValue {
+  const ctx = useContext(ZeqonContext);
+  if (!ctx) throw new Error('useZeqon must be used inside ZeqonProvider');
+  return ctx;
+}

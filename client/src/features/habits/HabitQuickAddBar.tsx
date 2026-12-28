@@ -1,5 +1,5 @@
 import React from 'react';
-import { FIXED_HABIT_XP } from '../../context/ZeqonContext';
+import { FIXED_HABIT_XP } from '../../app/providers/ZeqonContext';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import type { LifePillar, PillarMeta } from '../../types/zeqon';
 

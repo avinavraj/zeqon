@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useZeqon } from '../../context/ZeqonContext';
+import { useZeqon } from '../../app/providers/ZeqonContext';
 import { AchievementCategory } from '../../types/zeqon';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';

@@ -5,7 +5,7 @@ import {
   toDateKey,
   toMonthKey,
 } from '../../../../shared/dateUtils';
-import { getFixedWorkoutXp, useZeqon } from '../../context/ZeqonContext';
+import { getFixedWorkoutXp, useZeqon } from '../../app/providers/ZeqonContext';
 import { ExerciseEntry, WorkoutSession } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';

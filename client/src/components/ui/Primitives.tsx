@@ -1,5 +1,5 @@
 import React from 'react';
-import { useZeqon } from '../../context/ZeqonContext';
+import { useZeqon } from '../../app/providers/ZeqonContext';
 import { LifePillar } from '../../types/zeqon';
 
 export const PillarBadge: React.FC<{
