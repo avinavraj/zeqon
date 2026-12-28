@@ -83,12 +83,12 @@ async function prepareAvatarUpload(file: File): Promise<{
 }
 
 const PILLAR_SWATCHES = [
-  '#2081f9',
-  '#f99820',
-  '#10b981',
-  '#6366f1',
-  '#64748b',
-  '#e11d48',
+  '#6de8e3',
+  '#d48938',
+  '#4e9a81',
+  '#7a8599',
+  '#64707d',
+  '#c45d6c',
 ];
 
 export const SettingsModule: React.FC = () => {
@@ -122,7 +122,7 @@ export const SettingsModule: React.FC = () => {
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [newPillarName, setNewPillarName] = useState('');
   const [newPillarTag, setNewPillarTag] = useState('');
-  const [newPillarColor, setNewPillarColor] = useState('#2081f9');
+  const [newPillarColor, setNewPillarColor] = useState('#6de8e3');
   const [squadInviteInput, setSquadInviteInput] = useState('');
   const [newSquadNameInput, setNewSquadNameInput] = useState('');
   const [joiningSquad, setJoiningSquad] = useState(false);

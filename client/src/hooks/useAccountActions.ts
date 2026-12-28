@@ -123,7 +123,7 @@ export function useAccountActions(deps: {
       [id]: {
         label: cleanLabel,
         shortLabel,
-        color: cfg.color || '#2081f9',
+        color: cfg.color || '#6de8e3',
         description: cfg.description?.trim() || 'Custom life pillar.',
       },
     };

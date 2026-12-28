@@ -24,37 +24,37 @@ export const DEFAULT_PILLAR_CONFIGS: Record<LifePillar, PillarConfig> = {
   physical: {
     label: 'Physical',
     shortLabel: 'PHYS',
-    color: '#2081f9',
+    color: '#6de8e3',
     description: 'Strength, calisthenics, yoga, sleep & energy.',
   },
   mental: {
     label: 'Mental',
     shortLabel: 'MIND',
-    color: '#63a7fc',
+    color: '#9af0ec',
     description: 'Clarity, mindfulness, stress resilience & focus.',
   },
   business: {
     label: 'Career',
     shortLabel: 'CARE',
-    color: '#f99820',
+    color: '#d48938',
     description: 'Work craft, leverage, leadership & career velocity.',
   },
   skill: {
     label: 'Skill Mastery',
     shortLabel: 'SKIL',
-    color: '#7b8796',
+    color: '#78828e',
     description: 'Deliberate practice, craft depth & learning hours.',
   },
   discipline: {
     label: 'Discipline',
     shortLabel: 'DISC',
-    color: '#2081f9',
+    color: '#3bb5b0',
     description: 'Non-negotiables, morning protocol & impulse control.',
   },
   productivity: {
     label: 'Productivity',
     shortLabel: 'PROD',
-    color: '#64748b',
+    color: '#64707d',
     description: 'Deep work blocks, zero-distraction output & execution.',
   },
 };

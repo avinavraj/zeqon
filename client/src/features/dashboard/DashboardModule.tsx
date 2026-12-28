@@ -221,7 +221,7 @@ export const DashboardModule: React.FC<{
                       <span
                         className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 active:scale-90 transition-[transform,background-color] duration-150 ${
                           task.done
-                            ? 'bg-zeqon-accent text-white'
+                            ? 'bg-zeqon-accent text-zeqon-accent-ink'
                             : 'neu-inset text-transparent'
                         }`}
                       >

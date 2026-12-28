@@ -50,8 +50,8 @@ interface GlossBadgeProps {
 }
 
 const TONE_RAMPS = {
-  primary: ['#529dfa', '#2081f9', '#0f5ec4'],
-  warm: ['#fbb154', '#f99820', '#c7730c'],
+  primary: ['#8ff0ec', '#6de8e3', '#359c98'],
+  warm: ['#e6a85c', '#d48938', '#a36522'],
 } as const;
 
 /**

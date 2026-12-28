@@ -327,7 +327,7 @@ export function deriveZeqonMetrics(opts: {
     handle: state.settings.handle,
     avatarInitials: initials,
     avatarUrl: avatarUrl ?? null,
-    accentColor: '#2081f9',
+    accentColor: '#6de8e3',
     isCurrentUser: true,
     totalXp: userTotalXp,
     monthlyXp: userMonthlyXp,

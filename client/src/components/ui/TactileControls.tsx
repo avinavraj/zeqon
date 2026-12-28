@@ -70,7 +70,7 @@ export const TactileToggle: React.FC<{
       <span
         className={`w-1.5 h-1.5 rounded-full transition-colors duration-150 ${
           checked
-            ? 'bg-zeqon-accent shadow-[0_0_6px_var(--accent-primary)]'
+            ? 'bg-zeqon-accent'
             : 'bg-black/15 dark:bg-white/15'
         }`}
       />

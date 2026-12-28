@@ -20,12 +20,12 @@ function makeDates(flags: boolean[]): string[] {
 }
 
 export const PILLARS: Record<LifePillar, PillarMeta> = {
-  physical: { id: 'physical', ...DEFAULT_PILLAR_CONFIGS.physical, glow: 'rgba(32, 129, 249, 0.14)' },
-  mental: { id: 'mental', ...DEFAULT_PILLAR_CONFIGS.mental, glow: 'rgba(99, 167, 252, 0.14)' },
-  business: { id: 'business', ...DEFAULT_PILLAR_CONFIGS.business, glow: 'rgba(249, 152, 32, 0.14)' },
-  skill: { id: 'skill', ...DEFAULT_PILLAR_CONFIGS.skill, glow: 'rgba(123, 135, 150, 0.14)' },
-  discipline: { id: 'discipline', ...DEFAULT_PILLAR_CONFIGS.discipline, glow: 'rgba(32, 129, 249, 0.14)' },
-  productivity: { id: 'productivity', ...DEFAULT_PILLAR_CONFIGS.productivity, glow: 'rgba(100, 116, 139, 0.14)' },
+  physical: { id: 'physical', ...DEFAULT_PILLAR_CONFIGS.physical, glow: 'rgba(109, 232, 227, 0.14)' },
+  mental: { id: 'mental', ...DEFAULT_PILLAR_CONFIGS.mental, glow: 'rgba(154, 240, 236, 0.14)' },
+  business: { id: 'business', ...DEFAULT_PILLAR_CONFIGS.business, glow: 'rgba(212, 137, 56, 0.14)' },
+  skill: { id: 'skill', ...DEFAULT_PILLAR_CONFIGS.skill, glow: 'rgba(120, 130, 142, 0.14)' },
+  discipline: { id: 'discipline', ...DEFAULT_PILLAR_CONFIGS.discipline, glow: 'rgba(59, 181, 176, 0.14)' },
+  productivity: { id: 'productivity', ...DEFAULT_PILLAR_CONFIGS.productivity, glow: 'rgba(100, 112, 125, 0.14)' },
 };
 
 export const PILLAR_LIST: PillarMeta[] = Object.values(PILLARS);
@@ -426,7 +426,7 @@ export const getDemoState = (): ZeqonState => ({
       name: 'Rohan Mehta',
       handle: '@rohan.v',
       avatarInitials: 'RM',
-      accentColor: '#2081f9',
+      accentColor: '#6de8e3',
       isCurrentUser: false,
       totalXp: 3040,
       monthlyXp: 1840,
@@ -449,7 +449,7 @@ export const getDemoState = (): ZeqonState => ({
       name: 'Kabir Nair',
       handle: '@kabir_k',
       avatarInitials: 'KN',
-      accentColor: '#f99820',
+      accentColor: '#d48938',
       isCurrentUser: false,
       totalXp: 2890,
       monthlyXp: 1920,
@@ -472,7 +472,7 @@ export const getDemoState = (): ZeqonState => ({
       name: 'Vikram Rao',
       handle: '@vikram.fit',
       avatarInitials: 'VR',
-      accentColor: '#09264a',
+      accentColor: '#3bb5b0',
       isCurrentUser: false,
       totalXp: 2510,
       monthlyXp: 1490,

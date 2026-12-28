@@ -312,7 +312,7 @@ export const GoalsModule: React.FC = () => {
                         aria-label={`Toggle milestone ${ms.title}`}
                         className={`w-5 h-5 rounded-lg flex items-center justify-center flex-shrink-0 ${
                           ms.done
-                            ? 'bg-zeqon-accent text-white'
+                            ? 'bg-zeqon-accent text-zeqon-accent-ink'
                             : 'neu-inset text-transparent'
                         }`}
                       >
@@ -474,7 +474,7 @@ export const GoalsModule: React.FC = () => {
                     <span
                       className={`w-5 h-5 rounded-lg flex items-center justify-center flex-shrink-0 ${
                         ms.done
-                          ? 'bg-zeqon-accent text-white'
+                          ? 'bg-zeqon-accent text-zeqon-accent-ink'
                           : 'neu-inset text-transparent'
                       }`}
                     >

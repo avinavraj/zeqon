@@ -74,7 +74,9 @@ export function buildMonthGrid(monthCursor: Date): Array<{
   const year = monthCursor.getFullYear();
   const month = monthCursor.getMonth();
   const firstDayOfMonth = new Date(year, month, 1);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
   const startOffset = firstDayOfMonth.getDay();
+  const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
   const gridStart = new Date(year, month, 1 - startOffset);
 
   const cells: Array<{
@@ -83,7 +85,7 @@ export function buildMonthGrid(monthCursor: Date): Array<{
     inCurrentMonth: boolean;
   }> = [];
 
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < totalCells; i++) {
     const d = new Date(
       gridStart.getFullYear(),
       gridStart.getMonth(),

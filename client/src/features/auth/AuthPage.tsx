@@ -88,7 +88,7 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center px-4 py-8 sm:px-6 overflow-hidden bg-[#080d17] text-zeqon-ink">
+    <div className="min-h-screen relative flex items-center justify-center px-4 py-8 sm:px-6 overflow-hidden bg-[#0c0d0f] text-zeqon-ink">
       {/* Full-bleed twilight backdrop in Zeqon accent palette */}
       <img
         ref={bgImgRef}
@@ -116,7 +116,7 @@ export const AuthPage: React.FC = () => {
       <div
         role="group"
         aria-label="Theme mode"
-        className="fixed top-5 right-5 z-20 inline-flex items-center gap-0.5 p-1 rounded-full bg-[#12151c]/90 border border-white/[0.1] shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+        className="fixed top-5 right-5 z-20 inline-flex items-center gap-0.5 p-1 rounded-full bg-[#12151c]/90 border border-white/[0.1]"
       >
         {AUTH_THEME_OPTIONS.map(({ mode, label }) => {
           const active = authThemeMode === mode;
@@ -191,12 +191,12 @@ export const AuthPage: React.FC = () => {
       </div>
 
       {/* Split Glass-Framed Auth Container */}
-      <div className="relative z-10 w-full max-w-[920px] rounded-[26px] overflow-hidden border border-black/15 dark:border-white/15 shadow-[0_32px_90px_rgba(3,7,18,0.72)] grid grid-cols-1 md:grid-cols-12 animate-enter">
+      <div className="relative z-10 w-full max-w-[920px] rounded-[26px] overflow-hidden border border-black/15 dark:border-white/[0.12] grid grid-cols-1 md:grid-cols-12 animate-enter">
         {/* Left Calm Form Panel */}
-        <div className="md:col-span-5 bg-[#f6f8fc]/95 dark:bg-[#11151d]/95 px-7 py-8 sm:px-9 sm:py-10 flex flex-col justify-between gap-7">
+        <div className="md:col-span-5 bg-[#f5f6f7]/95 dark:bg-[#121417]/95 px-7 py-8 sm:px-9 sm:py-10 flex flex-col justify-between gap-7">
           {/* Minimal Brand Mark */}
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#2081f9]/12 border border-[#2081f9]/25 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-zeqon-accent/[0.12] border border-zeqon-accent/25 flex items-center justify-center">
               <ZeqonLogo size={17} className="text-zeqon-accent" />
             </div>
             <div className="flex items-baseline gap-2">
@@ -244,7 +244,7 @@ export const AuthPage: React.FC = () => {
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="Your name"
                       required
-                      className="w-full rounded-xl px-3 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-[#2081f9]/35 focus:border-[#2081f9]/60 transition-colors duration-100"
+                      className="w-full rounded-xl px-3 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/30 focus:border-zeqon-accent/55 transition-colors duration-100"
                     />
                   </div>
                   <div>
@@ -256,7 +256,7 @@ export const AuthPage: React.FC = () => {
                       value={handle}
                       onChange={(e) => setHandle(e.target.value)}
                       placeholder="@username"
-                      className="w-full rounded-xl px-3 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-[#2081f9]/35 focus:border-[#2081f9]/60 transition-colors duration-100"
+                      className="w-full rounded-xl px-3 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/30 focus:border-zeqon-accent/55 transition-colors duration-100"
                     />
                   </div>
                 </div>
@@ -273,7 +273,7 @@ export const AuthPage: React.FC = () => {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
                   required
-                  className="w-full rounded-xl px-3.5 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-[#2081f9]/35 focus:border-[#2081f9]/60 transition-colors duration-100"
+                  className="w-full rounded-xl px-3.5 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/30 focus:border-zeqon-accent/55 transition-colors duration-100"
                 />
               </div>
 
@@ -292,7 +292,7 @@ export const AuthPage: React.FC = () => {
                     placeholder="••••••••"
                     minLength={1}
                     required
-                    className="w-full rounded-xl pl-3.5 pr-10 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-[#2081f9]/35 focus:border-[#2081f9]/60 transition-colors duration-100"
+                    className="w-full rounded-xl pl-3.5 pr-10 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/30 focus:border-zeqon-accent/55 transition-colors duration-100"
                   />
                   <button
                     type="button"
@@ -346,7 +346,7 @@ export const AuthPage: React.FC = () => {
                     onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                     maxLength={8}
                     placeholder="A7K9Q2"
-                    className="w-full rounded-xl px-3.5 py-2.5 text-xs uppercase tracking-widest bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:normal-case placeholder:tracking-normal placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-[#2081f9]/35 focus:border-[#2081f9]/60 transition-colors duration-100"
+                    className="w-full rounded-xl px-3.5 py-2.5 text-xs uppercase tracking-widest bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:normal-case placeholder:tracking-normal placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/30 focus:border-zeqon-accent/55 transition-colors duration-100"
                   />
                 </div>
               )}
@@ -354,7 +354,7 @@ export const AuthPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full mt-2 rounded-xl py-2.5 px-4 bg-zeqon-accent hover:opacity-95 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-opacity duration-100 shadow-[0_8px_20px_rgba(32,129,249,0.28)]"
+                className="w-full mt-2 rounded-xl py-2.5 px-4 bg-zeqon-accent hover:opacity-92 disabled:opacity-60 text-zeqon-accent-ink text-xs font-semibold flex items-center justify-center gap-2 transition-opacity duration-100 border border-white/10"
               >
                 <span>
                   {submitting
@@ -369,7 +369,7 @@ export const AuthPage: React.FC = () => {
                   <GlossIcon
                     name="arrow-right"
                     size={13}
-                    className="text-white"
+                    className="text-zeqon-accent-ink"
                   />
                 )}
               </button>
@@ -396,10 +396,10 @@ export const AuthPage: React.FC = () => {
         {/* Right Translucent Framed Landscape Window */}
         <div
           aria-hidden="true"
-          className="hidden md:block md:col-span-7 min-h-[520px] relative border-l border-white/[0.14] pointer-events-none"
+          className="hidden md:block md:col-span-7 min-h-[520px] relative border-l border-white/[0.12] pointer-events-none"
           style={{
             background:
-              'linear-gradient(155deg, rgba(255,255,255,0.05) 0%, rgba(32,129,249,0.03) 48%, rgba(9,38,74,0.16) 100%)',
+              'linear-gradient(155deg, rgba(255,255,255,0.035) 0%, rgba(109,232,227,0.025) 50%, rgba(12,13,16,0.22) 100%)',
           }}
         />
       </div>

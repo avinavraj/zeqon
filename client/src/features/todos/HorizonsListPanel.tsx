@@ -372,7 +372,7 @@ export const HorizonsListPanel: React.FC<HorizonsListPanelProps> = ({
                     aria-label={item.done ? 'Mark incomplete' : 'Mark complete'}
                     className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 active:scale-90 transition-[transform,background-color] duration-150 ${
                       item.done
-                        ? 'bg-zeqon-accent text-white'
+                        ? 'bg-zeqon-accent text-zeqon-accent-ink'
                         : 'neu-inset text-transparent hover:text-zeqon-subtle'
                     }`}
                   >

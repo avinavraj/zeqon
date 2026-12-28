@@ -498,7 +498,7 @@ export const HabitsModule: React.FC = () => {
                               aria-label={`${habit.title} — ${d.key}`}
                               className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${checked
                                 ? d.isToday
-                                  ? 'habit-checked-today shadow-sm'
+                                  ? 'habit-checked-today'
                                   : 'habit-checked-past'
                                 : missed
                                   ? 'habit-missed'
@@ -555,7 +555,7 @@ export const HabitsModule: React.FC = () => {
                                 ? 'opacity-20 cursor-not-allowed neu-inset'
                                 : checked
                                   ? d.isToday
-                                    ? 'habit-checked-today shadow-sm'
+                                    ? 'habit-checked-today'
                                     : 'habit-checked-past'
                                   : missed
                                     ? 'habit-missed'
