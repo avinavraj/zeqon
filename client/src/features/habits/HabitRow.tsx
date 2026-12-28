@@ -21,8 +21,8 @@ interface HabitRowProps {
   isLast: boolean;
   effectiveViewMode: 'week' | 'month';
   days: HabitDayCell[];
-  dateSet: Set<string>;
-  effectiveMissSet: Set<string>;
+  dateSet: ReadonlySet<string>;
+  effectiveMissSet: ReadonlySet<string>;
   ratePct: number;
   pillarList: PillarMeta[];
   visibleIds: string[];

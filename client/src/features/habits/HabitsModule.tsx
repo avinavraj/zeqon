@@ -23,6 +23,8 @@ import { HabitCarryOverBanner } from './HabitCarryOverBanner';
 import { HabitQuickAddBar } from './HabitQuickAddBar';
 import { HabitRow } from './HabitRow';
 
+const EMPTY_DATE_SET: ReadonlySet<string> = new Set();
+
 export const HabitsModule: React.FC = () => {
   const { state, pillarList } = useZeqonData();
   const {
@@ -98,11 +100,22 @@ export const HabitsModule: React.FC = () => {
   const [editCue, setEditCue] = useState('');
   const [editPillar, setEditPillar] = useState<LifePillar>('discipline');
 
+  const effectiveNewPillar = pillarList.some((p) => p.id === newPillar)
+    ? newPillar
+    : pillarList[0]?.id ?? 'physical';
+  const effectiveEditPillar = pillarList.some((p) => p.id === editPillar)
+    ? editPillar
+    : pillarList[0]?.id ?? 'physical';
+
   const startEdit = (h: Habit) => {
     setEditingId(h.id);
     setEditTitle(h.title);
     setEditCue(h.cue ?? '');
-    setEditPillar(h.pillar);
+    setEditPillar(
+      pillarList.some((p) => p.id === h.pillar)
+        ? h.pillar
+        : pillarList[0]?.id ?? 'physical'
+    );
   };
 
   const saveEdit = () => {
@@ -110,7 +123,7 @@ export const HabitsModule: React.FC = () => {
     updateHabit(editingId, {
       title: editTitle.trim(),
       cue: editCue.trim() || undefined,
-      pillar: editPillar,
+      pillar: effectiveEditPillar,
     });
     setEditingId(null);
   };
@@ -277,9 +290,7 @@ export const HabitsModule: React.FC = () => {
     if (!newTitle.trim()) return;
     addHabit({
       title: newTitle.trim(),
-      pillar: pillarList.some((p) => p.id === newPillar)
-        ? newPillar
-        : pillarList[0]?.id ?? 'physical',
+      pillar: effectiveNewPillar,
       targetDaysPerWeek: 6,
       cue: newCue.trim() || undefined,
       monthKey: selectedMonth,
@@ -591,8 +602,8 @@ export const HabitsModule: React.FC = () => {
                     isLast={rowIdx === visibleHabits.length - 1}
                     effectiveViewMode={effectiveViewMode}
                     days={effectiveViewMode === 'week' ? rolling7 : monthDays}
-                    dateSet={rowMeta?.dateSet ?? new Set<string>()}
-                    effectiveMissSet={rowMeta?.effectiveMissSet ?? new Set<string>()}
+                    dateSet={rowMeta?.dateSet ?? EMPTY_DATE_SET}
+                    effectiveMissSet={rowMeta?.effectiveMissSet ?? EMPTY_DATE_SET}
                     ratePct={
                       effectiveViewMode === 'week'
                         ? rowMeta?.weekRatePct ?? 0
@@ -603,7 +614,7 @@ export const HabitsModule: React.FC = () => {
                     isEditing={editingId === habit.id}
                     editTitle={editTitle}
                     editCue={editCue}
-                    editPillar={editPillar}
+                    editPillar={effectiveEditPillar}
                     isDragged={draggedHabitId === habit.id}
                     isDragOver={dragOverHabitId === habit.id}
                     onEditTitleChange={setEditTitle}
@@ -659,7 +670,7 @@ export const HabitsModule: React.FC = () => {
         <HabitQuickAddBar
           newTitle={newTitle}
           newCue={newCue}
-          newPillar={newPillar}
+          newPillar={effectiveNewPillar}
           pillarList={pillarList}
           onTitleChange={setNewTitle}
           onCueChange={setNewCue}

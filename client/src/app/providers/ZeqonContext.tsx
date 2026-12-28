@@ -53,6 +53,7 @@ import {
   type PersonalBest,
 } from '../../lib/deriveMetrics';
 import {
+  AUTH_THEME_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
 } from '../../lib/storageKeys';
@@ -247,7 +248,27 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const [authMode, setAuthMode] = useState<AuthMode>(() =>
     typeof window === 'undefined' ? 'unauthenticated' : 'loading'
   );
-  const [authThemeMode, setAuthThemeMode] = useState<AuthThemeMode>('system');
+  const [authThemeMode, setAuthThemeModeState] = useState<AuthThemeMode>(() => {
+    if (typeof window === 'undefined') return 'system';
+    try {
+      const saved = localStorage.getItem(AUTH_THEME_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark' || saved === 'system') {
+        return saved;
+      }
+    } catch {
+      // ignore storage restrictions
+    }
+    return 'system';
+  });
+
+  const setAuthThemeMode = useCallback((mode: AuthThemeMode) => {
+    setAuthThemeModeState(mode);
+    try {
+      localStorage.setItem(AUTH_THEME_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, []);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
   const [liveFriends, setLiveFriends] = useState<SquadMember[] | null>(null);
@@ -402,11 +423,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           err && typeof err === 'object' && 'status' in err
             ? Number((err as { status: number }).status)
             : 0;
-        try {
-          localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-          localStorage.removeItem(SETTINGS_STORAGE_KEY);
-        } catch {
-          // ignore storage restrictions
+        if (status === 401 || status === 403) {
+          try {
+            localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+            localStorage.removeItem(SETTINGS_STORAGE_KEY);
+          } catch {
+            // ignore storage restrictions
+          }
         }
         setState(getInitialState());
         setAuthUser(null);
@@ -597,6 +620,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       setAvatarUrl,
     }),
     [
+      setAuthThemeMode,
       habitActions,
       plannerActions,
       accountActions,

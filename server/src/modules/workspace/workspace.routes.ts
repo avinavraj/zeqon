@@ -50,10 +50,23 @@ workspaceRouter.get('/', workspaceReadLimiter, async (req: Request, res: Respons
   }
 });
 
+/**
+ * @deprecated Full-state workspace overwrite endpoint has no active client callers.
+ * Disabled by default (410 Gone) unless ENABLE_LEGACY_WORKSPACE_PUT === 'true'.
+ * Use granular entity endpoints (/api/todos, /api/habits, /api/workouts, /api/goals, /api/benchmarks, /api/settings).
+ */
 workspaceRouter.put(
   '/',
   workspaceWriteLimiter,
   async (req: Request, res: Response) => {
+    if (process.env.ENABLE_LEGACY_WORKSPACE_PUT !== 'true') {
+      res.status(410).json({
+        error:
+          'Legacy full-workspace PUT is deprecated and disabled. Use granular entity endpoints instead.',
+      });
+      return;
+    }
+
     const parsed = workspaceSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({

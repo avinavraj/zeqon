@@ -39,7 +39,7 @@ export function useAccountActions(deps: {
   authMode: AuthMode;
   authThemeMode: AuthThemeMode;
   setAuthMode: Dispatch<SetStateAction<AuthMode>>;
-  setAuthThemeMode: Dispatch<SetStateAction<AuthThemeMode>>;
+  setAuthThemeMode: (mode: AuthThemeMode) => void;
   setAuthUser: Dispatch<SetStateAction<AuthUser | null>>;
   setSquadInfo: Dispatch<SetStateAction<SquadInfo | null>>;
   setLiveFriends: Dispatch<SetStateAction<SquadMember[] | null>>;

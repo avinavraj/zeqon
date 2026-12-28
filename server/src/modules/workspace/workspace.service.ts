@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { serverCache } from '../../lib/cache';
-import { ensureSchema, getPool, query } from '../../lib/db';
+import { getPool, query } from '../../lib/db';
 import type { workspaceSchema } from './workspace.schema';
 import {
   EPOCH_MONTH_KEY,
@@ -24,7 +24,6 @@ import { buildSquadFriends } from '../squad/squad.service';
 type WorkspacePayload = z.infer<typeof workspaceSchema>['state'];
 
 export async function loadWorkspace(uid: string) {
-  await ensureSchema();
   const [
     uRes,
     setRes,
@@ -325,7 +324,6 @@ export async function saveWorkspace(
   fallbackUser: { displayName: string; handle: string },
   state: WorkspacePayload
 ): Promise<{ status: 200; syncedAt: string } | { status: 403; error: string }> {
-  await ensureSchema();
   const client = await getPool().connect();
 
   try {
@@ -716,7 +714,6 @@ export async function saveWorkspace(
 }
 
 export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
-  await ensureSchema();
   const client = await getPool().connect();
   const today = toDateKey();
   try {
@@ -745,7 +742,6 @@ export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
 }
 
 export async function clearUserWorkspace(uid: string): Promise<void> {
-  await ensureSchema();
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');

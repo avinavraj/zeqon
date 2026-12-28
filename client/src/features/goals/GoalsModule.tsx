@@ -49,6 +49,13 @@ export const GoalsModule: React.FC = () => {
   const [editMilestones, setEditMilestones] = useState<GoalMilestone[]>([]);
   const [newMilestoneTitle, setNewMilestoneTitle] = useState('');
 
+  const effectivePillar = pillarList.some((p) => p.id === pillar)
+    ? pillar
+    : pillarList[0]?.id ?? 'physical';
+  const effectiveEditPillar = pillarList.some((p) => p.id === editPillar)
+    ? editPillar
+    : pillarList[0]?.id ?? 'physical';
+
   const startEdit = (goal: Goal) => {
     setEditingId(goal.id);
     setEditTitle(goal.title);
@@ -77,7 +84,7 @@ export const GoalsModule: React.FC = () => {
       : editMilestones;
     updateGoal(editingId, {
       title: editTitle.trim(),
-      pillar: editPillar,
+      pillar: effectiveEditPillar,
       targetDate: editDate,
       milestones: pendingExtra,
     });
@@ -100,9 +107,7 @@ export const GoalsModule: React.FC = () => {
     if (!title.trim()) return;
     addGoal({
       title: title.trim(),
-      pillar: pillarList.some((p) => p.id === pillar)
-        ? pillar
-        : pillarList[0]?.id ?? 'physical',
+      pillar: effectivePillar,
       targetDate,
       milestones: milestonesText.split('\n'),
       monthKey: selectedMonth,
@@ -160,7 +165,7 @@ export const GoalsModule: React.FC = () => {
               Life Pillar
             </label>
             <select
-              value={pillar}
+              value={effectivePillar}
               onChange={(e) => setPillar(e.target.value as LifePillar)}
               className="w-full neu-inset rounded-2xl px-3.5 py-2.5 text-sm text-zeqon-ink outline-none"
             >
@@ -289,7 +294,7 @@ export const GoalsModule: React.FC = () => {
                       Life Pillar
                     </label>
                     <select
-                      value={editPillar}
+                      value={effectiveEditPillar}
                       onChange={(e) =>
                         setEditPillar(e.target.value as LifePillar)
                       }
