@@ -12,13 +12,21 @@ export const workspaceRouter = Router();
 
 workspaceRouter.use(requireAuth);
 
+const workspaceReadLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyPrefix: 'workspace-read',
+  keyBy: 'user',
+});
+
 const workspaceWriteLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 60,
   keyPrefix: 'workspace-write',
+  keyBy: 'user',
 });
 
-workspaceRouter.get('/', async (req: Request, res: Response) => {
+workspaceRouter.get('/', workspaceReadLimiter, async (req: Request, res: Response) => {
   try {
     const uid = req.user!.id;
     const data = await loadWorkspace(uid);

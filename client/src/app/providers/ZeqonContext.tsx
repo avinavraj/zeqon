@@ -70,6 +70,15 @@ export {
 
 export type RealtimeStatus = 'idle' | 'connecting' | 'live' | 'error';
 
+interface ZeqonStatusValue {
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  realtimeStatus: RealtimeStatus;
+  liveNudgeCount: number;
+  toastMessage: string | null;
+  dismissToast: () => void;
+}
+
 interface ZeqonContextValue {
   state: ZeqonState;
   authMode: AuthMode;
@@ -77,10 +86,6 @@ interface ZeqonContextValue {
   setAuthThemeMode: (mode: AuthThemeMode) => void;
   authUser: AuthUser | null;
   squadInfo: SquadInfo | null;
-  syncStatus: SyncStatus;
-  lastSyncedAt: string | null;
-  realtimeStatus: RealtimeStatus;
-  liveNudgeCount: number;
   pillars: Record<LifePillar, PillarMeta>;
   pillarList: PillarMeta[];
   userTotalXp: number;
@@ -102,8 +107,6 @@ interface ZeqonContextValue {
     progress: number;
     max: number;
   }>;
-  toastMessage: string | null;
-  dismissToast: () => void;
   toggleHabitToday: (id: string) => void;
   toggleHabitDay: (id: string, dayIndex: number) => void;
   toggleHabitDate: (id: string, dateKey: string) => void;
@@ -200,6 +203,7 @@ interface ZeqonContextValue {
 }
 
 const ZeqonContext = createContext<ZeqonContextValue | null>(null);
+const ZeqonStatusContext = createContext<ZeqonStatusValue | null>(null);
 
 export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -483,7 +487,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     notify,
   });
 
-  const syncNow = async () => {
+  const syncNow = useCallback(async () => {
     if (authMode !== 'authenticated') return;
     setSyncStatus('saving');
     try {
@@ -502,34 +506,66 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       setSyncStatus('error');
       notify('Sync failed — check your connection');
     }
-  };
+  }, [authMode, queryClient, notify]);
+
+  const statusValue = useMemo<ZeqonStatusValue>(
+    () => ({
+      syncStatus,
+      lastSyncedAt,
+      realtimeStatus,
+      liveNudgeCount,
+      toastMessage,
+      dismissToast,
+    }),
+    [
+      syncStatus,
+      lastSyncedAt,
+      realtimeStatus,
+      liveNudgeCount,
+      toastMessage,
+      dismissToast,
+    ]
+  );
+
+  const contextValue = useMemo<ZeqonContextValue>(
+    () => ({
+      state,
+      authMode,
+      authThemeMode,
+      setAuthThemeMode,
+      authUser,
+      squadInfo,
+      ...derived,
+      ...habitActions,
+      ...plannerActions,
+      ...accountActions,
+      refreshSquad,
+      syncNow,
+      setRealtimeStatus,
+      setAvatarUrl,
+    }),
+    [
+      state,
+      authMode,
+      authThemeMode,
+      authUser,
+      squadInfo,
+      derived,
+      habitActions,
+      plannerActions,
+      accountActions,
+      refreshSquad,
+      syncNow,
+      setRealtimeStatus,
+      setAvatarUrl,
+    ]
+  );
 
   return (
-    <ZeqonContext.Provider
-      value={{
-        state,
-        authMode,
-        authThemeMode,
-        setAuthThemeMode,
-        authUser,
-        squadInfo,
-        syncStatus,
-        lastSyncedAt,
-        realtimeStatus,
-        liveNudgeCount,
-        ...derived,
-        toastMessage,
-        dismissToast,
-        ...habitActions,
-        ...plannerActions,
-        ...accountActions,
-        refreshSquad,
-        syncNow,
-        setRealtimeStatus,
-        setAvatarUrl,
-      }}
-    >
-      {children}
+    <ZeqonContext.Provider value={contextValue}>
+      <ZeqonStatusContext.Provider value={statusValue}>
+        {children}
+      </ZeqonStatusContext.Provider>
     </ZeqonContext.Provider>
   );
 };
@@ -537,5 +573,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 export function useZeqon(): ZeqonContextValue {
   const ctx = useContext(ZeqonContext);
   if (!ctx) throw new Error('useZeqon must be used inside ZeqonProvider');
+  return ctx;
+}
+
+export function useZeqonStatus(): ZeqonStatusValue {
+  const ctx = useContext(ZeqonStatusContext);
+  if (!ctx) throw new Error('useZeqonStatus must be used inside ZeqonProvider');
   return ctx;
 }

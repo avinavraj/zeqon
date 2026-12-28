@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useZeqon } from '../../app/providers/ZeqonContext';
+import { useZeqon, useZeqonStatus } from '../../app/providers/ZeqonContext';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 
 interface AccountSquadCardProps {
@@ -19,16 +19,14 @@ export const AccountSquadCard: React.FC<AccountSquadCardProps> = ({
     state,
     authUser,
     squadInfo,
-    syncStatus,
-    lastSyncedAt,
     logoutAccount,
     joinSquadByCode,
     createSquad,
     leaveSquad,
     syncNow,
-    realtimeStatus,
-    liveNudgeCount,
   } = useZeqon();
+  const { syncStatus, lastSyncedAt, realtimeStatus, liveNudgeCount } =
+    useZeqonStatus();
 
   const [squadInviteInput, setSquadInviteInput] = useState('');
   const [newSquadNameInput, setNewSquadNameInput] = useState('');

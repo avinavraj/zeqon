@@ -51,6 +51,13 @@ const resetLimiter = createRateLimiter({
   keyPrefix: 'auth-reset',
 });
 
+const authSessionLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  keyPrefix: 'auth-session',
+  keyBy: 'user',
+});
+
 function makeInviteCode(): string {
   return crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 8);
 }
@@ -436,7 +443,7 @@ authRouter.post('/login', loginLimiter, async (req: Request, res: Response) => {
   }
 });
 
-authRouter.post('/logout', requireAuth, async (req: Request, res: Response) => {
+authRouter.post('/logout', requireAuth, authSessionLimiter, async (req: Request, res: Response) => {
   try {
     await revokeSessionById(req.user!.sessionId);
     clearAuthCookies(req, res);
@@ -447,7 +454,7 @@ authRouter.post('/logout', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-authRouter.post('/logout-all', requireAuth, async (req: Request, res: Response) => {
+authRouter.post('/logout-all', requireAuth, authSessionLimiter, async (req: Request, res: Response) => {
   try {
     await revokeAllUserSessions(req.user!.id);
     clearAuthCookies(req, res);
@@ -458,7 +465,7 @@ authRouter.post('/logout-all', requireAuth, async (req: Request, res: Response) 
   }
 });
 
-authRouter.get('/me', requireAuth, async (req: Request, res: Response) => {
+authRouter.get('/me', requireAuth, authSessionLimiter, async (req: Request, res: Response) => {
   try {
     const resUser = await query<{
       id: string;

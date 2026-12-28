@@ -4,8 +4,9 @@ import { deletePillarEntity, patchSettingsEntity } from './settings.repo';
 import { deletePillarSchema, settingsPatchSchema } from './settings.schema';
 
 export const settingsRouter = Router();
+export const pillarsRouter = Router();
 
-settingsRouter.patch('/settings', async (req: Request, res: Response) => {
+settingsRouter.patch('/', async (req: Request, res: Response) => {
   const parsed = settingsPatchSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid settings update.' });
@@ -20,7 +21,7 @@ settingsRouter.patch('/settings', async (req: Request, res: Response) => {
   }
 });
 
-settingsRouter.delete('/pillars/:id', async (req: Request, res: Response) => {
+pillarsRouter.delete('/:id', async (req: Request, res: Response) => {
   const id = validIdParam(req.params.id);
   if (!id) {
     res.status(400).json({ error: 'Invalid pillar identifier.' });

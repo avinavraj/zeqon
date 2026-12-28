@@ -15,7 +15,7 @@ import { goalsRouter } from './modules/goals/goals.routes';
 import { habitsRouter } from './modules/habits/habits.routes';
 import { leaderboardRouter } from './modules/leaderboard/leaderboard.routes';
 import { realtimeRouter } from './modules/realtime/realtime.routes';
-import { settingsRouter } from './modules/settings/settings.routes';
+import { pillarsRouter, settingsRouter } from './modules/settings/settings.routes';
 import { squadRouter } from './modules/squad/squad.routes';
 import { storageRouter } from './modules/storage/storage.routes';
 import { todosRouter } from './modules/todos/todos.routes';
@@ -56,18 +56,16 @@ app.use(
 );
 
 app.use(express.json({ limit: '4mb' }));
-app.use(
-  '/api',
-  createRateLimiter({
-    windowMs: 60 * 1000,
-    max: 180,
-    keyPrefix: 'api-global',
-  })
-);
+
+const apiGlobalLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 180,
+  keyPrefix: 'api-global',
+});
 
 let lastHealthDb = { checkedAt: 0, connected: false };
 
-app.get('/api/health', async (_req: Request, res: Response) => {
+app.get('/api/health', apiGlobalLimiter, async (_req: Request, res: Response) => {
   const now = Date.now();
   if (now - lastHealthDb.checkedAt >= 5000) {
     let dbReachable = false;
@@ -94,6 +92,7 @@ const entityWriteLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 180,
   keyPrefix: 'entity-write',
+  keyBy: 'user',
 });
 
 app.use('/api/auth', authRouter);
@@ -107,9 +106,10 @@ app.use('/api/habits', requireAuth, entityWriteLimiter, habitsRouter);
 app.use('/api/workouts', requireAuth, entityWriteLimiter, workoutsRouter);
 app.use('/api/goals', requireAuth, entityWriteLimiter, goalsRouter);
 app.use('/api/benchmarks', requireAuth, entityWriteLimiter, benchmarksRouter);
-app.use('/api', requireAuth, entityWriteLimiter, settingsRouter);
+app.use('/api/settings', requireAuth, entityWriteLimiter, settingsRouter);
+app.use('/api/pillars', requireAuth, entityWriteLimiter, pillarsRouter);
 
-app.use('/api', (_req: Request, res: Response) => {
+app.use('/api', apiGlobalLimiter, (_req: Request, res: Response) => {
   res.status(404).json({ error: 'Endpoint not found.' });
 });
 

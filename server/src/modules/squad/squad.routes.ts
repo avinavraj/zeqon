@@ -17,6 +17,13 @@ export const squadRouter = Router();
 
 squadRouter.use(requireAuth);
 
+const squadReadLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  keyPrefix: 'squad-read',
+  keyBy: 'user',
+});
+
 const squadMutationLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 15,
@@ -31,7 +38,7 @@ const nudgeLimiter = createRateLimiter({
   keyBy: 'user',
 });
 
-squadRouter.get('/', async (req: Request, res: Response) => {
+squadRouter.get('/', squadReadLimiter, async (req: Request, res: Response) => {
   try {
     await ensureSchema();
     const squadData = await buildSquadFriends(req.user!.id);

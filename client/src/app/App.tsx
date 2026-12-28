@@ -9,7 +9,7 @@ import { AuthPage } from '../features/auth';
 import { DashboardModule } from '../features/dashboard';
 import type { ModuleId } from '../types/zeqon';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
-import { ZeqonProvider, useZeqon } from './providers/ZeqonContext';
+import { ZeqonProvider, useZeqon, useZeqonStatus } from './providers/ZeqonContext';
 import {
   getModuleFromPath,
   getRouteErrorCode,
@@ -49,7 +49,7 @@ const SettingsModule = lazy(() =>
 );
 
 const ToastBanner: React.FC = () => {
-  const { toastMessage, dismissToast } = useZeqon();
+  const { toastMessage, dismissToast } = useZeqonStatus();
   if (!toastMessage) return null;
   return (
     <div className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm animate-enter">
