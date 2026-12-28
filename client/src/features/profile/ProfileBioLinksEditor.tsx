@@ -11,7 +11,6 @@ const QUICK_PRESETS = [
   { label: 'X', placeholder: 'x.com/username' },
   { label: 'YouTube', placeholder: 'youtube.com/@handle' },
   { label: 'GitHub', placeholder: 'github.com/username' },
-  { label: 'LinkedIn', placeholder: 'linkedin.com/in/username' },
   { label: 'Website', placeholder: 'yourdomain.com' },
 ];
 
