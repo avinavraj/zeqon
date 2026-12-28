@@ -15,13 +15,30 @@ import type {
   workoutSchema,
 } from '../lib/validation';
 import {
+  EPOCH_MONTH_KEY,
   EPOCH_START_KEY,
   FIXED_GOAL_XP,
   FIXED_HABIT_XP,
   getFixedWorkoutXp,
 } from '../../../shared/constants';
-import { toDateKey, tomorrowDateKey } from '../../../shared/dateUtils';
+import {
+  getMonthBounds,
+  monthKeyFromDate,
+  toDateKey,
+  toMonthKey,
+  tomorrowDateKey,
+} from '../../../shared/dateUtils';
 import { clampEpochDate } from './leaderboardService';
+
+function resolveMonthKey(raw?: string | null, fallbackDate?: string | null): string {
+  const candidate =
+    raw && /^\d{4}-\d{2}$/.test(raw)
+      ? raw
+      : fallbackDate && /^\d{4}-\d{2}-\d{2}/.test(fallbackDate)
+        ? monthKeyFromDate(fallbackDate)
+        : toMonthKey();
+  return candidate < EPOCH_MONTH_KEY ? EPOCH_MONTH_KEY : candidate;
+}
 
 export type TodoInput = z.infer<typeof todoSchema>;
 export type TodoPatchInput = z.infer<typeof todoPatchSchema>;
@@ -59,10 +76,19 @@ export async function createTodoEntity(
     return { status: 403, error: 'Resource identifier conflict.' };
   }
 
+  const resolvedMonthKey =
+    todo.horizon === 'daily'
+      ? todo.dueDate
+        ? resolveMonthKey(todo.monthKey, todo.dueDate)
+        : resolveMonthKey(todo.monthKey)
+      : todo.horizon === 'weekly' || todo.horizon === 'monthly'
+        ? resolveMonthKey(todo.monthKey, todo.dueDate)
+        : null;
+
   await query(
-    `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, sort_order)
+    `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)
      VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
        COALESCE((SELECT MIN(sort_order) - 1 FROM todos WHERE user_id = $2), 0)
      )
      ON CONFLICT (id) DO UPDATE SET
@@ -73,7 +99,8 @@ export async function createTodoEntity(
        done = EXCLUDED.done,
        due_date = EXCLUDED.due_date,
        scheduled_time = EXCLUDED.scheduled_time,
-       notes = EXCLUDED.notes`,
+       notes = EXCLUDED.notes,
+       month_key = EXCLUDED.month_key`,
     [
       todo.id,
       uid,
@@ -85,6 +112,7 @@ export async function createTodoEntity(
       todo.dueDate || null,
       todo.scheduledTime || null,
       todo.notes || null,
+      resolvedMonthKey,
     ]
   );
   return { status: 201 };
@@ -105,16 +133,18 @@ export async function patchTodoEntity(
     due_date: string | null;
     scheduled_time: string | null;
     notes: string | null;
+    month_key: string | null;
   }>(
     `SELECT title, horizon, pillar, priority, done,
             TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
-            scheduled_time, notes
+            scheduled_time, notes, month_key
      FROM todos WHERE id = $1 AND user_id = $2 LIMIT 1`,
     [id, uid]
   );
   const row = existing.rows[0];
   if (!row) return { status: 404, error: 'Task not found.' };
 
+  const nextHorizon = patch.horizon ?? row.horizon;
   const nextDue =
     patch.dueDate === undefined
       ? row.due_date
@@ -133,6 +163,16 @@ export async function patchTodoEntity(
       : patch.notes === null || patch.notes === ''
         ? null
         : patch.notes;
+  const nextMonthKey =
+    patch.monthKey === undefined
+      ? nextDue && (nextHorizon === 'daily' || nextHorizon === 'weekly' || nextHorizon === 'monthly')
+        ? resolveMonthKey(row.month_key, nextDue)
+        : nextHorizon === 'yearly' || nextHorizon === 'lifetime'
+          ? null
+          : row.month_key
+      : patch.monthKey === null || patch.monthKey === ''
+        ? null
+        : resolveMonthKey(patch.monthKey, nextDue);
 
   await query(
     `UPDATE todos
@@ -143,19 +183,21 @@ export async function patchTodoEntity(
          done = $7,
          due_date = $8,
          scheduled_time = $9,
-         notes = $10
+         notes = $10,
+         month_key = $11
      WHERE id = $1 AND user_id = $2`,
     [
       id,
       uid,
       patch.title ?? row.title,
-      patch.horizon ?? row.horizon,
+      nextHorizon,
       patch.pillar ?? row.pillar,
       patch.priority ?? row.priority,
       patch.done ?? row.done,
       nextDue,
       nextTime,
       nextNotes,
+      nextMonthKey,
     ]
   );
   return { status: 200 };
@@ -231,17 +273,26 @@ export async function createHabitEntity(
   }
 
   const maxDate = tomorrowDateKey();
-  const createdDate = clampEpochDate(habit.createdAt, toDateKey(), maxDate);
+  const monthKey = resolveMonthKey(habit.monthKey, habit.createdAt);
+  const bounds = getMonthBounds(monthKey);
+  const defaultCreated =
+    toMonthKey() === monthKey ? toDateKey() : bounds.start;
+  const createdDate = clampEpochDate(
+    habit.createdAt,
+    defaultCreated,
+    bounds.end < maxDate ? bounds.end : maxDate
+  );
+  const lineageId = habit.lineageId || habit.id;
 
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
     await client.query(
-      `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date)
+      `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
        VALUES (
          $1, $2, $3, $4, $5, $6, $7,
-         COALESCE((SELECT MIN(sort_order) - 1 FROM habits WHERE user_id = $2), 0),
-         $8
+         COALESCE((SELECT MIN(sort_order) - 1 FROM habits WHERE user_id = $2 AND month_key = $9), 0),
+         $8, $9, $10
        )`,
       [
         habit.id,
@@ -252,13 +303,19 @@ export async function createHabitEntity(
         habit.targetDaysPerWeek,
         habit.cue || null,
         createdDate,
+        monthKey,
+        lineageId,
       ]
     );
 
     const validDates = Array.from(
       new Set(
         (habit.completedDates ?? []).filter(
-          (dt) => dt >= EPOCH_START_KEY && dt <= maxDate
+          (dt) =>
+            dt >= EPOCH_START_KEY &&
+            dt <= maxDate &&
+            dt >= bounds.start &&
+            dt <= bounds.end
         )
       )
     );
@@ -339,21 +396,27 @@ export async function toggleHabitDateEntity(
   active: boolean
 ): Promise<{ status: 200 } | { status: 400 | 404; error: string }> {
   await ensureSchema();
-  const habRes = await query<{ created_dt: string }>(
+  const habRes = await query<{ created_dt: string; month_key: string }>(
     `SELECT COALESCE(
               TO_CHAR(created_date, 'YYYY-MM-DD'),
               TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
-            ) AS created_dt
+            ) AS created_dt,
+            COALESCE(month_key, $3) AS month_key
      FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1`,
-    [habitId, uid]
+    [habitId, uid, toMonthKey()]
   );
   const row = habRes.rows[0];
   if (!row) return { status: 404, error: 'Habit not found.' };
 
   const maxDate = tomorrowDateKey();
-  const floor = row.created_dt > EPOCH_START_KEY ? row.created_dt : EPOCH_START_KEY;
+  const bounds = getMonthBounds(row.month_key);
+  const floor =
+    row.created_dt > EPOCH_START_KEY ? row.created_dt : EPOCH_START_KEY;
   if (dateKey < EPOCH_START_KEY || dateKey > maxDate) {
     return { status: 400, error: 'Date outside allowed logging range.' };
+  }
+  if (dateKey < bounds.start || dateKey > bounds.end) {
+    return { status: 400, error: 'Date does not belong to this habit month.' };
   }
   if (mode === 'miss' && dateKey < floor) {
     return { status: 400, error: 'Cannot mark misses prior to habit creation.' };
@@ -408,32 +471,121 @@ export async function toggleHabitDateEntity(
 
 export async function checkAllHabitsDateEntity(
   uid: string,
-  dateKey: string
+  dateKey: string,
+  monthKey?: string
 ): Promise<{ status: 200 } | { status: 400; error: string }> {
   await ensureSchema();
   const maxDate = tomorrowDateKey();
   if (dateKey < EPOCH_START_KEY || dateKey > maxDate) {
     return { status: 400, error: 'Date outside allowed logging range.' };
   }
+  const targetMonth = resolveMonthKey(monthKey, dateKey);
 
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
     await client.query(
-      `DELETE FROM habit_misses WHERE user_id = $1 AND missed_date = $2`,
-      [uid, dateKey]
+      `DELETE FROM habit_misses hm
+       USING habits h
+       WHERE hm.habit_id = h.id
+         AND hm.user_id = $1
+         AND hm.missed_date = $2
+         AND h.month_key = $3`,
+      [uid, dateKey, targetMonth]
     );
     await client.query(
       `INSERT INTO habit_logs (habit_id, user_id, completed_date)
        SELECT id, $1, $2::date
        FROM habits
-       WHERE user_id = $1
+       WHERE user_id = $1 AND month_key = $3
        ON CONFLICT DO NOTHING`,
-      [uid, dateKey]
+      [uid, dateKey, targetMonth]
     );
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');
     return { status: 200 };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function copyHabitsMonthEntity(
+  uid: string,
+  fromMonth: string,
+  toMonth: string,
+  items?: Array<{ sourceId: string; newId: string }>
+): Promise<{ status: 200; copiedCount: number } | { status: 400; error: string }> {
+  await ensureSchema();
+  if (fromMonth === toMonth) {
+    return { status: 400, error: 'Source and target months must differ.' };
+  }
+  const targetMonth = resolveMonthKey(toMonth);
+  const bounds = getMonthBounds(targetMonth);
+  const createdDate = toMonthKey() === targetMonth ? toDateKey() : bounds.start;
+  const clampedCreated =
+    createdDate < EPOCH_START_KEY ? EPOCH_START_KEY : createdDate;
+
+  const sourceRes = await query<{
+    id: string;
+    title: string;
+    pillar: string;
+    target_days_per_week: number;
+    cue: string | null;
+    sort_order: number;
+    lineage_id: string | null;
+  }>(
+    `SELECT id, title, pillar, target_days_per_week, cue, sort_order, lineage_id
+     FROM habits
+     WHERE user_id = $1 AND month_key = $2
+     ORDER BY sort_order ASC, created_at DESC`,
+    [uid, fromMonth]
+  );
+
+  if (sourceRes.rows.length === 0) {
+    return { status: 200, copiedCount: 0 };
+  }
+
+  const idMap = new Map<string, string>();
+  for (const pair of items ?? []) {
+    idMap.set(pair.sourceId, pair.newId);
+  }
+
+  const client = await getPool().connect();
+  let copiedCount = 0;
+  try {
+    await client.query('BEGIN');
+    for (let i = 0; i < sourceRes.rows.length; i++) {
+      const src = sourceRes.rows[i];
+      const newId =
+        idMap.get(src.id) ||
+        `hab-${targetMonth.replace('-', '')}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+      const lineageId = src.lineage_id || src.id;
+      const inserted = await client.query(
+        `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          newId,
+          uid,
+          src.title,
+          src.pillar,
+          FIXED_HABIT_XP,
+          src.target_days_per_week,
+          src.cue,
+          src.sort_order,
+          clampedCreated,
+          targetMonth,
+          lineageId,
+        ]
+      );
+      copiedCount += inserted.rowCount ?? 0;
+    }
+    await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
+    return { status: 200, copiedCount };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -513,10 +665,11 @@ export async function createGoalEntity(
     g.milestones.length > 0 && g.milestones.every((m) => m.done)
       ? 'completed'
       : 'active';
+  const monthKey = resolveMonthKey(g.monthKey);
 
   await query(
-    `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
+    `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)`,
     [
       g.id,
       uid,
@@ -526,6 +679,7 @@ export async function createGoalEntity(
       FIXED_GOAL_XP,
       JSON.stringify(g.milestones),
       status,
+      monthKey,
     ]
   );
   serverCache.invalidatePrefix('leaderboard:');
@@ -595,13 +749,88 @@ export async function createBenchmarkEntity(
   if (!(await assertIdOwnedOrAvailable('benchmarks', b.id, uid))) {
     return { status: 403, error: 'Resource identifier conflict.' };
   }
+  const monthKey = resolveMonthKey(b.monthKey);
   await query(
-    `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [b.id, uid, b.pillar, b.metric, b.unit, b.current, b.target, b.actionStep]
+    `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [b.id, uid, b.pillar, b.metric, b.unit, b.current, b.target, b.actionStep, monthKey]
   );
   serverCache.invalidatePrefix('leaderboard:');
   return { status: 201 };
+}
+
+export async function copyBenchmarksMonthEntity(
+  uid: string,
+  fromMonth: string,
+  toMonth: string,
+  items?: Array<{ sourceId: string; newId: string }>
+): Promise<{ status: 200; copiedCount: number } | { status: 400; error: string }> {
+  await ensureSchema();
+  if (fromMonth === toMonth) {
+    return { status: 400, error: 'Source and target months must differ.' };
+  }
+  const targetMonth = resolveMonthKey(toMonth);
+
+  const sourceRes = await query<{
+    id: string;
+    pillar: string;
+    metric: string;
+    unit: string;
+    current_value: number;
+    target_value: number;
+    action_step: string;
+  }>(
+    `SELECT id, pillar, metric, unit, current_value, target_value, action_step
+     FROM benchmarks
+     WHERE user_id = $1 AND month_key = $2
+     ORDER BY created_at DESC`,
+    [uid, fromMonth]
+  );
+  if (sourceRes.rows.length === 0) {
+    return { status: 200, copiedCount: 0 };
+  }
+
+  const idMap = new Map<string, string>();
+  for (const pair of items ?? []) {
+    idMap.set(pair.sourceId, pair.newId);
+  }
+
+  const client = await getPool().connect();
+  let copiedCount = 0;
+  try {
+    await client.query('BEGIN');
+    for (let i = 0; i < sourceRes.rows.length; i++) {
+      const src = sourceRes.rows[i];
+      const newId =
+        idMap.get(src.id) ||
+        `gap-${targetMonth.replace('-', '')}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+      const inserted = await client.query(
+        `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          newId,
+          uid,
+          src.pillar,
+          src.metric,
+          src.unit,
+          src.current_value,
+          src.target_value,
+          src.action_step,
+          targetMonth,
+        ]
+      );
+      copiedCount += inserted.rowCount ?? 0;
+    }
+    await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
+    return { status: 200, copiedCount };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function patchBenchmarkEntity(
@@ -677,6 +906,30 @@ export async function patchSettingsEntity(
     );
   }
 
+  const nextConfigs =
+    patch.pillarConfigs && Object.keys(patch.pillarConfigs).length > 0
+      ? patch.pillarConfigs
+      : cur?.pillar_configs && Object.keys(cur.pillar_configs).length > 0
+        ? cur.pillar_configs
+        : {};
+  const fallbackActive =
+    Object.keys(nextConfigs).length > 0
+      ? Object.keys(nextConfigs)
+      : [
+          'physical',
+          'mental',
+          'business',
+          'skill',
+          'discipline',
+          'productivity',
+        ];
+  const nextActive =
+    Array.isArray(patch.activePillars) && patch.activePillars.length > 0
+      ? patch.activePillars
+      : Array.isArray(cur?.active_pillars) && cur.active_pillars.length > 0
+        ? cur.active_pillars
+        : fallbackActive;
+
   await query(
     `INSERT INTO user_settings (
        user_id, theme, daily_xp_target, primary_practice,
@@ -696,18 +949,8 @@ export async function patchSettingsEntity(
       patch.theme ?? cur?.theme ?? 'dark',
       patch.dailyXpTarget ?? cur?.daily_xp_target ?? 240,
       patch.primaryPractice ?? cur?.primary_practice ?? 'both',
-      JSON.stringify(
-        patch.activePillars ??
-          cur?.active_pillars ?? [
-            'physical',
-            'mental',
-            'business',
-            'skill',
-            'discipline',
-            'productivity',
-          ]
-      ),
-      JSON.stringify(patch.pillarConfigs ?? cur?.pillar_configs ?? {}),
+      JSON.stringify(nextActive),
+      JSON.stringify(nextConfigs),
       patch.nudgeNotifications ?? cur?.nudge_notifications ?? true,
       patch.compactSidebar ?? cur?.compact_sidebar ?? false,
     ]

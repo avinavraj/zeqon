@@ -1,4 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
+import {
+  formatMonthKeyLabel,
+  toDateKey,
+  toMonthKey,
+} from '../../../../shared/dateUtils';
 import {
   FIXED_GOAL_XP,
   FIXED_MILESTONE_XP,
@@ -6,6 +12,7 @@ import {
 } from '../../context/ZeqonContext';
 import { Goal, GoalMilestone, LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 
 export const GoalsModule: React.FC = () => {
@@ -17,14 +24,24 @@ export const GoalsModule: React.FC = () => {
     updateGoal,
     deleteGoal,
   } = useZeqon();
+  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const [showForm, setShowForm] = useState(false);
+
+  const monthGoals = useMemo(
+    () =>
+      state.goals.filter(
+        (g) => (g.monthKey || EPOCH_MONTH_KEY) === selectedMonth
+      ),
+    [state.goals, selectedMonth]
+  );
 
   const [title, setTitle] = useState('');
   const [pillar, setPillar] = useState<LifePillar>(
     () => pillarList[0]?.id ?? 'physical'
   );
   const [targetDate, setTargetDate] = useState(() =>
-    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+    toDateKey(new Date(Date.now() + 30 * 86400000))
   );
   const [milestonesText, setMilestonesText] = useState(
     'Define clear scope\nExecute 50% milestone\nShip final outcome'
@@ -93,6 +110,7 @@ export const GoalsModule: React.FC = () => {
         : pillarList[0]?.id ?? 'physical',
       targetDate,
       milestones: milestonesText.split('\n'),
+      monthKey: selectedMonth,
     });
     setTitle('');
     setShowForm(false);
@@ -105,13 +123,22 @@ export const GoalsModule: React.FC = () => {
         title="Goals & Milestones"
         subtitle="Break big life outcomes into verifiable checkpoints across Physical, Career, Skill, and Discipline."
         actions={
-          <button
-            onClick={() => setShowForm((v) => !v)}
-            className="neu-btn px-4 py-2.5 rounded-2xl text-xs font-semibold text-zeqon-accent flex items-center gap-2"
-          >
-            <GlossIcon name="plus" size={15} />
-            {showForm ? 'Close' : 'New Goal'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <MonthNavigator
+              monthKey={selectedMonth}
+              onChange={(next) => {
+                setSelectedMonth(next);
+                setEditingId(null);
+              }}
+            />
+            <button
+              onClick={() => setShowForm((v) => !v)}
+              className="neu-btn px-4 py-2 rounded-xl text-xs font-semibold text-zeqon-accent flex items-center gap-2"
+            >
+              <GlossIcon name="plus" size={15} />
+              {showForm ? 'Close' : 'New Goal'}
+            </button>
+          </div>
         }
       />
 
@@ -196,14 +223,14 @@ export const GoalsModule: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {state.goals.length === 0 && (
+        {monthGoals.length === 0 && (
           <div className="lg:col-span-2 neu-card rounded-2xl p-8 text-center space-y-2.5">
             <p className="font-semibold tracking-tight text-lg text-zeqon-ink">
-              No goals locked yet
+              No goals locked for {formatMonthKeyLabel(selectedMonth)}
             </p>
             <p className="text-xs text-zeqon-muted max-w-md mx-auto">
-              Create your first milestone-driven goal across Physical, Skill, or
-              Career pillars.
+              Goals are isolated per month so previous months keep their exact
+              record and XP history.
             </p>
             <button
               onClick={() => setShowForm(true)}
@@ -215,7 +242,7 @@ export const GoalsModule: React.FC = () => {
           </div>
         )}
 
-        {state.goals.map((goal) => {
+        {monthGoals.map((goal) => {
           const isEditing = editingId === goal.id;
           const doneCount = goal.milestones.filter((m) => m.done).length;
           const pct =

@@ -1,16 +1,31 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import {
+  EPOCH_START_KEY,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
 } from '../../../shared/constants';
 import {
   computeStreakFromDates,
+  formatMonthKeyLabel,
   getHabitEffectiveMissDates,
+  getMonthBounds,
   getRolling7Days,
   toDateKey,
+  toMonthKey,
 } from '../../../shared/dateUtils';
 import { entitiesApi } from '../services/api';
 import type { Habit, LifePillar, PillarMeta, ZeqonState } from '../types/zeqon';
+
+function computeLineageStreak(habits: Habit[], lineageId: string, overrideHabitId: string, overrideDates: string[]): number {
+  const dateSet = new Set<string>();
+  for (const h of habits) {
+    const lin = h.lineageId || h.id;
+    if (lin !== lineageId) continue;
+    const srcDates = h.id === overrideHabitId ? overrideDates : (h.completedDates ?? []);
+    for (const d of srcDates) dateSet.add(d);
+  }
+  return computeStreakFromDates(Array.from(dateSet));
+}
 
 export function useHabitActions(deps: {
   stateRef: MutableRefObject<ZeqonState>;
@@ -19,7 +34,7 @@ export function useHabitActions(deps: {
   notify: (msg: string) => void;
   pillars: Record<LifePillar, PillarMeta>;
 }) {
-  const { stateRef, setState, enqueueSync, notify, pillars } = deps;
+  const { stateRef, setState, enqueueSync, notify } = deps;
 
   const toggleHabitDate = (id: string, dateKey: string) => {
     const todayKey = toDateKey();
@@ -51,22 +66,36 @@ export function useHabitActions(deps: {
     }
 
     const rolling = getRolling7Days();
-    setState((prev) => ({
-      ...prev,
-      habits: prev.habits.map((h) =>
-        h.id !== id
-          ? h
-          : {
+    const targetLineage = target.lineageId || target.id;
+    setState((prev) => {
+      const nextStreak = computeLineageStreak(
+        prev.habits,
+        targetLineage,
+        id,
+        nextDates
+      );
+      return {
+        ...prev,
+        habits: prev.habits.map((h) => {
+          const lin = h.lineageId || h.id;
+          if (h.id === id) {
+            return {
               ...h,
               completedDates: nextDates,
               missedDates: nextMissed,
               completedToday: nextDates.includes(todayKey),
               missedToday: nextMissed.includes(todayKey),
               history7d: rolling.map((d) => nextDates.includes(d.key)),
-              streak: computeStreakFromDates(nextDates),
-            }
-      ),
-    }));
+              streak: nextStreak,
+            };
+          }
+          if (lin === targetLineage) {
+            return { ...h, streak: nextStreak };
+          }
+          return h;
+        }),
+      };
+    });
 
     enqueueSync(
       () =>
@@ -97,6 +126,7 @@ export function useHabitActions(deps: {
       completedDates: existingDone,
       missedDates: existingMissed,
       createdAt: target.createdAt,
+      monthKey: target.monthKey,
       todayKey,
     });
     const wasMissed = effectiveBefore.includes(dateKey);
@@ -138,22 +168,36 @@ export function useHabitActions(deps: {
     }
 
     const rolling = getRolling7Days();
-    setState((prev) => ({
-      ...prev,
-      habits: prev.habits.map((h) =>
-        h.id !== id
-          ? h
-          : {
+    const targetLineage = target.lineageId || target.id;
+    setState((prev) => {
+      const nextStreak = computeLineageStreak(
+        prev.habits,
+        targetLineage,
+        id,
+        nextDone
+      );
+      return {
+        ...prev,
+        habits: prev.habits.map((h) => {
+          const lin = h.lineageId || h.id;
+          if (h.id === id) {
+            return {
               ...h,
               completedDates: nextDone,
               missedDates: nextMissed,
               completedToday: nextDone.includes(todayKey),
               missedToday: nextMissed.includes(todayKey),
               history7d: rolling.map((d) => nextDone.includes(d.key)),
-              streak: computeStreakFromDates(nextDone),
-            }
-      ),
-    }));
+              streak: nextStreak,
+            };
+          }
+          if (lin === targetLineage) {
+            return { ...h, streak: nextStreak };
+          }
+          return h;
+        }),
+      };
+    });
 
     enqueueSync(
       () =>
@@ -169,18 +213,21 @@ export function useHabitActions(deps: {
   const toggleHabitMissToday = (id: string) =>
     toggleHabitMissDate(id, toDateKey());
 
-  const checkAllHabitsToday = () => {
+  const checkAllHabitsToday = (monthKey?: string) => {
     const todayKey = toDateKey();
+    const targetMonth = monthKey || toMonthKey();
     const rolling = getRolling7Days();
     const pending = stateRef.current.habits.filter(
-      (h) => !(h.completedDates ?? []).includes(todayKey)
+      (h) =>
+        (h.monthKey || toMonthKey()) === targetMonth &&
+        !(h.completedDates ?? []).includes(todayKey)
     ).length;
     if (pending === 0) return;
 
     notify(`Locked ${pending} remaining habits for today!`);
-    setState((prev) => ({
-      ...prev,
-      habits: prev.habits.map((h) => {
+    setState((prev) => {
+      const updated = prev.habits.map((h) => {
+        if ((h.monthKey || toMonthKey()) !== targetMonth) return h;
         const existing = h.completedDates ?? [];
         const nextMissed = (h.missedDates ?? []).filter((d) => d !== todayKey);
         if (existing.includes(todayKey)) {
@@ -196,9 +243,55 @@ export function useHabitActions(deps: {
           history7d: rolling.map((d) => nextDates.includes(d.key)),
           streak: computeStreakFromDates(nextDates),
         };
-      }),
+      });
+      return { ...prev, habits: updated };
+    });
+    enqueueSync(() => entitiesApi.checkAllHabits(todayKey, targetMonth), true);
+  };
+
+  const copyHabitsFromMonth = (fromMonth: string, toMonth: string) => {
+    if (!fromMonth || !toMonth || fromMonth === toMonth) return;
+    const sources = stateRef.current.habits.filter(
+      (h) => (h.monthKey || toMonthKey()) === fromMonth
+    );
+    if (sources.length === 0) return;
+
+    const bounds = getMonthBounds(toMonth);
+    const rawCreated = toMonthKey() === toMonth ? toDateKey() : bounds.start;
+    const createdAt = rawCreated < EPOCH_START_KEY ? EPOCH_START_KEY : rawCreated;
+    const stamp = Date.now();
+    const items: Array<{ sourceId: string; newId: string }> = [];
+
+    const cloned: Habit[] = sources.map((src, idx) => {
+      const newId = `hab-${toMonth.replace('-', '')}-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
+      const lineageId = src.lineageId || src.id;
+      items.push({ sourceId: src.id, newId });
+      return {
+        ...src,
+        id: newId,
+        xp: FIXED_HABIT_XP,
+        monthKey: toMonth,
+        lineageId,
+        createdAt,
+        completedDates: [],
+        missedDates: [],
+        completedToday: false,
+        missedToday: false,
+        history7d: [false, false, false, false, false, false, false],
+      };
+    });
+
+    setState((prev) => ({
+      ...prev,
+      habits: [...cloned, ...prev.habits],
     }));
-    enqueueSync(() => entitiesApi.checkAllHabits(todayKey), true);
+    notify(
+      `Carried ${cloned.length} habit${cloned.length === 1 ? '' : 's'} into ${formatMonthKeyLabel(toMonth)} (previous month untouched)`
+    );
+    enqueueSync(
+      () => entitiesApi.copyHabitsMonth({ fromMonth, toMonth, items }),
+      true
+    );
   };
 
   const addHabit = (
@@ -208,17 +301,25 @@ export function useHabitActions(deps: {
     > & { xp?: number }
   ) => {
     const todayKey = toDateKey();
+    const currentMonth = toMonthKey();
+    const monthKey = habit.monthKey || currentMonth;
+    const bounds = getMonthBounds(monthKey);
+    const defaultCreated = monthKey === currentMonth ? todayKey : bounds.start;
+    const createdAt =
+      defaultCreated < EPOCH_START_KEY ? EPOCH_START_KEY : defaultCreated;
     const id = `hab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newHabit: Habit = {
       ...habit,
       xp: FIXED_HABIT_XP,
       id,
+      monthKey,
+      lineageId: id,
       streak: 0,
       completedToday: false,
       missedToday: false,
       completedDates: [],
       missedDates: [],
-      createdAt: todayKey,
+      createdAt,
       history7d: [false, false, false, false, false, false, false],
     };
     const { xp: _omitXp, ...serverHabit } = newHabit;
@@ -227,9 +328,7 @@ export function useHabitActions(deps: {
       habits: [newHabit, ...prev.habits],
     }));
     notify(
-      `Habit "${habit.title}" added (+${FIXED_HABIT_XP} XP) to ${
-        pillars[habit.pillar]?.label ?? 'your tracker'
-      }`
+      `Habit "${habit.title}" added to ${formatMonthKeyLabel(monthKey)} (+${FIXED_HABIT_XP} XP)`
     );
     enqueueSync(() => entitiesApi.createHabit(serverHabit), true);
   };
@@ -306,6 +405,7 @@ export function useHabitActions(deps: {
     toggleHabitMissDate,
     toggleHabitMissToday,
     checkAllHabitsToday,
+    copyHabitsFromMonth,
     addHabit,
     updateHabit,
     reorderHabits,

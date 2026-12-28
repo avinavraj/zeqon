@@ -20,6 +20,55 @@ export function toMonthKey(date: Date = new Date()): string {
   return toDateKey(date).slice(0, 7);
 }
 
+/** Extract YYYY-MM month key from a YYYY-MM-DD date key */
+export function monthKeyFromDate(dateKey: string): string {
+  return /^\d{4}-\d{2}-\d{2}/.test(dateKey) ? dateKey.slice(0, 7) : toMonthKey();
+}
+
+/** Parse a YYYY-MM key into a local Date at the 1st of that month */
+export function parseMonthKey(monthKey: string): Date {
+  if (!/^\d{4}-\d{2}$/.test(monthKey)) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  }
+  const [y, m] = monthKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, 1);
+}
+
+/** Shift a YYYY-MM key forward or backward by `delta` calendar months */
+export function shiftMonthKey(monthKey: string, delta: number): string {
+  const dt = parseMonthKey(monthKey);
+  dt.setMonth(dt.getMonth() + delta);
+  return toMonthKey(dt);
+}
+
+/** Inclusive start and end YYYY-MM-DD bounds for a YYYY-MM month key */
+export function getMonthBounds(monthKey: string): {
+  start: string;
+  end: string;
+  daysInMonth: number;
+} {
+  const dt = parseMonthKey(monthKey);
+  const year = dt.getFullYear();
+  const month = dt.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const mStr = String(month + 1).padStart(2, '0');
+  const dStr = String(daysInMonth).padStart(2, '0');
+  return {
+    start: `${year}-${mStr}-01`,
+    end: `${year}-${mStr}-${dStr}`,
+    daysInMonth,
+  };
+}
+
+/** Human-readable month & year label from a YYYY-MM key, e.g. "January 2027" */
+export function formatMonthKeyLabel(monthKey: string): string {
+  return parseMonthKey(monthKey).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
 /** Human-readable month & year label, e.g. "December 2026" */
 export function formatMonthYear(date: Date = new Date()): string {
   return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -68,16 +117,21 @@ export function getRolling7Days(today: Date = new Date()): Array<{
 }
 
 /** Active dates in the given calendar month (starting from EPOCH_START_KEY) */
-export function getCalendarMonthDays(date: Date = new Date()): Array<{
+export function getCalendarMonthDays(
+  monthOrDate: Date | string = new Date(),
+  today: Date = new Date()
+): Array<{
   key: string;
   dayNum: number;
   isToday: boolean;
   isFuture: boolean;
 }> {
-  const year = date.getFullYear();
-  const month = date.getMonth();
+  const target =
+    typeof monthOrDate === 'string' ? parseMonthKey(monthOrDate) : monthOrDate;
+  const year = target.getFullYear();
+  const month = target.getMonth();
   const total = new Date(year, month + 1, 0).getDate();
-  const todayNum = date.getDate();
+  const todayKey = toDateKey(today);
   const out: Array<{
     key: string;
     dayNum: number;
@@ -92,8 +146,8 @@ export function getCalendarMonthDays(date: Date = new Date()): Array<{
     out.push({
       key,
       dayNum: day,
-      isToday: day === todayNum,
-      isFuture: day > todayNum,
+      isToday: key === todayKey,
+      isFuture: key > todayKey,
     });
   }
   return out;
@@ -154,30 +208,49 @@ export function getActiveDatesBetween(
   return out;
 }
 
-/** Compute effective missed dates (>= max(EPOCH_START_KEY, createdAt) and <= todayKey) */
+/** Compute effective missed dates strictly bounded within the habit's month window */
 export function getHabitEffectiveMissDates(opts: {
   completedDates?: string[];
   missedDates?: string[];
   createdAt?: string;
+  monthKey?: string;
   todayKey?: string;
 }): string[] {
   const tKey = opts.todayKey ?? toDateKey();
-  const activeStart =
+  const bounds =
+    opts.monthKey && /^\d{4}-\d{2}$/.test(opts.monthKey)
+      ? getMonthBounds(opts.monthKey)
+      : null;
+
+  let activeStart =
     opts.createdAt && opts.createdAt > EPOCH_START_KEY
       ? opts.createdAt
       : EPOCH_START_KEY;
+  if (bounds && bounds.start > activeStart) {
+    activeStart = bounds.start;
+  }
+
+  // Never accrue automatic misses past the end of the habit's assigned month
+  const activeEnd = bounds && bounds.end < tKey ? bounds.end : tKey;
+  if (activeStart > activeEnd) {
+    return [];
+  }
+
   const completedSet = new Set(
     (opts.completedDates ?? []).filter((d) => d >= EPOCH_START_KEY)
   );
   const missedSet = new Set<string>();
 
   for (const dt of opts.missedDates ?? []) {
-    if (dt >= activeStart && dt <= tKey && !completedSet.has(dt)) {
+    if (dt >= activeStart && dt <= activeEnd && !completedSet.has(dt)) {
       missedSet.add(dt);
     }
   }
 
-  for (const pastKey of getActiveDatesBetween(activeStart, tKey)) {
+  // Enumerate completed past days up to (and including activeEnd if month already ended)
+  const pastExclusiveEnd =
+    bounds && bounds.end < tKey ? addDaysToKey(bounds.end, 1) : tKey;
+  for (const pastKey of getActiveDatesBetween(activeStart, pastExclusiveEnd)) {
     if (!completedSet.has(pastKey)) {
       missedSet.add(pastKey);
     }

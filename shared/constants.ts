@@ -3,6 +3,9 @@ import type { LifePillar, PillarConfig, WorkoutSession } from './types';
 /** Earliest active calendar date counted across matrices, charts, and streaks */
 export const EPOCH_START_KEY = '2026-12-21';
 
+/** Earliest active calendar month key (YYYY-MM) */
+export const EPOCH_MONTH_KEY = EPOCH_START_KEY.slice(0, 7);
+
 export const FIXED_HABIT_XP = 25;
 export const HABIT_MISS_MULTIPLIER = 1.5;
 export const FIXED_HABIT_MISS_XP = Math.round(

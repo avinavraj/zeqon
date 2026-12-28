@@ -5,7 +5,7 @@ import { LifePillar } from '../../types/zeqon';
 export const PillarBadge: React.FC<{
   pillar: LifePillar;
   compact?: boolean;
-}> = ({ pillar, compact = false }) => {
+}> = React.memo(({ pillar, compact = false }) => {
   const { pillars, pillarList } = useZeqon();
   const meta = pillars[pillar] ?? pillarList[0];
   if (!meta) return null;
@@ -18,13 +18,13 @@ export const PillarBadge: React.FC<{
       {compact ? meta.shortLabel : meta.label}
     </span>
   );
-};
+});
 
 export const ProgressTrack: React.FC<{
   percent: number;
   color?: string;
   height?: 'sm' | 'md';
-}> = ({ percent, color = 'var(--text-primary)', height = 'md' }) => {
+}> = React.memo(({ percent, color = 'var(--text-primary)', height = 'md' }) => {
   const clamped = Math.max(0, Math.min(100, percent));
   const hClass = height === 'sm' ? 'h-1.5' : 'h-2';
   return (
@@ -40,7 +40,7 @@ export const ProgressTrack: React.FC<{
       />
     </div>
   );
-};
+});
 
 export const ModuleHeader: React.FC<{
   eyebrow: string;

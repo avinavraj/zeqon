@@ -4,6 +4,7 @@ import {
   benchmarkSchema,
   carryForwardTodosSchema,
   clearCompletedTodosSchema,
+  copyMonthSchema,
   deletePillarSchema,
   goalPatchSchema,
   goalSchema,
@@ -23,6 +24,8 @@ import {
   carryForwardTodoEntities,
   checkAllHabitsDateEntity,
   clearCompletedTodoEntities,
+  copyBenchmarksMonthEntity,
+  copyHabitsMonthEntity,
   createBenchmarkEntity,
   createGoalEntity,
   createHabitEntity,
@@ -213,7 +216,11 @@ entitiesRouter.post('/habits/check-all', async (req: Request, res: Response) => 
     return;
   }
   try {
-    const result = await checkAllHabitsDateEntity(req.user!.id, parsed.data.dateKey);
+    const result = await checkAllHabitsDateEntity(
+      req.user!.id,
+      parsed.data.dateKey,
+      parsed.data.monthKey
+    );
     if (result.status !== 200) {
       res.status(result.status).json({ error: result.error });
       return;
@@ -222,6 +229,30 @@ entitiesRouter.post('/habits/check-all', async (req: Request, res: Response) => 
   } catch (err) {
     console.error('Check all habits error:', err);
     res.status(500).json({ error: 'Failed to check all habits.' });
+  }
+});
+
+entitiesRouter.post('/habits/copy-month', async (req: Request, res: Response) => {
+  const parsed = copyMonthSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Valid fromMonth and toMonth are required.' });
+    return;
+  }
+  try {
+    const result = await copyHabitsMonthEntity(
+      req.user!.id,
+      parsed.data.fromMonth,
+      parsed.data.toMonth,
+      parsed.data.items
+    );
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, copiedCount: result.copiedCount });
+  } catch (err) {
+    console.error('Copy habits month error:', err);
+    res.status(500).json({ error: 'Failed to carry habits into new month.' });
   }
 });
 
@@ -408,6 +439,30 @@ entitiesRouter.post('/benchmarks', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Create benchmark error:', err);
     res.status(500).json({ error: 'Failed to create benchmark.' });
+  }
+});
+
+entitiesRouter.post('/benchmarks/copy-month', async (req: Request, res: Response) => {
+  const parsed = copyMonthSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Valid fromMonth and toMonth are required.' });
+    return;
+  }
+  try {
+    const result = await copyBenchmarksMonthEntity(
+      req.user!.id,
+      parsed.data.fromMonth,
+      parsed.data.toMonth,
+      parsed.data.items
+    );
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, copiedCount: result.copiedCount });
+  } catch (err) {
+    console.error('Copy benchmarks month error:', err);
+    res.status(500).json({ error: 'Failed to carry targets into new month.' });
   }
 });
 

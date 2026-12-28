@@ -1,4 +1,6 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
+import { toMonthKey } from '../../../../shared/dateUtils';
 import { useZeqon } from '../../context/ZeqonContext';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
@@ -61,7 +63,10 @@ export const CommandPalette: React.FC<{
       });
     });
 
-    state.habits.forEach((h) => {
+    const currentMonthKey = toMonthKey();
+    state.habits
+      .filter((h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey)
+      .forEach((h) => {
       list.push({
         id: `hab-${h.id}`,
         group: 'Habits',

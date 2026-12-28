@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
+import {
+  formatMonthKeyLabel,
+  shiftMonthKey,
+  toMonthKey,
+} from '../../../../shared/dateUtils';
 import { useZeqon } from '../../context/ZeqonContext';
 import { LifePillar, ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 
 interface GapsModuleProps {
@@ -15,8 +22,31 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
     detectedGaps,
     updateBenchmark,
     addBenchmark,
+    copyBenchmarksFromMonth,
     deleteBenchmark,
   } = useZeqon();
+
+  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const prevMonthKey = useMemo(
+    () => shiftMonthKey(selectedMonth, -1),
+    [selectedMonth]
+  );
+  const monthBenchmarks = useMemo(
+    () =>
+      state.benchmarks.filter(
+        (b) => (b.monthKey || EPOCH_MONTH_KEY) === selectedMonth
+      ),
+    [state.benchmarks, selectedMonth]
+  );
+  const prevMonthBenchmarkCount = useMemo(
+    () =>
+      state.benchmarks.filter(
+        (b) => (b.monthKey || EPOCH_MONTH_KEY) === prevMonthKey
+      ).length,
+    [state.benchmarks, prevMonthKey]
+  );
+  const monthLabel = formatMonthKeyLabel(selectedMonth);
 
   const [showAdd, setShowAdd] = useState(false);
   const [metric, setMetric] = useState('');
@@ -29,13 +59,13 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
   const [actionStep, setActionStep] = useState('');
 
   const avgAlignment =
-    state.benchmarks.length > 0
+    monthBenchmarks.length > 0
       ? Math.round(
-          state.benchmarks.reduce(
+          monthBenchmarks.reduce(
             (acc, b) =>
               acc + Math.min(100, (b.current / Math.max(1, b.target)) * 100),
             0
-          ) / state.benchmarks.length
+          ) / monthBenchmarks.length
         )
       : 0;
 
@@ -53,6 +83,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
       actionStep:
         actionStep.trim() ||
         'Take one small daily step to close this gap.',
+      monthKey: selectedMonth,
     });
     setMetric('');
     setActionStep('');
@@ -68,13 +99,19 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
         title="Gaps"
         subtitle="Track where you are vs. where you want to be, and see which habits or workouts are slipping."
         actions={
-          <button
-            onClick={() => setShowAdd((v) => !v)}
-            className="neu-action px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
-          >
-            <GlossIcon name={showAdd ? 'close' : 'plus'} size={14} />
-            {showAdd ? 'Close' : 'Add Target'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <MonthNavigator
+              monthKey={selectedMonth}
+              onChange={setSelectedMonth}
+            />
+            <button
+              onClick={() => setShowAdd((v) => !v)}
+              className="neu-action px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
+            >
+              <GlossIcon name={showAdd ? 'close' : 'plus'} size={14} />
+              {showAdd ? 'Close' : 'Add Target'}
+            </button>
+          </div>
         }
       />
 
@@ -85,8 +122,8 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             Personal Target Progress
           </p>
           <h2 className="font-bold tracking-tight text-xl sm:text-2xl text-zeqon-ink">
-            {state.benchmarks.length === 0
-              ? 'No personal targets set yet'
+            {monthBenchmarks.length === 0
+              ? `No targets set for ${monthLabel}`
               : `${avgAlignment}% closer to your targets`}
           </h2>
           <p className="text-xs text-zeqon-muted mt-0.5">
@@ -221,26 +258,40 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             </p>
           </div>
 
-          {state.benchmarks.length === 0 && (
-            <div className="neu-card rounded-2xl p-6 text-center space-y-2">
+          {monthBenchmarks.length === 0 && (
+            <div className="neu-card rounded-2xl p-6 text-center space-y-2.5">
               <p className="font-semibold tracking-tight text-base text-zeqon-ink">
-                No personal targets yet
+                No personal targets for {monthLabel}
               </p>
               <p className="text-xs text-zeqon-muted max-w-md mx-auto">
-                Example: you currently do 4 hrs of deep work per week and want
-                to reach 12 hrs. Add it here to track the gap.
+                Each month keeps its own isolated snapshot so updating targets
+                here never overwrites previous months.
               </p>
-              <button
-                onClick={() => setShowAdd(true)}
-                className="neu-action px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <GlossIcon name="plus" size={13} />
-                Add First Target
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {prevMonthBenchmarkCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyBenchmarksFromMonth(prevMonthKey, selectedMonth)
+                    }
+                    className="neu-btn px-4 py-2 rounded-xl text-xs font-semibold text-zeqon-accent"
+                  >
+                    Carry Over {prevMonthBenchmarkCount} from{' '}
+                    {formatMonthKeyLabel(prevMonthKey)}
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowAdd(true)}
+                  className="neu-action px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <GlossIcon name="plus" size={13} />
+                  Add First Target
+                </button>
+              </div>
             </div>
           )}
 
-          {state.benchmarks.map((b) => {
+          {monthBenchmarks.map((b) => {
             const pct = Math.min(
               100,
               Math.round((b.current / Math.max(1, b.target)) * 100)
@@ -348,15 +399,24 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             </p>
           </div>
 
-          {detectedGaps.length === 0 ? (
+          {selectedMonth !== currentMonthKey ? (
+            <div className="liquid-glass rounded-2xl p-6 text-center space-y-1.5">
+              <p className="font-semibold tracking-tight text-base text-zeqon-ink">
+                Live Radar Tracks {formatMonthKeyLabel(currentMonthKey)}
+              </p>
+              <p className="text-xs text-zeqon-muted leading-relaxed">
+                Switch back to {formatMonthKeyLabel(currentMonthKey)} to inspect active habit drifts, target deficits, and workout gaps.
+              </p>
+            </div>
+          ) : detectedGaps.length === 0 ? (
             <div className="liquid-glass rounded-2xl p-6 text-center space-y-1.5">
               <p className="font-semibold tracking-tight text-base text-zeqon-ink">
                 All Clear
               </p>
               <p className="text-xs text-zeqon-muted leading-relaxed">
-                {state.habits.length === 0 &&
-                state.workouts.length === 0 &&
-                state.benchmarks.length === 0
+                {state.habits.filter((h) => (h.monthKey || EPOCH_MONTH_KEY) === selectedMonth).length === 0 &&
+                state.workouts.filter((w) => w.dateISO.startsWith(selectedMonth)).length === 0 &&
+                monthBenchmarks.length === 0
                   ? 'Add habits, log workouts, or set a target on the left—anything falling behind will show up here automatically.'
                   : 'No consistency leaks detected right now. Keep showing up.'}
               </p>

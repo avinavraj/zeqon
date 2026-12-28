@@ -23,25 +23,36 @@ export const WeeklyExecutionBarChart: React.FC<WeeklyBarChartProps> = memo(({
 
   const bars = useMemo(() => {
     const totalHabits = Math.max(1, habits.length);
-    return rolling7.map((day) => {
-      const doneHabits = habits.filter((h) =>
-        (h.completedDates ?? []).includes(day.key)
-      );
-      const missedHabits = habits.filter((h) =>
+    // Precompute each habit's date & miss sets once instead of per-day loops
+    const habitSets = habits.map((h) => ({
+      xp: h.xp,
+      doneSet: new Set(h.completedDates ?? []),
+      missSet: new Set(
         getHabitEffectiveMissDates({
           completedDates: h.completedDates,
           missedDates: h.missedDates,
           createdAt: h.createdAt,
+          monthKey: h.monthKey,
           todayKey,
-        }).includes(day.key)
-      );
-      const xp =
-        doneHabits.reduce((sum, h) => sum + h.xp, 0) -
-        missedHabits.length * FIXED_HABIT_MISS_XP;
-      const pct = Math.round((doneHabits.length / totalHabits) * 100);
+        })
+      ),
+    }));
+
+    return rolling7.map((day) => {
+      let doneCount = 0;
+      let xp = 0;
+      for (const h of habitSets) {
+        if (h.doneSet.has(day.key)) {
+          doneCount++;
+          xp += h.xp;
+        } else if (h.missSet.has(day.key)) {
+          xp -= FIXED_HABIT_MISS_XP;
+        }
+      }
+      const pct = Math.round((doneCount / totalHabits) * 100);
       return {
         label: day.shortLabel,
-        count: doneHabits.length,
+        count: doneCount,
         total: habits.length,
         xp,
         pct,
@@ -214,22 +225,21 @@ export const DistributionPieChart: React.FC<DistributionPieChartProps> = memo(({
   const { pillars } = useZeqon();
   const [hoveredId, setHoveredId] = useState<LifePillar | null>(null);
 
-  const items: PieSlice[] = useMemo(
-    () =>
-      activePillars
-        .filter((pid) => Boolean(pillars[pid]))
-        .map((pid) => {
-          const score = Math.max(0, Math.min(100, pillarScores[pid] ?? 50));
-          const meta = pillars[pid];
-          return {
-            id: pid,
-            label: meta.label,
-            score,
-            color: meta.color,
-          };
-        }),
-    [activePillars, pillarScores, pillars]
-  );
+  const items: PieSlice[] = useMemo(() => {
+    const validActive = activePillars.filter((pid) => Boolean(pillars[pid]));
+    const sourceIds =
+      validActive.length > 0 ? validActive : Object.keys(pillars);
+    return sourceIds.map((pid) => {
+      const score = Math.max(0, Math.min(100, pillarScores[pid] ?? 0));
+      const meta = pillars[pid];
+      return {
+        id: pid,
+        label: meta.label,
+        score,
+        color: meta.color,
+      };
+    });
+  }, [activePillars, pillarScores, pillars]);
 
   const overallAvg =
     items.length > 0

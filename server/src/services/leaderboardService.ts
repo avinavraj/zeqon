@@ -90,6 +90,8 @@ export async function buildMemberStatsForUsers(
     target_days_per_week: number;
     cue: string | null;
     created_dt: string;
+    month_key: string;
+    lineage_id: string | null;
   }>;
   let logRows: Array<{ user_id: string; habit_id: string; dt: string }>;
   let missRows: Array<{ user_id: string; habit_id: string; dt: string }>;
@@ -111,6 +113,7 @@ export async function buildMemberStatsForUsers(
     target_dt: string;
     xp_reward: number;
     status: string;
+    month_key: string;
     milestones: Array<{ id?: string; title?: string; done?: boolean }>;
   }>;
   let benchRows: Array<{
@@ -122,6 +125,7 @@ export async function buildMemberStatsForUsers(
     current_value: number;
     target_value: number;
     action_step: string;
+    month_key: string;
   }>;
   let setRows: Array<{
     user_id: string;
@@ -137,7 +141,9 @@ export async function buildMemberStatsForUsers(
                 COALESCE(
                   TO_CHAR(created_date, 'YYYY-MM-DD'),
                   TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
-                ) AS created_dt
+                ) AS created_dt,
+                COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key,
+                lineage_id
          FROM habits WHERE user_id = ANY($1::uuid[])`,
         [userIds]
       )
@@ -167,14 +173,16 @@ export async function buildMemberStatsForUsers(
     goalRows = (
       await client.query(
         `SELECT user_id, id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_dt,
-                xp_reward, status, milestones
+                xp_reward, status, milestones,
+                COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
          FROM goals WHERE user_id = ANY($1::uuid[])`,
         [userIds]
       )
     ).rows;
     benchRows = (
       await client.query(
-        `SELECT user_id, id, pillar, metric, unit, current_value, target_value, action_step
+        `SELECT user_id, id, pillar, metric, unit, current_value, target_value, action_step,
+                COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
          FROM benchmarks WHERE user_id = ANY($1::uuid[])`,
         [userIds]
       )
@@ -245,7 +253,17 @@ export async function buildMemberStatsForUsers(
     let todayHabitXp = 0;
     let weekChecks = 0;
 
-    const habits: Habit[] = rawHabits.map((h) => {
+    const datesByLineage = new Map<string, Set<string>>();
+    for (const h of rawHabits) {
+      const lin = h.lineage_id || h.id;
+      const set = datesByLineage.get(lin) ?? new Set<string>();
+      for (const dt of logsByHabit.get(h.id) ?? []) {
+        if (dt >= EPOCH_START_KEY) set.add(dt);
+      }
+      datesByLineage.set(lin, set);
+    }
+
+    const allHabits: Habit[] = rawHabits.map((h) => {
       const completed = (logsByHabit.get(h.id) ?? []).filter(
         (d) => d >= EPOCH_START_KEY
       );
@@ -253,15 +271,21 @@ export async function buildMemberStatsForUsers(
         (d) => d >= EPOCH_START_KEY
       );
       const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
+      const monthKey = h.month_key || '2026-12';
+      const lineageId = h.lineage_id || h.id;
+      const lineageDates = Array.from(datesByLineage.get(lineageId) ?? completed);
       const effectiveMisses = getHabitEffectiveMissDates({
         completedDates: completed,
         missedDates: explicitMisses,
         createdAt,
+        monthKey,
         todayKey: tKey,
       });
 
-      if (completed.includes(tKey)) todayHabitXp += FIXED_HABIT_XP;
-      if (effectiveMisses.includes(tKey)) todayHabitXp -= FIXED_HABIT_MISS_XP;
+      if (monthKey === monthPrefix) {
+        if (completed.includes(tKey)) todayHabitXp += FIXED_HABIT_XP;
+        if (effectiveMisses.includes(tKey)) todayHabitXp -= FIXED_HABIT_MISS_XP;
+      }
 
       for (const dt of completed) {
         allDates.push(dt);
@@ -284,17 +308,22 @@ export async function buildMemberStatsForUsers(
         title: h.title,
         pillar: h.pillar,
         xp: FIXED_HABIT_XP,
-        streak: computeStreakFromDates(completed),
+        streak: computeStreakFromDates(lineageDates),
         targetDaysPerWeek: h.target_days_per_week ?? 6,
         completedToday: completed.includes(tKey),
         missedToday: effectiveMisses.includes(tKey),
         completedDates: completed,
         missedDates: explicitMisses,
         createdAt,
+        monthKey,
+        lineageId,
         history7d: rolling.map((d) => completed.includes(d.key)),
         cue: h.cue ?? undefined,
       };
     });
+
+    // Current-month active habits drive live gap detection, daily rate, and pillar scores
+    const habits = allHabits.filter((h) => h.monthKey === monthPrefix);
 
     const workouts: WorkoutSession[] = rawWorkouts
       .filter((w) => w.dt >= EPOCH_START_KEY)
@@ -339,6 +368,7 @@ export async function buildMemberStatsForUsers(
         xpReward: FIXED_GOAL_XP,
         milestones: ms,
         status: completed ? 'completed' : 'active',
+        monthKey: g.month_key || '2026-12',
       };
     });
 
@@ -350,8 +380,18 @@ export async function buildMemberStatsForUsers(
         (g.status === 'completed' ? FIXED_GOAL_XP : 0)
       );
     }, 0);
+    const goalMonthXp = goals
+      .filter((g) => g.monthKey === monthPrefix)
+      .reduce((s, g) => {
+        const doneCount = g.milestones.filter((x) => x.done).length;
+        return (
+          s +
+          doneCount * FIXED_MILESTONE_XP +
+          (g.status === 'completed' ? FIXED_GOAL_XP : 0)
+        );
+      }, 0);
 
-    const benchmarks: SelfGapBenchmark[] = rawBenchmarks.map((b) => ({
+    const allBenchmarks: SelfGapBenchmark[] = rawBenchmarks.map((b) => ({
       id: b.id,
       pillar: b.pillar,
       metric: b.metric,
@@ -359,10 +399,12 @@ export async function buildMemberStatsForUsers(
       current: b.current_value,
       target: b.target_value,
       actionStep: b.action_step,
+      monthKey: b.month_key || '2026-12',
     }));
+    const benchmarks = allBenchmarks.filter((b) => b.monthKey === monthPrefix);
 
     const baseTotalXp = habitTotalXp + workoutTotalXp + goalXp;
-    const baseMonthlyXp = habitMonthXp + workoutMonthXp + goalXp;
+    const baseMonthlyXp = habitMonthXp + workoutMonthXp + goalMonthXp;
     const weeklyXp = habitWeekXp + workoutWeekXp;
     const todayXp = todayHabitXp + todayWorkoutXp;
     const streakDays = computeStreakFromDates(allDates);

@@ -36,6 +36,10 @@ export interface Habit {
   missedDates?: string[];
   /** Earliest YYYY-MM-DD date this habit is active from */
   createdAt?: string;
+  /** Calendar month key (YYYY-MM) isolating this habit definition from other months */
+  monthKey?: string;
+  /** Stable lineage id connecting habits copied across months for continuous streaks */
+  lineageId?: string;
   /** Derived 7-day rolling window ending today (kept in sync with completedDates) */
   history7d: boolean[];
   cue?: string;
@@ -76,6 +80,8 @@ export interface Goal {
   xpReward: number;
   milestones: GoalMilestone[];
   status: 'active' | 'completed';
+  /** Calendar month key (YYYY-MM) isolating this goal from other months */
+  monthKey?: string;
   metricLabel?: string;
   currentValue?: number;
   targetValue?: number;
@@ -89,6 +95,8 @@ export interface SelfGapBenchmark {
   current: number;
   target: number;
   actionStep: string;
+  /** Calendar month key (YYYY-MM) isolating this benchmark snapshot */
+  monthKey?: string;
 }
 
 export interface DetectedGap {
@@ -189,6 +197,8 @@ export interface TodoItem {
   dueDate?: string;
   scheduledTime?: string;
   notes?: string;
+  /** Optional calendar month key (YYYY-MM) for monthly/weekly task isolation */
+  monthKey?: string;
 }
 
 export interface ZeqonState {

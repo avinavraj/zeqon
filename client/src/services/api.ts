@@ -264,6 +264,7 @@ export const entitiesApi = {
       dueDate: string | null;
       scheduledTime: string | null;
       notes: string | null;
+      monthKey: string | null;
     }>
   ) =>
     request<{ ok: boolean }>(`/api/todos/${encodeURIComponent(id)}`, {
@@ -323,10 +324,19 @@ export const entitiesApi = {
         body: payload,
       }
     ),
-  checkAllHabits: (dateKey: string) =>
+  checkAllHabits: (dateKey: string, monthKey?: string) =>
     request<{ ok: boolean }>('/api/habits/check-all', {
       method: 'POST',
-      body: { dateKey },
+      body: { dateKey, monthKey },
+    }),
+  copyHabitsMonth: (payload: {
+    fromMonth: string;
+    toMonth: string;
+    items: Array<{ sourceId: string; newId: string }>;
+  }) =>
+    request<{ ok: boolean; copiedCount: number }>('/api/habits/copy-month', {
+      method: 'POST',
+      body: payload,
     }),
   reorderHabits: (orderedIds: string[]) =>
     request<{ ok: boolean }>('/api/habits/reorder', {
@@ -351,6 +361,7 @@ export const entitiesApi = {
     targetDate: string;
     milestones: GoalMilestone[];
     status: 'active' | 'completed';
+    monthKey?: string;
   }) =>
     request<{ ok: boolean; id: string }>('/api/goals', {
       method: 'POST',
@@ -378,6 +389,15 @@ export const entitiesApi = {
     request<{ ok: boolean; id: string }>('/api/benchmarks', {
       method: 'POST',
       body: benchmark,
+    }),
+  copyBenchmarksMonth: (payload: {
+    fromMonth: string;
+    toMonth: string;
+    items: Array<{ sourceId: string; newId: string }>;
+  }) =>
+    request<{ ok: boolean; copiedCount: number }>('/api/benchmarks/copy-month', {
+      method: 'POST',
+      body: payload,
     }),
   patchBenchmark: (
     id: string,

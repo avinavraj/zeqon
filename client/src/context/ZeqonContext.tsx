@@ -109,7 +109,8 @@ interface ZeqonContextValue {
   toggleHabitDate: (id: string, dateKey: string) => void;
   toggleHabitMissToday: (id: string) => void;
   toggleHabitMissDate: (id: string, dateKey: string) => void;
-  checkAllHabitsToday: () => void;
+  checkAllHabitsToday: (monthKey?: string) => void;
+  copyHabitsFromMonth: (fromMonth: string, toMonth: string) => void;
   addHabit: (
     habit: Omit<
       Habit,
@@ -138,6 +139,7 @@ interface ZeqonContextValue {
     milestones: string[];
     metricLabel?: string;
     targetValue?: number;
+    monthKey?: string;
   }) => void;
   updateGoal: (
     goalId: string,
@@ -151,6 +153,7 @@ interface ZeqonContextValue {
   deleteGoal: (goalId: string) => void;
   updateBenchmark: (id: string, current: number, target?: number) => void;
   addBenchmark: (benchmark: Omit<SelfGapBenchmark, 'id'>) => void;
+  copyBenchmarksFromMonth: (fromMonth: string, toMonth: string) => void;
   deleteBenchmark: (id: string) => void;
   addTodo: (todo: Omit<TodoItem, 'id' | 'done'>) => void;
   toggleTodo: (id: string) => void;

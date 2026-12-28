@@ -7,7 +7,13 @@ import {
 } from './DashboardCharts';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
-import { toDateKey } from '../../../../shared/dateUtils';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
+import {
+  formatMonthKeyLabel,
+  monthKeyFromDate,
+  toDateKey,
+  toMonthKey,
+} from '../../../../shared/dateUtils';
 
 export const DashboardModule: React.FC<{
   onNavigate: (id: ModuleId) => void;
@@ -44,13 +50,25 @@ export const DashboardModule: React.FC<{
 
   const rank = getRankTitle(userTotalXp);
   const todayKey = toDateKey();
+  const currentMonthKey = toMonthKey();
   const allTodos = state.todos ?? [];
+  const currentMonthHabits = state.habits.filter(
+    (h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
+  );
+  const currentMonthGoals = state.goals.filter(
+    (g) => (g.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
+  );
+  const currentMonthWorkouts = state.workouts.filter((w) =>
+    w.dateISO.startsWith(currentMonthKey)
+  );
   const matchesDashboardHorizon = (t: (typeof allTodos)[number], h: TodoHorizon) => {
     if (t.horizon !== h) return false;
     if (h === 'daily') {
       return !t.dueDate || t.dueDate === todayKey;
     }
-    return true;
+    const mk =
+      t.monthKey || (t.dueDate ? monthKeyFromDate(t.dueDate) : EPOCH_MONTH_KEY);
+    return mk === currentMonthKey;
   };
   const horizonTodos = allTodos.filter((t) => {
     const horizonMatch = matchesDashboardHorizon(t, todoHorizon);
@@ -75,14 +93,17 @@ export const DashboardModule: React.FC<{
       priority: 'medium',
       pillar: pinnedPillar ?? 'productivity',
       dueDate: todoHorizon === 'daily' ? todayKey : undefined,
+      monthKey: currentMonthKey,
     });
     setQuickTodoTitle('');
   };
   const topGap = detectedGaps[0];
   const openSlots = Math.max(0, 4 - squadLeaderboard.length);
-  const activeGoals = state.goals.filter((g) => g.status !== 'completed');
-  const displayGoals = (activeGoals.length > 0 ? activeGoals : state.goals).slice(0, 3);
-  const latestWorkout = state.workouts[0] ?? null;
+  const activeGoals = currentMonthGoals.filter((g) => g.status !== 'completed');
+  const displayGoals = (
+    activeGoals.length > 0 ? activeGoals : currentMonthGoals
+  ).slice(0, 3);
+  const latestWorkout = currentMonthWorkouts[0] ?? null;
 
   const handleCopyInvite = async () => {
     if (!squadInfo?.inviteCode || !navigator.clipboard) return;
@@ -121,7 +142,7 @@ export const DashboardModule: React.FC<{
       <ModuleHeader
         eyebrow="Command Center"
         title={`Good momentum, ${state.settings.displayName}.`}
-        subtitle="Track today’s non-negotiables, inspect weekly velocity, and climb the squad ladder."
+        subtitle={`Track ${formatMonthKeyLabel(currentMonthKey)} non-negotiables, inspect weekly velocity, and climb the squad ladder.`}
         actions={
           <button
             onClick={() => onNavigate('workouts')}
@@ -296,7 +317,7 @@ export const DashboardModule: React.FC<{
                 onClick={() => onNavigate('goals')}
                 className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
               >
-                All Goals ({state.goals.length})
+                All Goals ({currentMonthGoals.length})
               </button>
             </div>
 
@@ -404,12 +425,23 @@ export const DashboardModule: React.FC<{
                       >
                         {index + 1}
                       </span>
-                      {member.avatarUrl && (
+                      {member.avatarUrl ? (
                         <img
                           src={member.avatarUrl}
                           alt={member.name}
                           className="w-6 h-6 rounded-lg object-cover flex-shrink-0 border border-white/15"
                         />
+                      ) : (
+                        <span
+                          className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
+                            isMe
+                              ? 'bg-white/20 text-white'
+                              : 'bg-black/[0.06] dark:bg-white/[0.08] text-zeqon-ink'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {member.avatarInitials || member.name.slice(0, 1).toUpperCase()}
+                        </span>
                       )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -613,10 +645,10 @@ export const DashboardModule: React.FC<{
             <GlossIcon name="activity" size={14} className="text-zeqon-muted" />
           </div>
           <p className="text-xl font-bold text-zeqon-ink tabular-nums">
-            {state.workouts.length}
+            {currentMonthWorkouts.length}
           </p>
           <p className="text-[10.5px] text-zeqon-muted mt-0.5 tabular-nums">
-            {state.workouts.reduce((s, w) => s + w.durationMin, 0)} total mins
+            {currentMonthWorkouts.reduce((s, w) => s + w.durationMin, 0)} total mins
           </p>
         </div>
 
@@ -641,7 +673,7 @@ export const DashboardModule: React.FC<{
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
         <div className="lg:col-span-7">
           <WeeklyExecutionBarChart
-            habits={state.habits}
+            habits={currentMonthHabits}
             dailyTarget={state.settings.dailyXpTarget}
           />
         </div>

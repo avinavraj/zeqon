@@ -3,12 +3,16 @@ import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader } from '../../components/ui/Primitives';
 import { useZeqon } from '../../context/ZeqonContext';
 import { TodoHorizon, TodoItem } from '../../types/zeqon';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   addDaysToKey,
+  monthKeyFromDate,
   parseDateKey,
   toDateKey,
+  toMonthKey,
   tomorrowDateKey,
 } from '../../../../shared/dateUtils';
+import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { CalendarLogSidebar } from './CalendarLogSidebar';
 import { DayAgendaPanel } from './DayAgendaPanel';
 import { HorizonsListPanel } from './HorizonsListPanel';
@@ -45,6 +49,7 @@ export const TodosModule: React.FC = () => {
   });
 
   const [horizonFilter, setHorizonFilter] = useState<TodoHorizon | 'all'>('all');
+  const [horizonMonth, setHorizonMonth] = useState<string>(() => toMonthKey());
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'done'>('all');
   const [query, setQuery] = useState('');
 
@@ -125,6 +130,13 @@ export const TodosModule: React.FC = () => {
     return allTodos.filter((item) => {
       const matchesHorizon =
         horizonFilter === 'all' || item.horizon === horizonFilter;
+      const itemMonth =
+        item.monthKey ||
+        (item.dueDate ? monthKeyFromDate(item.dueDate) : EPOCH_MONTH_KEY);
+      const matchesMonth =
+        item.horizon === 'yearly' ||
+        item.horizon === 'lifetime' ||
+        itemMonth === horizonMonth;
       const matchesStatus =
         statusFilter === 'all' ||
         (statusFilter === 'open' && !item.done) ||
@@ -134,11 +146,16 @@ export const TodosModule: React.FC = () => {
         item.title.toLowerCase().includes(q) ||
         (item.notes ?? '').toLowerCase().includes(q) ||
         (pillars[item.pillar]?.label ?? '').toLowerCase().includes(q);
-      return matchesHorizon && matchesStatus && matchesQuery;
+      return matchesHorizon && matchesMonth && matchesStatus && matchesQuery;
     });
-  }, [allTodos, horizonFilter, statusFilter, query, pillars]);
+  }, [allTodos, horizonFilter, horizonMonth, statusFilter, query, pillars]);
 
-  const totalOpenCount = allTodos.filter((t) => !t.done).length;
+  const totalOpenCount = allTodos.filter((t) => {
+    if (t.done) return false;
+    if (t.horizon === 'yearly' || t.horizon === 'lifetime') return true;
+    const mk = t.monthKey || (t.dueDate ? monthKeyFromDate(t.dueDate) : EPOCH_MONTH_KEY);
+    return mk === horizonMonth;
+  }).length;
 
   const jumpToDate = (dateKey: string) => {
     setSelectedDate(dateKey);
@@ -190,6 +207,14 @@ export const TodosModule: React.FC = () => {
                 Horizons ({totalOpenCount})
               </button>
             </div>
+
+            {viewMode === 'horizons' && (
+              <MonthNavigator
+                monthKey={horizonMonth}
+                onChange={setHorizonMonth}
+                compact
+              />
+            )}
 
             {viewMode === 'calendar' && (
               <>
@@ -279,7 +304,19 @@ export const TodosModule: React.FC = () => {
           onHorizonFilterChange={setHorizonFilter}
           onStatusFilterChange={setStatusFilter}
           onQueryChange={setQuery}
-          onAddTodo={addTodo}
+          onAddTodo={(payload) =>
+            addTodo({
+              ...payload,
+              monthKey:
+                payload.horizon === 'daily' ||
+                payload.horizon === 'weekly' ||
+                payload.horizon === 'monthly'
+                  ? payload.dueDate
+                    ? monthKeyFromDate(payload.dueDate)
+                    : horizonMonth
+                  : undefined,
+            })
+          }
           onToggleTodo={toggleTodo}
           onUpdateTodo={updateTodo}
           onReorderTodos={reorderTodos}

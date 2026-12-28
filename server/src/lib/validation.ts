@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{3,80}$/;
 export const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+export const MONTH_KEY_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const TIME_24H_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -72,6 +73,8 @@ export const habitSchema = z.object({
     .max(730)
     .default([]),
   createdAt: z.string().regex(ISO_DATE_REGEX).optional(),
+  monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
+  lineageId: z.string().regex(SAFE_ID_REGEX).optional(),
 });
 
 const exerciseSchema = z.object({
@@ -118,6 +121,7 @@ export const goalSchema = z.object({
   xpReward: z.coerce.number().int().min(0).max(1000).optional(),
   milestones: z.array(milestoneSchema).max(30).default([]),
   status: z.enum(['active', 'completed']).default('active'),
+  monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
 });
 
 export const benchmarkSchema = z.object({
@@ -128,6 +132,7 @@ export const benchmarkSchema = z.object({
   current: z.coerce.number().min(0).max(100000),
   target: z.coerce.number().min(1).max(100000),
   actionStep: safeText(0, 160).default(''),
+  monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
 });
 
 export const settingsSchema = z.object({
@@ -153,6 +158,7 @@ export const todoSchema = z.object({
   dueDate: z.string().regex(ISO_DATE_REGEX).optional(),
   scheduledTime: z.string().regex(TIME_24H_REGEX).optional(),
   notes: safeText(0, 300).optional(),
+  monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
 });
 
 export const todoPatchSchema = z.object({
@@ -164,6 +170,7 @@ export const todoPatchSchema = z.object({
   dueDate: z.union([z.string().regex(ISO_DATE_REGEX), z.literal(''), z.null()]).optional(),
   scheduledTime: z.union([z.string().regex(TIME_24H_REGEX), z.literal(''), z.null()]).optional(),
   notes: z.union([safeText(0, 300), z.null()]).optional(),
+  monthKey: z.union([z.string().regex(MONTH_KEY_REGEX), z.literal(''), z.null()]).optional(),
 });
 
 export const reorderIdsSchema = z.object({
@@ -195,6 +202,21 @@ export const habitToggleDateSchema = z.object({
 
 export const habitCheckAllSchema = z.object({
   dateKey: z.string().regex(ISO_DATE_REGEX),
+  monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
+});
+
+export const copyMonthSchema = z.object({
+  fromMonth: z.string().regex(MONTH_KEY_REGEX),
+  toMonth: z.string().regex(MONTH_KEY_REGEX),
+  items: z
+    .array(
+      z.object({
+        sourceId: z.string().regex(SAFE_ID_REGEX),
+        newId: z.string().regex(SAFE_ID_REGEX),
+      })
+    )
+    .max(100)
+    .optional(),
 });
 
 export const goalPatchSchema = z.object({
@@ -220,11 +242,11 @@ export const deletePillarSchema = z.object({
 
 export const workspaceSchema = z.object({
   state: z.object({
-    habits: z.array(habitSchema).max(100).default([]),
-    workouts: z.array(workoutSchema).max(500).default([]),
-    goals: z.array(goalSchema).max(100).default([]),
-    benchmarks: z.array(benchmarkSchema).max(100).default([]),
-    todos: z.array(todoSchema).max(1000).default([]),
+    habits: z.array(habitSchema).max(1000).default([]),
+    workouts: z.array(workoutSchema).max(1000).default([]),
+    goals: z.array(goalSchema).max(500).default([]),
+    benchmarks: z.array(benchmarkSchema).max(500).default([]),
+    todos: z.array(todoSchema).max(2000).default([]),
     settings: settingsSchema.optional(),
   }),
 });

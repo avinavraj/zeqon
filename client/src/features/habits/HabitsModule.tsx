@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
@@ -6,14 +7,16 @@ import {
 } from '../../context/ZeqonContext';
 import { Habit, LifePillar } from '../../types/zeqon';
 import {
-  formatMonthYear,
+  formatMonthKeyLabel,
   getCalendarMonthDays,
   getHabitEffectiveMissDates,
   getRolling7Days,
+  shiftMonthKey,
   toDateKey,
   toMonthKey,
 } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 
 export const HabitsModule: React.FC = () => {
@@ -24,6 +27,7 @@ export const HabitsModule: React.FC = () => {
     toggleHabitMissDate,
     toggleHabitMissToday,
     checkAllHabitsToday,
+    copyHabitsFromMonth,
     addHabit,
     updateHabit,
     reorderHabits,
@@ -31,21 +35,52 @@ export const HabitsModule: React.FC = () => {
     deleteHabit,
   } = useZeqon();
 
+  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const todayKey = useMemo(() => toDateKey(), []);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [filter, setFilter] = useState<LifePillar | 'all'>('all');
   const [query, setQuery] = useState('');
   const [draggedHabitId, setDraggedHabitId] = useState<string | null>(null);
   const [dragOverHabitId, setDragOverHabitId] = useState<string | null>(null);
 
+  const isCurrentMonth = selectedMonth === currentMonthKey;
+  const effectiveViewMode = isCurrentMonth ? viewMode : 'month';
+
   const rolling7 = useMemo(() => getRolling7Days(), []);
-  const monthDays = useMemo(() => getCalendarMonthDays(), []);
+  const monthDays = useMemo(
+    () => getCalendarMonthDays(selectedMonth),
+    [selectedMonth]
+  );
   const elapsedMonthDays = useMemo(
     () => Math.max(1, monthDays.filter((d) => !d.isFuture).length),
     [monthDays]
   );
-  const monthLabel = useMemo(() => formatMonthYear(), []);
-  const monthKey = useMemo(() => toMonthKey(), []);
-  const todayKey = useMemo(() => toDateKey(), []);
+  const monthLabel = useMemo(
+    () => formatMonthKeyLabel(selectedMonth),
+    [selectedMonth]
+  );
+  const monthKey = selectedMonth;
+  const prevMonthKey = useMemo(
+    () => shiftMonthKey(selectedMonth, -1),
+    [selectedMonth]
+  );
+
+  // Habits strictly isolated to the selected month
+  const monthHabits = useMemo(
+    () =>
+      state.habits.filter(
+        (h) => (h.monthKey || EPOCH_MONTH_KEY) === selectedMonth
+      ),
+    [state.habits, selectedMonth]
+  );
+  const prevMonthHabitCount = useMemo(
+    () =>
+      state.habits.filter(
+        (h) => (h.monthKey || EPOCH_MONTH_KEY) === prevMonthKey
+      ).length,
+    [state.habits, prevMonthKey]
+  );
 
   // Quick-add spreadsheet row state
   const [newTitle, setNewTitle] = useState('');
@@ -79,7 +114,7 @@ export const HabitsModule: React.FC = () => {
 
   const visibleHabits = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return state.habits.filter((h) => {
+    return monthHabits.filter((h) => {
       const pillarOk = filter === 'all' || h.pillar === filter;
       const queryOk =
         !q ||
@@ -87,35 +122,106 @@ export const HabitsModule: React.FC = () => {
         (h.cue?.toLowerCase().includes(q) ?? false);
       return pillarOk && queryOk;
     });
-  }, [state.habits, filter, query]);
+  }, [monthHabits, filter, query]);
 
   const visibleIds = useMemo(
     () => visibleHabits.map((h) => h.id),
     [visibleHabits]
   );
 
-  const completedToday = state.habits.filter((h) => h.completedToday).length;
-  const missedTodayCount = state.habits.filter((h) => h.missedToday).length;
+  const rollingWindowDays = Math.max(1, rolling7.length);
+
+  // Precompute per-habit date & miss sets once so typing/hovering stays instant
+  const habitRowMeta = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        dateSet: Set<string>;
+        effectiveMissSet: Set<string>;
+        weekRatePct: number;
+        monthRatePct: number;
+      }
+    >();
+    for (const h of monthHabits) {
+      const dates = h.completedDates ?? [];
+      const dateSet = new Set(dates);
+      const effectiveMissSet = new Set(
+        getHabitEffectiveMissDates({
+          completedDates: dates,
+          missedDates: h.missedDates,
+          createdAt: h.createdAt,
+          monthKey: h.monthKey || monthKey,
+          todayKey,
+        })
+      );
+      let monthHits = 0;
+      for (const dt of dates) {
+        if (dt.startsWith(monthKey)) monthHits += 1;
+      }
+      const weekHits = h.history7d.filter(Boolean).length;
+      map.set(h.id, {
+        dateSet,
+        effectiveMissSet,
+        weekRatePct: Math.round((weekHits / rollingWindowDays) * 100),
+        monthRatePct: Math.min(
+          100,
+          Math.round((monthHits / elapsedMonthDays) * 100)
+        ),
+      });
+    }
+    return map;
+  }, [monthHabits, monthKey, todayKey, rollingWindowDays, elapsedMonthDays]);
+
+  const completedToday = monthHabits.filter((h) => h.completedToday).length;
+  const missedTodayCount = monthHabits.filter((h) => h.missedToday).length;
   const pctToday =
-    state.habits.length > 0
-      ? Math.round((completedToday / state.habits.length) * 100)
+    monthHabits.length > 0
+      ? Math.round((completedToday / monthHabits.length) * 100)
       : 0;
 
-  const rollingWindowDays = Math.max(1, rolling7.length);
   const weeklyRatePct =
-    state.habits.length > 0
+    monthHabits.length > 0
       ? Math.round(
-        (state.habits.reduce(
+        (monthHabits.reduce(
           (sum, h) => sum + h.history7d.filter(Boolean).length / rollingWindowDays,
           0
         ) /
-          state.habits.length) *
+          monthHabits.length) *
         100
       )
       : 0;
 
+  const monthlyRatePct = useMemo(() => {
+    if (monthHabits.length === 0) return 0;
+    const total = monthHabits.reduce((sum, h) => {
+      const hits = (h.completedDates ?? []).filter((d) =>
+        d.startsWith(monthKey)
+      ).length;
+      return sum + Math.min(1, hits / elapsedMonthDays);
+    }, 0);
+    return Math.round((total / monthHabits.length) * 100);
+  }, [monthHabits, monthKey, elapsedMonthDays]);
+
+  const monthXp = useMemo(
+    () =>
+      monthHabits.reduce((sum, h) => {
+        const dates = h.completedDates ?? [];
+        const misses = getHabitEffectiveMissDates({
+          completedDates: dates,
+          missedDates: h.missedDates,
+          createdAt: h.createdAt,
+          monthKey: h.monthKey || monthKey,
+          todayKey,
+        });
+        const mHits = dates.filter((d) => d.startsWith(monthKey)).length;
+        const mMisses = misses.filter((d) => d.startsWith(monthKey)).length;
+        return sum + mHits * h.xp - mMisses * FIXED_HABIT_MISS_XP;
+      }, 0),
+    [monthHabits, monthKey, todayKey]
+  );
+
   const todayXp =
-    state.habits
+    monthHabits
       .filter((h) => h.completedToday)
       .reduce((sum, h) => sum + h.xp, 0) -
     missedTodayCount * FIXED_HABIT_MISS_XP;
@@ -130,6 +236,7 @@ export const HabitsModule: React.FC = () => {
         : pillarList[0]?.id ?? 'physical',
       targetDaysPerWeek: 6,
       cue: newCue.trim() || undefined,
+      monthKey: selectedMonth,
     });
     setNewTitle('');
     setNewCue('');
@@ -142,81 +249,147 @@ export const HabitsModule: React.FC = () => {
         title="Habit Tracker"
         subtitle={`Drag rows or arrows to reorder. +${FIXED_HABIT_XP} XP per check • Missed habits deduct 1.5× (−${FIXED_HABIT_MISS_XP} XP).`}
         actions={
-          <div className="flex items-center gap-2">
-            <div className="neu-inset rounded-xl p-1 flex gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <MonthNavigator
+              monthKey={selectedMonth}
+              onChange={(next) => {
+                setSelectedMonth(next);
+                setEditingId(null);
+              }}
+            />
+            {isCurrentMonth && (
+              <div className="neu-inset rounded-xl p-1 flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('week')}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold ${viewMode === 'week'
+                    ? 'neu-card text-zeqon-accent'
+                    : 'text-zeqon-muted hover:text-zeqon-ink'
+                    }`}
+                >
+                  7D Week
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('month')}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold ${viewMode === 'month'
+                    ? 'neu-card text-zeqon-accent'
+                    : 'text-zeqon-muted hover:text-zeqon-ink'
+                    }`}
+                >
+                  Month
+                </button>
+              </div>
+            )}
+            {isCurrentMonth && (
               <button
-                type="button"
-                onClick={() => setViewMode('week')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold ${viewMode === 'week'
-                  ? 'neu-card text-zeqon-accent'
-                  : 'text-zeqon-muted hover:text-zeqon-ink'
+                onClick={() => checkAllHabitsToday(selectedMonth)}
+                disabled={
+                  monthHabits.length === 0 || completedToday === monthHabits.length
+                }
+                className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 ${monthHabits.length === 0 || completedToday === monthHabits.length
+                  ? 'neu-inset text-zeqon-subtle cursor-default'
+                  : 'neu-btn text-zeqon-accent'
                   }`}
               >
-                7D Week
+                <GlossIcon name="calendar-check" size={15} />
+                Check All Today
               </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('month')}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold ${viewMode === 'month'
-                  ? 'neu-card text-zeqon-accent'
-                  : 'text-zeqon-muted hover:text-zeqon-ink'
-                  }`}
-              >
-                {monthLabel}
-              </button>
-            </div>
-            <button
-              onClick={checkAllHabitsToday}
-              disabled={
-                state.habits.length === 0 || completedToday === state.habits.length
-              }
-              className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 ${state.habits.length === 0 || completedToday === state.habits.length
-                ? 'neu-inset text-zeqon-subtle cursor-default'
-                : 'neu-btn text-zeqon-accent'
-                }`}
-            >
-              <GlossIcon name="calendar-check" size={15} />
-              Check All Today
-            </button>
+            )}
           </div>
         }
       />
 
       {/* Compact Metrics + Filter Toolbar */}
       <div className="liquid-glass rounded-2xl p-3.5 sm:p-4 mb-4 space-y-3">
+        {!isCurrentMonth && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-black/[0.06] dark:border-white/[0.06] text-[11px]">
+            <span className="inline-flex items-center gap-1.5 text-zeqon-muted">
+              <span
+                className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                style={{
+                  backgroundColor:
+                    selectedMonth < currentMonthKey
+                      ? 'var(--text-muted)'
+                      : 'var(--accent-primary)',
+                }}
+              />
+              {selectedMonth < currentMonthKey
+                ? `Viewing archived sheet for ${monthLabel}. Changes here will not affect other months.`
+                : `Planning upcoming sheet for ${monthLabel}. Changes here will not affect ${formatMonthKeyLabel(currentMonthKey)}.`}
+            </span>
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
           <div className="md:col-span-5 flex items-center gap-5">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-                Today
-              </p>
-              <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
-                {completedToday}/{state.habits.length}
-              </p>
-            </div>
-            <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-                {rollingWindowDays}D Consistency
-              </p>
-              <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
-                {weeklyRatePct}%
-              </p>
-            </div>
-            <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-                Habit XP
-              </p>
-              <p
-                className={`font-bold tracking-tight text-2xl tabular-nums ${
-                  todayXp < 0 ? 'text-red-500' : 'text-zeqon-ink'
-                }`}
-              >
-                {todayXp > 0 ? `+${todayXp}` : todayXp}
-              </p>
-            </div>
-            {missedTodayCount > 0 && (
+            {isCurrentMonth ? (
+              <>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Today
+                  </p>
+                  <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
+                    {completedToday}/{monthHabits.length}
+                  </p>
+                </div>
+                <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    {rollingWindowDays}D Consistency
+                  </p>
+                  <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
+                    {weeklyRatePct}%
+                  </p>
+                </div>
+                <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Habit XP
+                  </p>
+                  <p
+                    className={`font-bold tracking-tight text-2xl tabular-nums ${
+                      todayXp < 0 ? 'text-red-500' : 'text-zeqon-ink'
+                    }`}
+                  >
+                    {todayXp > 0 ? `+${todayXp}` : todayXp}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Habits
+                  </p>
+                  <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
+                    {monthHabits.length}
+                  </p>
+                </div>
+                <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Month Rate
+                  </p>
+                  <p className="font-bold tracking-tight text-2xl text-zeqon-ink tabular-nums">
+                    {monthlyRatePct}%
+                  </p>
+                </div>
+                <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Month XP
+                  </p>
+                  <p
+                    className={`font-bold tracking-tight text-2xl tabular-nums ${
+                      monthXp < 0 ? 'text-red-500' : 'text-zeqon-ink'
+                    }`}
+                  >
+                    {monthXp > 0 ? `+${monthXp}` : monthXp}
+                  </p>
+                </div>
+              </>
+            )}
+            {isCurrentMonth && missedTodayCount > 0 && (
               <>
                 <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
                 <div>
@@ -233,7 +406,7 @@ export const HabitsModule: React.FC = () => {
 
           <div className="md:col-span-3">
             <ProgressTrack
-              percent={pctToday}
+              percent={isCurrentMonth ? pctToday : monthlyRatePct}
               color="var(--accent-primary)"
               height="sm"
             />
@@ -263,7 +436,7 @@ export const HabitsModule: React.FC = () => {
             className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${filter === 'all' ? 'neu-action' : 'neu-btn text-zeqon-muted'
               }`}
           >
-            All ({state.habits.length})
+            All ({monthHabits.length})
           </button>
           {pillarList.map((p) => (
             <button
@@ -278,6 +451,29 @@ export const HabitsModule: React.FC = () => {
         </div>
       </div>
 
+      {/* Carry-over banner when starting a fresh month */}
+      {monthHabits.length === 0 && prevMonthHabitCount > 0 && (
+        <div className="neu-card rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-zeqon-ink">
+              Start {monthLabel} with your {prevMonthHabitCount} habits from{' '}
+              {formatMonthKeyLabel(prevMonthKey)}
+            </p>
+            <p className="text-[11px] text-zeqon-muted mt-0.5">
+              Creates an independent copy for {monthLabel}. Editing or deleting
+              here will never change {formatMonthKeyLabel(prevMonthKey)}.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => copyHabitsFromMonth(prevMonthKey, selectedMonth)}
+            className="neu-action px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap"
+          >
+            Carry Over {prevMonthHabitCount} Habits
+          </button>
+        </div>
+      )}
+
       {/* Google Sheets-style Habit Matrix */}
       <div className="neu-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
@@ -288,7 +484,7 @@ export const HabitsModule: React.FC = () => {
                 <th className="py-3 px-3 min-w-[200px]">Habit</th>
                 <th className="py-3 px-3 w-28">Pillar</th>
                 <th className="py-3 px-2 w-16 text-right">XP</th>
-                {viewMode === 'week'
+                {effectiveViewMode === 'week'
                   ? rolling7.map((d) => (
                     <th
                       key={d.key}
@@ -316,7 +512,7 @@ export const HabitsModule: React.FC = () => {
                   ))}
                 <th className="py-3 px-3 w-20 text-center">Streak</th>
                 <th className="py-3 px-3 w-16 text-right">
-                  {viewMode === 'week' ? `${rollingWindowDays}D` : 'Mo'}
+                  {effectiveViewMode === 'week' ? `${rollingWindowDays}D` : 'Mo'}
                 </th>
                 <th className="py-3 pl-2 pr-4 w-28" />
               </tr>
@@ -324,28 +520,14 @@ export const HabitsModule: React.FC = () => {
 
             <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.05]">
               {visibleHabits.map((habit, rowIdx) => {
-                const dates = habit.completedDates ?? [];
-                const dateSet = new Set(dates);
-                const effectiveMissSet = new Set(
-                  getHabitEffectiveMissDates({
-                    completedDates: dates,
-                    missedDates: habit.missedDates,
-                    createdAt: habit.createdAt,
-                    todayKey,
-                  })
-                );
-                let monthHits = 0;
-                for (const dt of dates) {
-                  if (dt.startsWith(monthKey)) monthHits += 1;
-                }
-                const weekHits = habit.history7d.filter(Boolean).length;
+                const rowMeta = habitRowMeta.get(habit.id);
+                const dateSet = rowMeta?.dateSet ?? new Set<string>();
+                const effectiveMissSet =
+                  rowMeta?.effectiveMissSet ?? new Set<string>();
                 const ratePct =
-                  viewMode === 'week'
-                    ? Math.round((weekHits / rollingWindowDays) * 100)
-                    : Math.min(
-                      100,
-                      Math.round((monthHits / elapsedMonthDays) * 100)
-                    );
+                  effectiveViewMode === 'week'
+                    ? rowMeta?.weekRatePct ?? 0
+                    : rowMeta?.monthRatePct ?? 0;
                 const isEditing = editingId === habit.id;
 
                 return (
@@ -467,7 +649,7 @@ export const HabitsModule: React.FC = () => {
                       +{FIXED_HABIT_XP}
                     </td>
 
-                    {viewMode === 'week'
+                    {effectiveViewMode === 'week'
                       ? rolling7.map((d) => {
                         const checked = dateSet.has(d.key);
                         const missed = !checked && effectiveMissSet.has(d.key);
@@ -689,70 +871,64 @@ export const HabitsModule: React.FC = () => {
               {visibleHabits.length === 0 && (
                 <tr>
                   <td
-                    colSpan={viewMode === 'week' ? 14 : 7 + monthDays.length}
+                    colSpan={effectiveViewMode === 'week' ? 14 : 7 + monthDays.length}
                     className="py-8 text-center text-xs text-zeqon-muted"
                   >
-                    No habits yet. Add your first habit row below.
+                    No habits logged for {monthLabel} yet. Add your first habit
+                    row below{prevMonthHabitCount > 0 ? ' or carry them over above' : ''}.
                   </td>
                 </tr>
               )}
-
-              {/* Inline Spreadsheet Quick-Add Row */}
-              <tr className="bg-black/[0.015] dark:bg-white/[0.015]">
-                <td className="py-2.5 pl-4 pr-2 text-center text-zeqon-accent">
-                  <GlossIcon name="plus" size={14} className="mx-auto" />
-                </td>
-                <td
-                  colSpan={viewMode === 'week' ? 13 : 6 + monthDays.length}
-                  className="py-2 px-3 pr-4"
-                >
-                  <form
-                    onSubmit={handleQuickAdd}
-                    className="flex flex-wrap sm:flex-nowrap items-center gap-2.5"
-                  >
-                    <input
-                      type="text"
-                      value={newTitle}
-                      onChange={(e) => setNewTitle(e.target.value)}
-                      placeholder="Add new habit row and press Enter..."
-                      className="flex-1 min-w-[200px] neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
-                    />
-                    <input
-                      type="text"
-                      value={newCue}
-                      onChange={(e) => setNewCue(e.target.value)}
-                      placeholder="Time / Cue (optional)"
-                      className="w-36 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
-                    />
-                    <select
-                      value={newPillar}
-                      onChange={(e) => setNewPillar(e.target.value as LifePillar)}
-                      className="neu-inset rounded-xl px-2.5 py-1.5 text-xs text-zeqon-ink outline-none"
-                    >
-                      {pillarList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                    <span
-                      title="Fixed standardized XP per check"
-                      className="neu-inset rounded-xl px-3 py-1.5 text-[11px] font-semibold text-zeqon-muted tabular-nums flex-shrink-0"
-                    >
-                      +{FIXED_HABIT_XP} XP fixed
-                    </span>
-                    <button
-                      type="submit"
-                      className="neu-action px-3.5 py-1.5 rounded-xl text-xs font-semibold flex-shrink-0"
-                    >
-                      Add Row
-                    </button>
-                  </form>
-                </td>
-              </tr>
             </tbody>
           </table>
         </div>
+
+        {/* Responsive Quick-Add Bar outside horizontal scroll so Add Row is never clipped */}
+        <form
+          onSubmit={handleQuickAdd}
+          className="border-t border-black/[0.06] dark:border-white/[0.06] bg-black/[0.015] dark:bg-white/[0.015] px-4 py-3 flex flex-wrap items-center gap-2.5"
+        >
+          <span className="text-zeqon-accent flex-shrink-0" aria-hidden="true">
+            <GlossIcon name="plus" size={14} />
+          </span>
+          <input
+            type="text"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            placeholder="Add new habit row and press Enter..."
+            className="flex-1 min-w-[200px] neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
+          />
+          <input
+            type="text"
+            value={newCue}
+            onChange={(e) => setNewCue(e.target.value)}
+            placeholder="Time / Cue (optional)"
+            className="w-36 neu-inset rounded-xl px-3 py-1.5 text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
+          />
+          <select
+            value={newPillar}
+            onChange={(e) => setNewPillar(e.target.value as LifePillar)}
+            className="neu-inset rounded-xl px-2.5 py-1.5 text-xs text-zeqon-ink outline-none"
+          >
+            {pillarList.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <span
+            title="Fixed standardized XP per check"
+            className="neu-inset rounded-xl px-3 py-1.5 text-[11px] font-semibold text-zeqon-muted tabular-nums flex-shrink-0"
+          >
+            +{FIXED_HABIT_XP} XP fixed
+          </span>
+          <button
+            type="submit"
+            className="neu-action px-3.5 py-1.5 rounded-xl text-xs font-semibold flex-shrink-0"
+          >
+            Add Row
+          </button>
+        </form>
       </div>
     </div>
   );

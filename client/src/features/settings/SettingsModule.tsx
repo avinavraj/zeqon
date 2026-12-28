@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { FIXED_HABIT_XP, useZeqon } from '../../context/ZeqonContext';
 import { DEFAULT_PILLAR_CONFIGS } from '../../data/seedData';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
+import { formatMonthKeyLabel, toMonthKey } from '../../../../shared/dateUtils';
 import { storageApi } from '../../services/api';
 import { LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
@@ -487,50 +489,59 @@ export const SettingsModule: React.FC = () => {
             </form>
           </div>
 
-          {/* Quick Habit Modifier */}
-          <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
-                  Modify Habits ({state.habits.length})
-                </h2>
-                <p className="text-xs text-zeqon-muted">
-                  Quickly rename, reassign pillar, adjust XP, or delete habits.
-                </p>
-              </div>
-            </div>
+          {/* Quick Habit Modifier (current month only — past months stay locked) */}
+          {(() => {
+            const currentMonthKey = toMonthKey();
+            const currentMonthHabits = state.habits.filter(
+              (h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
+            );
+            const currentIds = currentMonthHabits.map((h) => h.id);
+            return (
+              <div className="neu-card rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="font-semibold tracking-tight text-base text-zeqon-ink">
+                      Modify Habits ({currentMonthHabits.length})
+                    </h2>
+                    <p className="text-xs text-zeqon-muted">
+                      Active habits for {formatMonthKeyLabel(currentMonthKey)}. Past
+                      months stay safely archived.
+                    </p>
+                  </div>
+                </div>
 
-            {state.habits.length === 0 ? (
-              <p className="text-xs text-zeqon-subtle neu-inset rounded-xl p-4 text-center">
-                No habits configured yet. Add them in the Habit Tracker sheet.
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                {state.habits.map((h, idx) => (
-                  <div
-                    key={h.id}
-                    className="neu-inset rounded-xl px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2"
-                  >
-                    <div className="flex items-center gap-0.5 flex-shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveHabit(h.id, 'up')}
-                        className="px-1 py-0.5 rounded text-[11px] font-bold text-zeqon-subtle hover:text-zeqon-ink disabled:opacity-20"
-                        title="Move habit up"
+                {currentMonthHabits.length === 0 ? (
+                  <p className="text-xs text-zeqon-subtle neu-inset rounded-xl p-4 text-center">
+                    No habits configured for {formatMonthKeyLabel(currentMonthKey)}{' '}
+                    yet. Add or carry them over in the Habit Tracker.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    {currentMonthHabits.map((h, idx) => (
+                      <div
+                        key={h.id}
+                        className="neu-inset rounded-xl px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2"
                       >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === state.habits.length - 1}
-                        onClick={() => moveHabit(h.id, 'down')}
-                        className="px-1 py-0.5 rounded text-[11px] font-bold text-zeqon-subtle hover:text-zeqon-ink disabled:opacity-20"
-                        title="Move habit down"
-                      >
-                        ↓
-                      </button>
-                    </div>
+                        <div className="flex items-center gap-0.5 flex-shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveHabit(h.id, 'up', currentIds)}
+                            className="px-1 py-0.5 rounded text-[11px] font-bold text-zeqon-subtle hover:text-zeqon-ink disabled:opacity-20"
+                            title="Move habit up"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === currentMonthHabits.length - 1}
+                            onClick={() => moveHabit(h.id, 'down', currentIds)}
+                            className="px-1 py-0.5 rounded text-[11px] font-bold text-zeqon-subtle hover:text-zeqon-ink disabled:opacity-20"
+                            title="Move habit down"
+                          >
+                            ↓
+                          </button>
+                        </div>
                     <input
                       type="text"
                       value={h.title}
@@ -572,7 +583,9 @@ export const SettingsModule: React.FC = () => {
                 ))}
               </div>
             )}
-          </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Right Column: Surface, Data Reset / Clear, Phase 2 */}

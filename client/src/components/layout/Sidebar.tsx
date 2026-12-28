@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
+import { toMonthKey } from '../../../../shared/dateUtils';
 import { getRankTitle, useZeqon } from '../../context/ZeqonContext';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
@@ -51,13 +53,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const collapsed = state.settings.compactSidebar;
   const rank = getRankTitle(userTotalXp);
-  const remainingHabits = state.habits.filter((h) => !h.completedToday).length;
-  const openTodos = (state.todos ?? []).filter((t) => !t.done).length;
-  const weeklyPulse = Array.from({ length: 7 }, (_, dayIdx) => {
-    if (state.habits.length === 0) return 0;
-    const hits = state.habits.filter((h) => h.history7d[dayIdx]).length;
-    return hits / state.habits.length;
-  });
+  const currentMonthKey = toMonthKey();
+  const { remainingHabits, openTodos, weeklyPulse } = useMemo(() => {
+    const currentHabits = state.habits.filter(
+      (h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
+    );
+    const remaining = currentHabits.filter((h) => !h.completedToday).length;
+    const open = (state.todos ?? []).filter((t) => {
+      if (t.done) return false;
+      if (t.horizon === 'yearly' || t.horizon === 'lifetime') return true;
+      return !t.monthKey || t.monthKey === currentMonthKey;
+    }).length;
+    const pulse = Array.from({ length: 7 }, (_, dayIdx) => {
+      if (currentHabits.length === 0) return 0;
+      const hits = currentHabits.filter((h) => h.history7d[dayIdx]).length;
+      return hits / currentHabits.length;
+    });
+    return { remainingHabits: remaining, openTodos: open, weeklyPulse: pulse };
+  }, [state.habits, state.todos, currentMonthKey]);
   const initials =
     state.settings.displayName
       .trim()

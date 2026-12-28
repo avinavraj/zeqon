@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS habits (
 
 ALTER TABLE habits ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE habits ADD COLUMN IF NOT EXISTS created_date DATE;
+ALTER TABLE habits ADD COLUMN IF NOT EXISTS month_key TEXT NOT NULL DEFAULT TO_CHAR(NOW() AT TIME ZONE 'UTC', 'YYYY-MM');
+ALTER TABLE habits ADD COLUMN IF NOT EXISTS lineage_id TEXT;
 
 CREATE TABLE IF NOT EXISTS habit_logs (
   habit_id TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
@@ -122,6 +124,7 @@ CREATE TABLE IF NOT EXISTS goals (
   xp_reward INTEGER NOT NULL DEFAULT 200,
   milestones JSONB NOT NULL DEFAULT '[]'::jsonb,
   status TEXT NOT NULL DEFAULT 'active',
+  month_key TEXT NOT NULL DEFAULT TO_CHAR(NOW() AT TIME ZONE 'UTC', 'YYYY-MM'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -134,6 +137,7 @@ CREATE TABLE IF NOT EXISTS benchmarks (
   current_value DOUBLE PRECISION NOT NULL DEFAULT 0,
   target_value DOUBLE PRECISION NOT NULL DEFAULT 10,
   action_step TEXT NOT NULL DEFAULT '',
+  month_key TEXT NOT NULL DEFAULT TO_CHAR(NOW() AT TIME ZONE 'UTC', 'YYYY-MM'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -171,6 +175,7 @@ CREATE TABLE IF NOT EXISTS todos (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE todos ADD COLUMN IF NOT EXISTS scheduled_time TEXT;
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS month_key TEXT;
 ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_horizon_check;
 ALTER TABLE todos ADD CONSTRAINT todos_horizon_check CHECK (horizon IN ('daily', 'weekly', 'monthly', 'yearly', 'lifetime'));
 
@@ -178,12 +183,17 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_reset_tokens_user ON password_reset_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_habits_user ON habits(user_id);
+CREATE INDEX IF NOT EXISTS idx_habits_user_month ON habits(user_id, month_key);
+CREATE INDEX IF NOT EXISTS idx_habits_user_lineage ON habits(user_id, lineage_id);
 CREATE INDEX IF NOT EXISTS idx_habit_logs_user_date ON habit_logs(user_id, completed_date);
 CREATE INDEX IF NOT EXISTS idx_habit_misses_user_date ON habit_misses(user_id, missed_date);
 CREATE INDEX IF NOT EXISTS idx_workouts_user_date ON workouts(user_id, date_iso);
 CREATE INDEX IF NOT EXISTS idx_todos_user ON todos(user_id);
+CREATE INDEX IF NOT EXISTS idx_todos_user_month ON todos(user_id, month_key);
 CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id);
+CREATE INDEX IF NOT EXISTS idx_goals_user_month ON goals(user_id, month_key);
 CREATE INDEX IF NOT EXISTS idx_benchmarks_user ON benchmarks(user_id);
+CREATE INDEX IF NOT EXISTS idx_benchmarks_user_month ON benchmarks(user_id, month_key);
 CREATE INDEX IF NOT EXISTS idx_media_uploads_user ON media_uploads(user_id, created_at DESC);
 
 CREATE UNLOGGED TABLE IF NOT EXISTS rate_limit_buckets (

@@ -3,6 +3,7 @@ import { serverCache } from '../lib/cache';
 import { ensureSchema, getPool, query } from '../lib/db';
 import type { workspaceSchema } from '../lib/validation';
 import {
+  EPOCH_MONTH_KEY,
   EPOCH_START_KEY,
   FIXED_GOAL_XP,
   FIXED_HABIT_XP,
@@ -10,8 +11,11 @@ import {
 } from '../../../shared/constants';
 import {
   computeStreakFromDates,
+  getMonthBounds,
   getRolling7Days,
+  monthKeyFromDate,
   toDateKey,
+  toMonthKey,
   tomorrowDateKey,
 } from '../../../shared/dateUtils';
 import { clampEpochDate } from './leaderboardService';
@@ -54,12 +58,16 @@ export async function loadWorkspace(uid: string) {
       target_days_per_week: number;
       cue: string | null;
       created_dt: string;
+      month_key: string;
+      lineage_id: string | null;
     }>(
       `SELECT id, title, pillar, xp, target_days_per_week, cue,
               COALESCE(
                 TO_CHAR(created_date, 'YYYY-MM-DD'),
                 TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
-              ) AS created_dt
+              ) AS created_dt,
+              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key,
+              lineage_id
        FROM habits WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
       [uid]
     ),
@@ -98,9 +106,11 @@ export async function loadWorkspace(uid: string) {
       xp_reward: number;
       milestones: unknown[];
       status: string;
+      month_key: string;
     }>(
       `SELECT id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_date,
-              xp_reward, milestones, status
+              xp_reward, milestones, status,
+              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
        FROM goals WHERE user_id = $1 ORDER BY created_at DESC`,
       [uid]
     ),
@@ -112,8 +122,10 @@ export async function loadWorkspace(uid: string) {
       current_value: number;
       target_value: number;
       action_step: string;
+      month_key: string;
     }>(
-      `SELECT id, pillar, metric, unit, current_value, target_value, action_step
+      `SELECT id, pillar, metric, unit, current_value, target_value, action_step,
+              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
        FROM benchmarks WHERE user_id = $1 ORDER BY created_at DESC`,
       [uid]
     ),
@@ -127,6 +139,7 @@ export async function loadWorkspace(uid: string) {
       due_date: string | null;
       scheduled_time: string | null;
       notes: string | null;
+      month_key: string | null;
     }>(
       `SELECT id, title, horizon, pillar, priority, done,
               COALESCE(
@@ -136,7 +149,7 @@ export async function loadWorkspace(uid: string) {
                   ELSE NULL
                 END
               ) AS due_date,
-              scheduled_time, notes
+              scheduled_time, notes, month_key
        FROM todos WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
       [uid]
     ),
@@ -162,12 +175,25 @@ export async function loadWorkspace(uid: string) {
   const r7 = getRolling7Days();
   const tKey = toDateKey();
 
+  // Aggregate dates across shared lineage ids so streaks remain unbroken across Dec 31 -> Jan 1
+  const datesByLineage = new Map<string, Set<string>>();
+  for (const h of habRes.rows) {
+    const lin = h.lineage_id || h.id;
+    const set = datesByLineage.get(lin) ?? new Set<string>();
+    for (const dt of logsByHabit.get(h.id) ?? []) set.add(dt);
+    datesByLineage.set(lin, set);
+  }
+
   const habits = habRes.rows.map((h) => {
     const dates = (logsByHabit.get(h.id) ?? []).sort();
     const completedSet = new Set(dates);
     const missedDates = (missesByHabit.get(h.id) ?? [])
       .filter((d) => !completedSet.has(d))
       .sort();
+    const monthKey =
+      h.month_key && h.month_key >= EPOCH_MONTH_KEY ? h.month_key : EPOCH_MONTH_KEY;
+    const lineageId = h.lineage_id || h.id;
+    const lineageDates = Array.from(datesByLineage.get(lineageId) ?? completedSet);
     const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
     return {
       id: h.id,
@@ -179,10 +205,12 @@ export async function loadWorkspace(uid: string) {
       completedDates: dates,
       missedDates,
       createdAt,
+      monthKey,
+      lineageId,
       completedToday: dates.includes(tKey),
       missedToday: missedDates.includes(tKey),
       history7d: r7.map((d) => dates.includes(d.key)),
-      streak: computeStreakFromDates(dates),
+      streak: computeStreakFromDates(lineageDates),
     };
   });
 
@@ -212,6 +240,7 @@ export async function loadWorkspace(uid: string) {
       xpReward: FIXED_GOAL_XP,
       milestones: Array.isArray(g.milestones) ? g.milestones : [],
       status: allDone ? 'completed' : 'active',
+      monthKey: g.month_key >= EPOCH_MONTH_KEY ? g.month_key : EPOCH_MONTH_KEY,
     };
   });
 
@@ -223,6 +252,7 @@ export async function loadWorkspace(uid: string) {
     current: b.current_value,
     target: b.target_value,
     actionStep: b.action_step,
+    monthKey: b.month_key >= EPOCH_MONTH_KEY ? b.month_key : EPOCH_MONTH_KEY,
   }));
 
   const todos = todoRes.rows.map((t) => ({
@@ -235,6 +265,7 @@ export async function loadWorkspace(uid: string) {
     dueDate: t.due_date || undefined,
     scheduledTime: t.scheduled_time || undefined,
     notes: t.notes || undefined,
+    monthKey: t.month_key || undefined,
   }));
 
   return {
@@ -258,14 +289,21 @@ export async function loadWorkspace(uid: string) {
         theme: setRow?.theme ?? 'dark',
         dailyXpTarget: setRow?.daily_xp_target ?? 240,
         primaryPractice: setRow?.primary_practice ?? 'both',
-        activePillars: setRow?.active_pillars ?? [
-          'physical',
-          'mental',
-          'business',
-          'skill',
-          'discipline',
-          'productivity',
-        ],
+        activePillars:
+          Array.isArray(setRow?.active_pillars) &&
+          setRow.active_pillars.length > 0
+            ? setRow.active_pillars
+            : setRow?.pillar_configs &&
+                Object.keys(setRow.pillar_configs).length > 0
+              ? Object.keys(setRow.pillar_configs)
+              : [
+                  'physical',
+                  'mental',
+                  'business',
+                  'skill',
+                  'discipline',
+                  'productivity',
+                ],
         pillarConfigs: setRow?.pillar_configs ?? {},
         nudgeNotifications: setRow?.nudge_notifications ?? true,
         compactSidebar: setRow?.compact_sidebar ?? false,
@@ -355,21 +393,25 @@ export async function saveWorkspace(
       );
     }
 
-    // Lock existing habit created_date server-side so client cannot rewrite history to dodge penalties
+    // Lock existing habit created_date and month_key server-side so client cannot rewrite history
     const existingHabitsRes = await client.query<{
       id: string;
       created_dt: string;
+      month_key: string;
+      lineage_id: string | null;
     }>(
       `SELECT id,
               COALESCE(
                 TO_CHAR(created_date, 'YYYY-MM-DD'),
                 TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
-              ) AS created_dt
+              ) AS created_dt,
+              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key,
+              lineage_id
        FROM habits WHERE user_id = $1`,
       [uid]
     );
-    const existingHabitDates = new Map(
-      existingHabitsRes.rows.map((r) => [r.id, r.created_dt])
+    const existingHabitMeta = new Map(
+      existingHabitsRes.rows.map((r) => [r.id, r])
     );
 
     for (const table of [
@@ -388,17 +430,29 @@ export async function saveWorkspace(
     const maxDate = tomorrowDateKey();
 
     if (state.habits.length > 0) {
-      const habitCreatedDates = state.habits.map((h) => {
-        const existingDt = existingHabitDates.get(h.id);
-        if (existingDt) {
-          return clampEpochDate(existingDt, EPOCH_START_KEY, maxDate);
+      const currentMonth = toMonthKey();
+      const habitMonthKeys = state.habits.map((h) => {
+        const existingMeta = existingHabitMeta.get(h.id);
+        const mk = existingMeta?.month_key || h.monthKey || currentMonth;
+        return mk < EPOCH_MONTH_KEY ? EPOCH_MONTH_KEY : mk;
+      });
+      const habitLineageIds = state.habits.map(
+        (h) => existingHabitMeta.get(h.id)?.lineage_id || h.lineageId || h.id
+      );
+      const habitCreatedDates = state.habits.map((h, idx) => {
+        const existingMeta = existingHabitMeta.get(h.id);
+        if (existingMeta) {
+          return clampEpochDate(existingMeta.created_dt, EPOCH_START_KEY, maxDate);
         }
-        return clampEpochDate(h.createdAt, defaultCreated, maxDate);
+        const bounds = getMonthBounds(habitMonthKeys[idx]);
+        const fallback =
+          habitMonthKeys[idx] === currentMonth ? defaultCreated : bounds.start;
+        return clampEpochDate(h.createdAt, fallback, maxDate);
       });
 
       await client.query(
-        `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date)
-         SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order, t.created_date
+        `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
+         SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order, t.created_date, t.month_key, t.lineage_id
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -407,8 +461,10 @@ export async function saveWorkspace(
            $6::int[],
            $7::text[],
            $8::int[],
-           $9::date[]
-         ) AS t(id, title, pillar, xp, target_days, cue, sort_order, created_date)`,
+           $9::date[],
+           $10::text[],
+           $11::text[]
+         ) AS t(id, title, pillar, xp, target_days, cue, sort_order, created_date, month_key, lineage_id)`,
         [
           state.habits.map((h) => h.id),
           uid,
@@ -419,6 +475,8 @@ export async function saveWorkspace(
           state.habits.map((h) => h.cue || null),
           state.habits.map((_, idx) => idx),
           habitCreatedDates,
+          habitMonthKeys,
+          habitLineageIds,
         ]
       );
 
@@ -513,9 +571,10 @@ export async function saveWorkspace(
     }
 
     if (state.goals.length > 0) {
+      const currentMonth = toMonthKey();
       await client.query(
-        `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status)
-         SELECT t.id, $2, t.title, t.pillar, t.target_date, t.xp_reward, t.milestones, t.status
+        `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
+         SELECT t.id, $2, t.title, t.pillar, t.target_date, t.xp_reward, t.milestones, t.status, t.month_key
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -523,8 +582,9 @@ export async function saveWorkspace(
            $5::date[],
            $6::int[],
            $7::jsonb[],
-           $8::text[]
-         ) AS t(id, title, pillar, target_date, xp_reward, milestones, status)`,
+           $8::text[],
+           $9::text[]
+         ) AS t(id, title, pillar, target_date, xp_reward, milestones, status, month_key)`,
         [
           state.goals.map((g) => g.id),
           uid,
@@ -538,14 +598,18 @@ export async function saveWorkspace(
               ? 'completed'
               : 'active'
           ),
+          state.goals.map((g) =>
+            g.monthKey && g.monthKey >= EPOCH_MONTH_KEY ? g.monthKey : currentMonth
+          ),
         ]
       );
     }
 
     if (state.benchmarks.length > 0) {
+      const currentMonth = toMonthKey();
       await client.query(
-        `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step)
-         SELECT t.id, $2, t.pillar, t.metric, t.unit, t.current_value, t.target_value, t.action_step
+        `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
+         SELECT t.id, $2, t.pillar, t.metric, t.unit, t.current_value, t.target_value, t.action_step, t.month_key
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -553,8 +617,9 @@ export async function saveWorkspace(
            $5::text[],
            $6::double precision[],
            $7::double precision[],
-           $8::text[]
-         ) AS t(id, pillar, metric, unit, current_value, target_value, action_step)`,
+           $8::text[],
+           $9::text[]
+         ) AS t(id, pillar, metric, unit, current_value, target_value, action_step, month_key)`,
         [
           state.benchmarks.map((b) => b.id),
           uid,
@@ -564,14 +629,18 @@ export async function saveWorkspace(
           state.benchmarks.map((b) => b.current),
           state.benchmarks.map((b) => b.target),
           state.benchmarks.map((b) => b.actionStep),
+          state.benchmarks.map((b) =>
+            b.monthKey && b.monthKey >= EPOCH_MONTH_KEY ? b.monthKey : currentMonth
+          ),
         ]
       );
     }
 
     if (state.todos.length > 0) {
+      const currentMonth = toMonthKey();
       await client.query(
-        `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, sort_order)
-         SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.scheduled_time, t.notes, t.sort_order
+        `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)
+         SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.scheduled_time, t.notes, t.month_key, t.sort_order
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -582,8 +651,9 @@ export async function saveWorkspace(
            $8::date[],
            $9::text[],
            $10::text[],
-           $11::int[]
-         ) AS t(id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, sort_order)`,
+           $11::text[],
+           $12::int[]
+         ) AS t(id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)`,
         [
           state.todos.map((t) => t.id),
           uid,
@@ -595,6 +665,16 @@ export async function saveWorkspace(
           state.todos.map((t) => t.dueDate || null),
           state.todos.map((t) => t.scheduledTime || null),
           state.todos.map((t) => t.notes || null),
+          state.todos.map((t) => {
+            if (t.monthKey) return t.monthKey;
+            if (t.dueDate && (t.horizon === 'daily' || t.horizon === 'weekly' || t.horizon === 'monthly')) {
+              return monthKeyFromDate(t.dueDate);
+            }
+            if (t.horizon === 'daily' || t.horizon === 'weekly' || t.horizon === 'monthly') {
+              return currentMonth;
+            }
+            return null;
+          }),
           state.todos.map((_, idx) => idx),
         ]
       );

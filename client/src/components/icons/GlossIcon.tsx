@@ -9,7 +9,7 @@ interface GlossIconProps extends React.SVGProps<SVGSVGElement> {
 /**
  * GlossLine "Line" variant — 128x128 hand-drawn geometry following currentColor.
  */
-export const GlossIcon: React.FC<GlossIconProps> = ({
+export const GlossIcon: React.FC<GlossIconProps> = React.memo(({
   name,
   size = 18,
   strokeWidth,
@@ -40,7 +40,7 @@ export const GlossIcon: React.FC<GlossIconProps> = ({
       ))}
     </svg>
   );
-};
+});
 
 interface GlossBadgeProps {
   name: GlossIconName;

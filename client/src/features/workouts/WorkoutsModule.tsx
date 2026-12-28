@@ -1,7 +1,14 @@
 import React, { useMemo, useState } from 'react';
+import {
+  formatMonthKeyLabel,
+  getMonthBounds,
+  toDateKey,
+  toMonthKey,
+} from '../../../../shared/dateUtils';
 import { getFixedWorkoutXp, useZeqon } from '../../context/ZeqonContext';
 import { ExerciseEntry, WorkoutSession } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge } from '../../components/ui/Primitives';
 
 export const WorkoutsModule: React.FC = () => {
@@ -15,6 +22,8 @@ export const WorkoutsModule: React.FC = () => {
     deleteWorkout,
   } = useZeqon();
 
+  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const [categoryFilter, setCategoryFilter] = useState<
     'all' | WorkoutSession['category']
   >('all');
@@ -68,11 +77,19 @@ export const WorkoutsModule: React.FC = () => {
       }));
 
     const preferred = category === 'yoga' ? 'mental' : 'physical';
+    const todayKey = toDateKey();
+    const bounds = getMonthBounds(selectedMonth);
+    const defaultDateISO =
+      selectedMonth === currentMonthKey
+        ? todayKey
+        : bounds.end < todayKey
+          ? bounds.end
+          : todayKey;
     addWorkout({
       title: title.trim(),
       category,
       pillar: pillars[preferred] ? preferred : pillarList[0]?.id ?? preferred,
-      dateISO: new Date().toISOString().slice(0, 10),
+      dateISO: defaultDateISO,
       durationMin: Number(durationMin) || 35,
       intensity,
       exercises: validExercises,
@@ -90,26 +107,37 @@ export const WorkoutsModule: React.FC = () => {
     ]);
   };
 
+  const monthWorkouts = useMemo(
+    () => state.workouts.filter((w) => w.dateISO.startsWith(selectedMonth)),
+    [state.workouts, selectedMonth]
+  );
+
   const visibleWorkouts = useMemo(
     () =>
       categoryFilter === 'all'
-        ? state.workouts
-        : state.workouts.filter((w) => w.category === categoryFilter),
-    [state.workouts, categoryFilter]
+        ? monthWorkouts
+        : monthWorkouts.filter((w) => w.category === categoryFilter),
+    [monthWorkouts, categoryFilter]
   );
 
-  const caliCount = state.workouts.filter(
+  const caliCount = monthWorkouts.filter(
     (w) => w.category === 'calisthenics'
   ).length;
-  const yogaCount = state.workouts.filter((w) => w.category === 'yoga').length;
-  const totalMins = state.workouts.reduce((s, w) => s + w.durationMin, 0);
+  const yogaCount = monthWorkouts.filter((w) => w.category === 'yoga').length;
+  const totalMins = monthWorkouts.reduce((s, w) => s + w.durationMin, 0);
 
   return (
     <div>
       <ModuleHeader
         eyebrow="Body & Flow"
         title="Workout Logger"
-        subtitle="Focused cleanly on Calisthenics & Yoga. Log movements, holds, or flows directly into your XP engine."
+        subtitle={`Focused cleanly on Calisthenics & Yoga. Viewing ${formatMonthKeyLabel(selectedMonth)}.`}
+        actions={
+          <MonthNavigator
+            monthKey={selectedMonth}
+            onChange={setSelectedMonth}
+          />
+        }
       />
 
       {/* Top Summary */}

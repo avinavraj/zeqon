@@ -3,7 +3,12 @@ import {
   FIXED_GOAL_XP,
   getFixedWorkoutXp,
 } from '../../../shared/constants';
-import { toDateKey } from '../../../shared/dateUtils';
+import {
+  formatMonthKeyLabel,
+  monthKeyFromDate,
+  toDateKey,
+  toMonthKey,
+} from '../../../shared/dateUtils';
 import { entitiesApi } from '../services/api';
 import type {
   Goal,
@@ -82,7 +87,9 @@ export function usePlannerActions(deps: {
     milestones: string[];
     metricLabel?: string;
     targetValue?: number;
+    monthKey?: string;
   }) => {
+    const monthKey = goal.monthKey || toMonthKey();
     const milestones = goal.milestones
       .filter((m) => m.trim().length > 0)
       .map((m, i) => ({
@@ -98,6 +105,7 @@ export function usePlannerActions(deps: {
       targetDate: goal.targetDate,
       xpReward: FIXED_GOAL_XP,
       status: 'active',
+      monthKey,
       metricLabel: goal.metricLabel,
       currentValue: goal.targetValue ? 0 : undefined,
       targetValue: goal.targetValue,
@@ -107,7 +115,7 @@ export function usePlannerActions(deps: {
       ...prev,
       goals: [created, ...prev.goals],
     }));
-    notify(`Goal locked: "${goal.title}"`);
+    notify(`Goal locked for ${formatMonthKeyLabel(monthKey)}: "${goal.title}"`);
     enqueueSync(
       () =>
         entitiesApi.createGoal({
@@ -117,6 +125,7 @@ export function usePlannerActions(deps: {
           targetDate: goal.targetDate,
           milestones,
           status: 'active',
+          monthKey,
         }),
       true
     );
@@ -218,16 +227,47 @@ export function usePlannerActions(deps: {
   };
 
   const addBenchmark = (benchmark: Omit<SelfGapBenchmark, 'id'>) => {
+    const monthKey = benchmark.monthKey || toMonthKey();
     const created: SelfGapBenchmark = {
       ...benchmark,
+      monthKey,
       id: `gap-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     };
     setState((prev) => ({
       ...prev,
       benchmarks: [created, ...prev.benchmarks],
     }));
-    notify(`Added gap target: "${benchmark.metric}"`);
+    notify(`Added gap target for ${formatMonthKeyLabel(monthKey)}: "${benchmark.metric}"`);
     enqueueSync(() => entitiesApi.createBenchmark(created));
+  };
+
+  const copyBenchmarksFromMonth = (fromMonth: string, toMonth: string) => {
+    if (!fromMonth || !toMonth || fromMonth === toMonth) return;
+    const sources = stateRef.current.benchmarks.filter(
+      (b) => (b.monthKey || toMonthKey()) === fromMonth
+    );
+    if (sources.length === 0) return;
+    const stamp = Date.now();
+    const items: Array<{ sourceId: string; newId: string }> = [];
+    const cloned: SelfGapBenchmark[] = sources.map((src, idx) => {
+      const newId = `gap-${toMonth.replace('-', '')}-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
+      items.push({ sourceId: src.id, newId });
+      return {
+        ...src,
+        id: newId,
+        monthKey: toMonth,
+      };
+    });
+    setState((prev) => ({
+      ...prev,
+      benchmarks: [...cloned, ...prev.benchmarks],
+    }));
+    notify(
+      `Carried ${cloned.length} target${cloned.length === 1 ? '' : 's'} into ${formatMonthKeyLabel(toMonth)} (previous month untouched)`
+    );
+    enqueueSync(() =>
+      entitiesApi.copyBenchmarksMonth({ fromMonth, toMonth, items })
+    );
   };
 
   const deleteBenchmark = (id: string) => {
@@ -245,11 +285,20 @@ export function usePlannerActions(deps: {
     if (!cleanTitle) return;
     const resolvedDueDate =
       todo.dueDate || (todo.horizon === 'daily' ? toDateKey() : undefined);
+    const resolvedMonthKey =
+      todo.horizon === 'daily'
+        ? resolvedDueDate
+          ? monthKeyFromDate(resolvedDueDate)
+          : toMonthKey()
+        : todo.horizon === 'weekly' || todo.horizon === 'monthly'
+          ? todo.monthKey || (resolvedDueDate ? monthKeyFromDate(resolvedDueDate) : toMonthKey())
+          : undefined;
     const created: TodoItem = {
       ...todo,
       title: cleanTitle,
       dueDate: resolvedDueDate,
       scheduledTime: todo.scheduledTime || undefined,
+      monthKey: resolvedMonthKey,
       id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       done: false,
     };
@@ -296,6 +345,8 @@ export function usePlannerActions(deps: {
         scheduledTime:
           patch.scheduledTime === undefined ? undefined : patch.scheduledTime || null,
         notes: patch.notes === undefined ? undefined : patch.notes || null,
+        monthKey:
+          patch.monthKey === undefined ? undefined : patch.monthKey || null,
       })
     );
   };
@@ -394,6 +445,7 @@ export function usePlannerActions(deps: {
     deleteGoal,
     updateBenchmark,
     addBenchmark,
+    copyBenchmarksFromMonth,
     deleteBenchmark,
     addTodo,
     toggleTodo,
