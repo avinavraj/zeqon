@@ -24,6 +24,43 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     },
   },
   {
+    id: 'ach-habit-2-today',
+    title: 'Double Tap',
+    description: 'Complete 2 habits in a single day.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 30,
+    check: ({ habits }) => {
+      const done = habits.filter((h) => h.completedToday).length;
+      return { unlocked: done >= 2, progress: Math.min(done, 2), max: 2 };
+    },
+  },
+  {
+    id: 'ach-habit-3-defined',
+    title: 'Routine Builder',
+    description: 'Set up 3 or more habits in your tracker.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 30,
+    check: ({ habits }) => ({
+      unlocked: habits.length >= 3,
+      progress: Math.min(habits.length, 3),
+      max: 3,
+    }),
+  },
+  {
+    id: 'ach-total-checks-5',
+    title: 'Five Checks In',
+    description: 'Log 5 total habit check-ins this month.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 40,
+    check: ({ habits }) => {
+      const total = habits.reduce((s, h) => s + (h.completedDates?.length ?? 0), 0);
+      return { unlocked: total >= 5, progress: Math.min(total, 5), max: 5 };
+    },
+  },
+  {
     id: 'ach-first-practice',
     title: 'First Practice',
     description: 'Log your first Calisthenics or Yoga session.',
@@ -120,6 +157,19 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       return { unlocked: doneToday >= 3, progress: Math.min(doneToday, 3), max: 3 };
     },
   },
+  {
+    id: 'ach-first-500-xp',
+    title: 'Signal Online',
+    description: 'Reach 500 lifetime transformation XP.',
+    category: 'small-wins',
+    rarity: 'Common',
+    xpBonus: 50,
+    check: ({ userXp }) => ({
+      unlocked: userXp >= 500,
+      progress: Math.max(0, Math.min(userXp, 500)),
+      max: 500,
+    }),
+  },
 
   // --- Habits & Discipline ---
   {
@@ -154,6 +204,108 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     }),
   },
   {
+    id: 'ach-checks-25',
+    title: 'Steady Hands',
+    description: 'Log 25 total habit check-ins this month.',
+    category: 'habits',
+    rarity: 'Common',
+    xpBonus: 65,
+    check: ({ habits }) => {
+      const total = habits.reduce((s, h) => s + (h.completedDates?.length ?? 0), 0);
+      return { unlocked: total >= 25, progress: Math.min(total, 25), max: 25 };
+    },
+  },
+  {
+    id: 'ach-checks-50',
+    title: 'Fifty Reps',
+    description: 'Log 50 total habit check-ins this month.',
+    category: 'habits',
+    rarity: 'Rare',
+    xpBonus: 110,
+    check: ({ habits }) => {
+      const total = habits.reduce((s, h) => s + (h.completedDates?.length ?? 0), 0);
+      return { unlocked: total >= 50, progress: Math.min(total, 50), max: 50 };
+    },
+  },
+  {
+    id: 'ach-checks-100',
+    title: 'Century Club',
+    description: 'Log 100 total habit check-ins this month.',
+    category: 'habits',
+    rarity: 'Epic',
+    xpBonus: 180,
+    check: ({ habits }) => {
+      const total = habits.reduce((s, h) => s + (h.completedDates?.length ?? 0), 0);
+      return { unlocked: total >= 100, progress: Math.min(total, 100), max: 100 };
+    },
+  },
+  {
+    id: 'ach-checks-200',
+    title: 'Relentless Machine',
+    description: 'Log 200 total habit check-ins this month.',
+    category: 'habits',
+    rarity: 'Apex',
+    xpBonus: 280,
+    check: ({ habits }) => {
+      const total = habits.reduce((s, h) => s + (h.completedDates?.length ?? 0), 0);
+      return { unlocked: total >= 200, progress: Math.min(total, 200), max: 200 };
+    },
+  },
+  {
+    id: 'ach-active-days-10',
+    title: 'Ten-Day Footprint',
+    description: 'Show up and check off habits on 10 different days this month.',
+    category: 'habits',
+    rarity: 'Rare',
+    xpBonus: 100,
+    check: ({ habits }) => {
+      const days = new Set<string>();
+      for (const h of habits) {
+        for (const d of h.completedDates ?? []) days.add(d);
+      }
+      return { unlocked: days.size >= 10, progress: Math.min(days.size, 10), max: 10 };
+    },
+  },
+  {
+    id: 'ach-active-days-20',
+    title: 'Twenty-Day Standard',
+    description: 'Show up and check off habits on 20 different days this month.',
+    category: 'habits',
+    rarity: 'Epic',
+    xpBonus: 210,
+    check: ({ habits }) => {
+      const days = new Set<string>();
+      for (const h of habits) {
+        for (const d of h.completedDates ?? []) days.add(d);
+      }
+      return { unlocked: days.size >= 20, progress: Math.min(days.size, 20), max: 20 };
+    },
+  },
+  {
+    id: 'ach-single-habit-7',
+    title: 'Locked In',
+    description: 'Reach a 7-day streak on any single habit.',
+    category: 'habits',
+    rarity: 'Rare',
+    xpBonus: 85,
+    check: ({ habits }) => {
+      const best = habits.reduce((m, h) => Math.max(m, h.streak ?? 0), 0);
+      return { unlocked: best >= 7, progress: Math.min(best, 7), max: 7 };
+    },
+  },
+  {
+    id: 'ach-single-habit-21',
+    title: 'Wired Habit',
+    description: 'Build a 21-day streak on any single habit.',
+    category: 'habits',
+    rarity: 'Epic',
+    xpBonus: 200,
+    check: ({ habits }) => {
+      const best = habits.reduce((m, h) => Math.max(m, h.streak ?? 0), 0);
+      return { unlocked: best >= 21, progress: Math.min(best, 21), max: 21 };
+    },
+  },
+  {
     id: 'ach-iron-chain',
     title: 'Iron Chain',
     description: 'Maintain a 7+ day overall discipline streak.',
@@ -179,8 +331,45 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       max: 14,
     }),
   },
+  {
+    id: 'ach-streak-30',
+    title: 'Unbreakable Month',
+    description: 'Hold a 30-day overall consistency streak.',
+    category: 'habits',
+    rarity: 'Apex',
+    xpBonus: 320,
+    check: ({ userStreak }) => ({
+      unlocked: userStreak >= 30,
+      progress: Math.min(userStreak, 30),
+      max: 30,
+    }),
+  },
 
   // --- Body & Flow (Calisthenics or Yoga — User's Choice) ---
+  {
+    id: 'ach-cali-first',
+    title: 'Gravity Check',
+    description: 'Log your first Calisthenics session.',
+    category: 'practice',
+    rarity: 'Common',
+    xpBonus: 40,
+    check: ({ workouts }) => {
+      const n = workouts.filter((w) => w.category === 'calisthenics').length;
+      return { unlocked: n >= 1, progress: Math.min(n, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-yoga-first',
+    title: 'First Flow',
+    description: 'Log your first Yoga session.',
+    category: 'practice',
+    rarity: 'Common',
+    xpBonus: 40,
+    check: ({ workouts }) => {
+      const n = workouts.filter((w) => w.category === 'yoga').length;
+      return { unlocked: n >= 1, progress: Math.min(n, 1), max: 1 };
+    },
+  },
   {
     id: 'ach-peak-effort',
     title: 'Peak Effort',
@@ -196,6 +385,32 @@ export const ACHIEVEMENTS: AchievementDef[] = [
           (w.intensity as string) === 'peak'
       ).length;
       return { unlocked: n >= 1, progress: Math.min(n, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-dual-discipline',
+    title: 'Strength & Stillness',
+    description: 'Log both a Calisthenics and a Yoga session.',
+    category: 'practice',
+    rarity: 'Rare',
+    xpBonus: 110,
+    check: ({ workouts }) => {
+      const hasCali = workouts.some((w) => w.category === 'calisthenics');
+      const hasYoga = workouts.some((w) => w.category === 'yoga');
+      const count = (hasCali ? 1 : 0) + (hasYoga ? 1 : 0);
+      return { unlocked: count === 2, progress: count, max: 2 };
+    },
+  },
+  {
+    id: 'ach-long-session-45',
+    title: 'Deep Session',
+    description: 'Complete a single practice lasting 45 minutes or longer.',
+    category: 'practice',
+    rarity: 'Rare',
+    xpBonus: 80,
+    check: ({ workouts }) => {
+      const longest = workouts.reduce((m, w) => Math.max(m, w.durationMin), 0);
+      return { unlocked: longest >= 45, progress: Math.min(longest, 45), max: 45 };
     },
   },
   {
@@ -224,6 +439,32 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     }),
   },
   {
+    id: 'ach-workouts-10',
+    title: 'Ten Sessions Deep',
+    description: 'Log 10 training sessions in your logbook.',
+    category: 'practice',
+    rarity: 'Epic',
+    xpBonus: 200,
+    check: ({ workouts }) => ({
+      unlocked: workouts.length >= 10,
+      progress: Math.min(workouts.length, 10),
+      max: 10,
+    }),
+  },
+  {
+    id: 'ach-workouts-25',
+    title: 'Iron Regular',
+    description: 'Log 25 training sessions in your logbook.',
+    category: 'practice',
+    rarity: 'Apex',
+    xpBonus: 320,
+    check: ({ workouts }) => ({
+      unlocked: workouts.length >= 25,
+      progress: Math.min(workouts.length, 25),
+      max: 25,
+    }),
+  },
+  {
     id: 'ach-180-mins',
     title: '3-Hour Engine',
     description: 'Accumulate 180+ total minutes of Yoga or Calisthenics.',
@@ -235,8 +476,74 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       return { unlocked: mins >= 180, progress: Math.min(mins, 180), max: 180 };
     },
   },
+  {
+    id: 'ach-600-mins',
+    title: '10-Hour Athlete',
+    description: 'Accumulate 600+ minutes (10 hours) of Yoga or Calisthenics.',
+    category: 'practice',
+    rarity: 'Apex',
+    xpBonus: 300,
+    check: ({ workouts }) => {
+      const mins = workouts.reduce((s, w) => s + w.durationMin, 0);
+      return { unlocked: mins >= 600, progress: Math.min(mins, 600), max: 600 };
+    },
+  },
 
   // --- Goals & Gap Closure ---
+  {
+    id: 'ach-goals-3',
+    title: 'Blueprint Maker',
+    description: 'Define 3 or more transformation goals.',
+    category: 'goals-gaps',
+    rarity: 'Common',
+    xpBonus: 55,
+    check: ({ goals }) => ({
+      unlocked: goals.length >= 3,
+      progress: Math.min(goals.length, 3),
+      max: 3,
+    }),
+  },
+  {
+    id: 'ach-benchmarks-3',
+    title: 'Deep Audit',
+    description: 'Track 3 or more Self-Gap benchmarks.',
+    category: 'goals-gaps',
+    rarity: 'Common',
+    xpBonus: 60,
+    check: ({ benchmarks }) => ({
+      unlocked: benchmarks.length >= 3,
+      progress: Math.min(benchmarks.length, 3),
+      max: 3,
+    }),
+  },
+  {
+    id: 'ach-gap-first-80',
+    title: 'First Leak Patched',
+    description: 'Bring any 1 Self-Gap benchmark above 80% of target.',
+    category: 'goals-gaps',
+    rarity: 'Rare',
+    xpBonus: 90,
+    check: ({ benchmarks }) => {
+      const above80 = benchmarks.filter(
+        (b) => b.target > 0 && b.current / b.target >= 0.8
+      ).length;
+      return { unlocked: above80 >= 1, progress: Math.min(above80, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-bench-100',
+    title: 'Target Reached',
+    description: 'Hit 100% of your target on at least 1 Self-Gap benchmark.',
+    category: 'goals-gaps',
+    rarity: 'Rare',
+    xpBonus: 140,
+    check: ({ benchmarks }) => {
+      const hit = benchmarks.filter(
+        (b) => b.target > 0 && b.current / b.target >= 1
+      ).length;
+      return { unlocked: hit >= 1, progress: Math.min(hit, 1), max: 1 };
+    },
+  },
   {
     id: 'ach-milestone-5',
     title: 'Milestone Hunter',
@@ -253,6 +560,21 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     },
   },
   {
+    id: 'ach-milestone-15',
+    title: 'Milestone Machine',
+    description: 'Check off 15 or more goal milestones.',
+    category: 'goals-gaps',
+    rarity: 'Epic',
+    xpBonus: 210,
+    check: ({ goals }) => {
+      const done = goals.reduce(
+        (s, g) => s + g.milestones.filter((m) => m.done).length,
+        0
+      );
+      return { unlocked: done >= 15, progress: Math.min(done, 15), max: 15 };
+    },
+  },
+  {
     id: 'ach-goal-finisher',
     title: 'Goal Finisher',
     description: 'Complete all milestones for at least 1 goal.',
@@ -262,6 +584,18 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     check: ({ goals }) => {
       const completed = goals.filter((g) => g.status === 'completed').length;
       return { unlocked: completed >= 1, progress: Math.min(completed, 1), max: 1 };
+    },
+  },
+  {
+    id: 'ach-goals-completed-3',
+    title: 'Hat Trick',
+    description: 'Complete 3 full transformation goals.',
+    category: 'goals-gaps',
+    rarity: 'Apex',
+    xpBonus: 320,
+    check: ({ goals }) => {
+      const completed = goals.filter((g) => g.status === 'completed').length;
+      return { unlocked: completed >= 3, progress: Math.min(completed, 3), max: 3 };
     },
   },
   {
@@ -296,6 +630,51 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 
   // --- Squad & Transformation XP ---
   {
+    id: 'ach-xp-1000',
+    title: 'Rising Signal',
+    description: 'Cross 1,000 lifetime transformation XP.',
+    category: 'squad-xp',
+    rarity: 'Common',
+    xpBonus: 80,
+    check: ({ userXp }) => ({
+      unlocked: userXp >= 1000,
+      progress: Math.max(0, Math.min(userXp, 1000)),
+      max: 1000,
+    }),
+  },
+  {
+    id: 'ach-xp-2000',
+    title: 'Momentum Builder',
+    description: 'Cross 2,000 lifetime transformation XP.',
+    category: 'squad-xp',
+    rarity: 'Rare',
+    xpBonus: 150,
+    check: ({ userXp }) => ({
+      unlocked: userXp >= 2000,
+      progress: Math.max(0, Math.min(userXp, 2000)),
+      max: 2000,
+    }),
+  },
+  {
+    id: 'ach-3-pillars',
+    title: 'Tri-Pillar Core',
+    description: 'Build active habits or goals across at least 3 life pillars.',
+    category: 'squad-xp',
+    rarity: 'Rare',
+    xpBonus: 95,
+    check: ({ habits, goals }) => {
+      const covered = new Set<LifePillar>([
+        ...habits.map((h) => h.pillar),
+        ...goals.map((g) => g.pillar),
+      ]);
+      return {
+        unlocked: covered.size >= 3,
+        progress: Math.min(covered.size, 3),
+        max: 3,
+      };
+    },
+  },
+  {
     id: 'ach-polymath',
     title: 'Pillar Polymath',
     description: 'Hold active habits or goals across all pillars with logged XP.',
@@ -329,6 +708,22 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     }),
   },
   {
+    id: 'ach-daily-double',
+    title: 'XP Overdrive',
+    description: 'Reach 200% of your Daily XP Target in a single day.',
+    category: 'squad-xp',
+    rarity: 'Epic',
+    xpBonus: 180,
+    check: ({ todayXp, dailyXpTarget }) => {
+      const goal = Math.max(1, dailyXpTarget) * 2;
+      return {
+        unlocked: todayXp >= goal,
+        progress: Math.max(0, Math.min(todayXp, goal)),
+        max: goal,
+      };
+    },
+  },
+  {
     id: 'ach-xp-3000',
     title: 'Vanguard 3000',
     description: 'Cross 3,000 lifetime transformation XP.',
@@ -339,6 +734,32 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       unlocked: userXp >= 3000,
       progress: Math.max(0, Math.min(userXp, 3000)),
       max: 3000,
+    }),
+  },
+  {
+    id: 'ach-xp-5000',
+    title: 'Apex 5000',
+    description: 'Cross 5,000 lifetime transformation XP.',
+    category: 'squad-xp',
+    rarity: 'Apex',
+    xpBonus: 350,
+    check: ({ userXp }) => ({
+      unlocked: userXp >= 5000,
+      progress: Math.max(0, Math.min(userXp, 5000)),
+      max: 5000,
+    }),
+  },
+  {
+    id: 'ach-xp-10000',
+    title: 'Ten Grand Legend',
+    description: 'Cross 10,000 lifetime transformation XP.',
+    category: 'squad-xp',
+    rarity: 'Apex',
+    xpBonus: 500,
+    check: ({ userXp }) => ({
+      unlocked: userXp >= 10000,
+      progress: Math.max(0, Math.min(userXp, 10000)),
+      max: 10000,
     }),
   },
   {
@@ -368,9 +789,12 @@ export function getRankTitle(xp: number): {
   const levelProgressPct = Math.round(((safeXp - currentFloor) / 400) * 100);
 
   let tier = 'Initiate';
-  if (xp >= 3400) tier = 'Apex Sovereign';
-  else if (xp >= 2800) tier = 'Vanguard Prime';
-  else if (xp >= 2000) tier = 'Kinetic Elite';
+  if (xp >= 15000) tier = 'Legend';
+  else if (xp >= 11500) tier = 'Apex Sovereign';
+  else if (xp >= 8500) tier = 'Apex';
+  else if (xp >= 6000) tier = 'Vanguard Prime';
+  else if (xp >= 4000) tier = 'Vanguard';
+  else if (xp >= 2400) tier = 'Kinetic';
   else if (xp >= 1200) tier = 'Momentum';
 
   return { tier, level, nextLevelXp, levelProgressPct };

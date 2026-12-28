@@ -1,10 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
+import { useZeqon } from '../../app/providers/ZeqonContext';
 import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
-import {
-  DistributionPieChart,
-  WeeklyExecutionBarChart,
-} from './DashboardCharts';
+import { DistributionPieChart } from './DashboardCharts';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
@@ -21,8 +18,6 @@ export const DashboardModule: React.FC<{
   const {
     state,
     pillars,
-    userTotalXp,
-    userStreak,
     squadLeaderboard,
     detectedGaps,
     pillarScores,
@@ -48,18 +43,11 @@ export const DashboardModule: React.FC<{
   const [squadBusy, setSquadBusy] = useState(false);
   const [squadErr, setSquadErr] = useState('');
 
-  const rank = getRankTitle(userTotalXp);
   const todayKey = toDateKey();
   const currentMonthKey = toMonthKey();
   const allTodos = state.todos ?? [];
-  const currentMonthHabits = state.habits.filter(
-    (h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
-  );
   const currentMonthGoals = state.goals.filter(
     (g) => (g.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
-  );
-  const currentMonthWorkouts = state.workouts.filter((w) =>
-    w.dateISO.startsWith(currentMonthKey)
   );
   const matchesDashboardHorizon = (t: (typeof allTodos)[number], h: TodoHorizon) => {
     if (t.horizon !== h) return false;
@@ -97,13 +85,12 @@ export const DashboardModule: React.FC<{
     });
     setQuickTodoTitle('');
   };
-  const topGap = detectedGaps[0];
   const openSlots = Math.max(0, 4 - squadLeaderboard.length);
+  const displayGaps = detectedGaps.slice(0, 3);
   const activeGoals = currentMonthGoals.filter((g) => g.status !== 'completed');
   const displayGoals = (
     activeGoals.length > 0 ? activeGoals : currentMonthGoals
   ).slice(0, 3);
-  const latestWorkout = currentMonthWorkouts[0] ?? null;
 
   const handleCopyInvite = async () => {
     if (!squadInfo?.inviteCode || !navigator.clipboard) return;
@@ -142,7 +129,7 @@ export const DashboardModule: React.FC<{
       <ModuleHeader
         eyebrow="Command Center"
         title={`Good momentum, ${state.settings.displayName}.`}
-        subtitle={`Track ${formatMonthKeyLabel(currentMonthKey)} non-negotiables, inspect weekly velocity, and climb the squad ladder.`}
+        subtitle={`Track ${formatMonthKeyLabel(currentMonthKey)} non-negotiables and climb the squad ladder.`}
         actions={
           <button
             onClick={() => onNavigate('workouts')}
@@ -611,73 +598,9 @@ export const DashboardModule: React.FC<{
         </div>
       </div>
 
-      {/* Row 2: Stat Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4">
-        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
-            <span className="font-semibold">Total XP</span>
-            <GlossIcon name="sparkles" size={14} className="text-zeqon-muted" />
-          </div>
-          <p className="text-xl font-bold text-zeqon-ink tabular-nums">
-            {userTotalXp.toLocaleString()}
-          </p>
-          <p className="text-[10.5px] text-zeqon-muted font-medium mt-0.5">
-            Level {rank.level} • {rank.tier}
-          </p>
-        </div>
-
-        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
-            <span className="font-semibold">Active Streak</span>
-            <GlossIcon name="clock" size={14} className="text-zeqon-warm" />
-          </div>
-          <p className="text-xl font-bold text-zeqon-ink tabular-nums">
-            {userStreak} Days
-          </p>
-          <p className="text-[10.5px] text-zeqon-muted mt-0.5">
-            Keep 2+ habits daily
-          </p>
-        </div>
-
-        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
-            <span className="font-semibold">Sessions Logged</span>
-            <GlossIcon name="activity" size={14} className="text-zeqon-muted" />
-          </div>
-          <p className="text-xl font-bold text-zeqon-ink tabular-nums">
-            {currentMonthWorkouts.length}
-          </p>
-          <p className="text-[10.5px] text-zeqon-muted mt-0.5 tabular-nums">
-            {currentMonthWorkouts.reduce((s, w) => s + w.durationMin, 0)} total mins
-          </p>
-        </div>
-
-        <div className="neu-card neu-card-hover rounded-2xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-zeqon-subtle mb-1">
-            <span className="font-semibold">Active Gaps</span>
-            <GlossIcon name="chart-line" size={14} className="text-zeqon-muted" />
-          </div>
-          <p className="text-xl font-bold text-zeqon-ink tabular-nums">
-            {detectedGaps.length}
-          </p>
-          <button
-            onClick={() => onNavigate('gaps')}
-            className="text-[10.5px] text-zeqon-accent font-semibold mt-0.5 hover:underline"
-          >
-            Inspect leaks →
-          </button>
-        </div>
-      </div>
-
-      {/* Row 3: Interactive Bar Chart & Pie Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
-        <div className="lg:col-span-7">
-          <WeeklyExecutionBarChart
-            habits={currentMonthHabits}
-            dailyTarget={state.settings.dailyXpTarget}
-          />
-        </div>
-        <div className="lg:col-span-5">
+      {/* Row 2: Transformation Progress & Gaps */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-6">
           <DistributionPieChart
             pillarScores={pillarScores}
             activePillars={state.settings.activePillars}
@@ -685,83 +608,65 @@ export const DashboardModule: React.FC<{
             onTogglePin={setPinnedPillar}
           />
         </div>
-      </div>
 
-      {/* Row 4: Priority Gap & Latest Practice */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6 liquid-glass rounded-2xl p-4 flex flex-col justify-between">
+        <div className="lg:col-span-6 neu-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
           <div>
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-warm">
-                Priority Gap
-              </span>
-              {topGap && <PillarBadge pillar={topGap.pillar} compact />}
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <GlossIcon name="chart-line" size={15} className="text-zeqon-warm" />
+                <h3 className="font-semibold tracking-tight text-base text-zeqon-ink">
+                  Gaps
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('gaps')}
+                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
+              >
+                All Gaps ({detectedGaps.length})
+              </button>
             </div>
-            {topGap ? (
-              <>
-                <h4 className="text-sm font-semibold text-zeqon-ink mb-1">
-                  {topGap.title}
-                </h4>
-                <p className="text-xs text-zeqon-muted leading-relaxed">
-                  {topGap.suggestedFix}
+
+            {displayGaps.length === 0 ? (
+              <div className="neu-inset rounded-xl p-5 text-center space-y-1.5">
+                <p className="text-xs font-semibold text-zeqon-accent">
+                  Zero active leaks detected.
                 </p>
-              </>
+                <p className="text-[11px] text-zeqon-muted">
+                  All tracked pillars and habits are holding steady.
+                </p>
+              </div>
             ) : (
-              <p className="text-xs text-zeqon-accent font-semibold">
-                Zero critical leaks detected today.
-              </p>
+              <div className="space-y-2.5">
+                {displayGaps.map((gap) => (
+                  <button
+                    key={gap.id}
+                    type="button"
+                    onClick={() => onNavigate('gaps')}
+                    className="w-full text-left neu-inset rounded-xl px-3.5 py-2.5 hover:opacity-95 transition-opacity duration-75"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-semibold text-zeqon-ink truncate">
+                        {gap.title}
+                      </span>
+                      <PillarBadge pillar={gap.pillar} compact />
+                    </div>
+                    <p className="text-[11px] text-zeqon-muted line-clamp-2 leading-relaxed">
+                      {gap.suggestedFix}
+                    </p>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
+
           <button
+            type="button"
             onClick={() => onNavigate('gaps')}
             className="mt-3 w-full neu-btn py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
           >
             Open Gaps Engine
           </button>
-        </div>
-
-        <div className="lg:col-span-6 neu-card rounded-2xl p-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle flex items-center gap-1.5">
-                <GlossIcon
-                  name="activity"
-                  size={14}
-                  className="text-zeqon-muted"
-                />
-                Latest Practice
-              </span>
-              <button
-                onClick={() => onNavigate('workouts')}
-                className="text-xs font-semibold text-zeqon-muted hover:text-zeqon-accent"
-              >
-                Log
-              </button>
-            </div>
-            {latestWorkout ? (
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-zeqon-ink truncate">
-                  {latestWorkout.title}
-                </p>
-                <p className="text-[10.5px] text-zeqon-muted capitalize tabular-nums">
-                  {latestWorkout.category} • {latestWorkout.durationMin} min • +
-                  {latestWorkout.xpEarned} XP
-                </p>
-              </div>
-            ) : (
-              <p className="text-xs text-zeqon-muted">
-                No Yoga or Calisthenics session logged yet.
-              </p>
-            )}
-          </div>
-          {!latestWorkout && (
-            <button
-              onClick={() => onNavigate('workouts')}
-              className="mt-3 w-full neu-btn py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink"
-            >
-              Log First Session
-            </button>
-          )}
         </div>
       </div>
     </div>

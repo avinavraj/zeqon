@@ -46,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     userStreak,
     currentUserRank,
     detectedGaps,
+    achievementStatuses,
     updateSettings,
     authUser,
     logoutAccount,
@@ -79,11 +80,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
       .join('')
       .slice(0, 2) || 'ZQ';
 
+  const unlockedTrophies = useMemo(
+    () => achievementStatuses.filter((a) => a.unlocked).length,
+    [achievementStatuses]
+  );
+
   const getBadge = (id: ModuleId): string | null => {
     if (id === 'habits' && remainingHabits > 0) return `${remainingHabits}`;
     if (id === 'todos' && openTodos > 0) return `${openTodos}`;
     if (id === 'gaps' && detectedGaps.length > 0) return `${detectedGaps.length}`;
     if (id === 'leaderboard') return `#${currentUserRank}`;
+    if (id === 'achievements' && achievementStatuses.length > 0) {
+      return `${unlockedTrophies}/${achievementStatuses.length}`;
+    }
     return null;
   };
 

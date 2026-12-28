@@ -444,13 +444,19 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       prevUnlockedRef.current = unlockedNow;
       return;
     }
-    const newlyUnlocked = derived.achievementStatuses.find(
+    const newlyUnlocked = derived.achievementStatuses.filter(
       (a) => a.unlocked && !prevUnlockedRef.current?.has(a.def.id)
     );
     prevUnlockedRef.current = unlockedNow;
-    if (newlyUnlocked) {
+    if (newlyUnlocked.length === 1) {
+      const only = newlyUnlocked[0];
       notify(
-        `Trophy Unlocked: ${newlyUnlocked.def.title} (+${newlyUnlocked.def.xpBonus} XP)`
+        `Trophy Unlocked: ${only.def.title} (+${only.def.xpBonus} XP)`
+      );
+    } else if (newlyUnlocked.length > 1) {
+      const bonusSum = newlyUnlocked.reduce((s, a) => s + a.def.xpBonus, 0);
+      notify(
+        `${newlyUnlocked.length} Trophies Unlocked (+${bonusSum} XP) — including ${newlyUnlocked[0].def.title}`
       );
     }
   }, [derived.achievementStatuses, notify]);

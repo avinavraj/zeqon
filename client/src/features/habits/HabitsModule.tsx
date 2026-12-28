@@ -204,6 +204,49 @@ export const HabitsModule: React.FC = () => {
     return Math.round((total / monthHabits.length) * 100);
   }, [monthHabits, monthKey, elapsedMonthDays]);
 
+  const monthCheckIns = useMemo(
+    () =>
+      monthHabits.reduce(
+        (sum, h) =>
+          sum +
+          (h.completedDates ?? []).filter((d) => d.startsWith(monthKey)).length,
+        0
+      ),
+    [monthHabits, monthKey]
+  );
+
+  const prevMonthSummary = useMemo(() => {
+    const prevHabits = state.habits.filter(
+      (h) => (h.monthKey || EPOCH_MONTH_KEY) === prevMonthKey
+    );
+    if (prevHabits.length === 0) return null;
+    const prevDays = getCalendarMonthDays(prevMonthKey);
+    const prevElapsed = Math.max(1, prevDays.filter((d) => !d.isFuture).length);
+    const checks = prevHabits.reduce(
+      (sum, h) =>
+        sum +
+        (h.completedDates ?? []).filter((d) => d.startsWith(prevMonthKey))
+          .length,
+      0
+    );
+    const ratePct = Math.round(
+      (prevHabits.reduce((sum, h) => {
+        const hits = (h.completedDates ?? []).filter((d) =>
+          d.startsWith(prevMonthKey)
+        ).length;
+        return sum + Math.min(1, hits / prevElapsed);
+      }, 0) /
+        prevHabits.length) *
+        100
+    );
+    return {
+      label: formatMonthKeyLabel(prevMonthKey),
+      checks,
+      ratePct,
+      deltaPct: monthlyRatePct - ratePct,
+    };
+  }, [state.habits, prevMonthKey, monthlyRatePct]);
+
   const monthXp = useMemo(
     () =>
       monthHabits.reduce((sum, h) => {
@@ -432,24 +475,53 @@ export const HabitsModule: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${filter === 'all' ? 'neu-action' : 'neu-btn text-zeqon-muted'
-              }`}
-          >
-            All ({monthHabits.length})
-          </button>
-          {pillarList.map((p) => (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap gap-1.5">
             <button
-              key={p.id}
-              onClick={() => setFilter(p.id)}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${filter === p.id ? 'neu-action' : 'neu-btn text-zeqon-muted'
+              onClick={() => setFilter('all')}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${filter === 'all' ? 'neu-action' : 'neu-btn text-zeqon-muted'
                 }`}
             >
-              {p.label}
+              All ({monthHabits.length})
             </button>
-          ))}
+            {pillarList.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => setFilter(p.id)}
+                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors duration-75 ${filter === p.id ? 'neu-action' : 'neu-btn text-zeqon-muted'
+                  }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {monthHabits.length > 0 && prevMonthSummary && (
+            <div className="neu-inset rounded-xl px-3 py-1.5 flex items-center gap-2 text-[11px] tabular-nums">
+              <span className="text-zeqon-subtle">
+                vs. {prevMonthSummary.label}:
+              </span>
+              <span className="font-semibold text-zeqon-ink">
+                {monthlyRatePct}% vs {prevMonthSummary.ratePct}%
+              </span>
+              <span
+                className={`font-bold ${
+                  prevMonthSummary.deltaPct > 0
+                    ? 'text-zeqon-accent'
+                    : prevMonthSummary.deltaPct < 0
+                      ? 'text-zeqon-warm'
+                      : 'text-zeqon-subtle'
+                }`}
+              >
+                {prevMonthSummary.deltaPct > 0
+                  ? `+${prevMonthSummary.deltaPct}%`
+                  : `${prevMonthSummary.deltaPct}%`}
+              </span>
+              <span className="text-zeqon-subtle hidden sm:inline">
+                ({monthCheckIns} vs {prevMonthSummary.checks} checks)
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
