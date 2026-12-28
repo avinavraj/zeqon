@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import type { SocialLink } from '../../types/zeqon';
+import { SocialPlatformIcon } from './SocialPlatformIcon';
 
 export const BIO_MAX_LENGTH = 400;
 export const MAX_SOCIAL_LINKS = 6;
@@ -28,20 +29,6 @@ export function normalizeSafeUrl(raw: string): string | null {
   } catch {
     return null;
   }
-}
-
-export function getPlatformGlyph(label: string, url: string): string {
-  const key = `${label} ${url}`.toLowerCase();
-  if (key.includes('instagram')) return 'IG';
-  if (key.includes('twitter') || key.includes('x.com') || label.trim().toLowerCase() === 'x') return '𝕏';
-  if (key.includes('youtube') || key.includes('youtu.be')) return 'YT';
-  if (key.includes('github')) return 'GH';
-  if (key.includes('linkedin')) return 'in';
-  if (key.includes('discord')) return 'DC';
-  if (key.includes('tiktok')) return 'TT';
-  if (key.includes('reddit')) return 'RD';
-  if (key.includes('spotify')) return 'SP';
-  return '↗';
 }
 
 interface ProfileBioLinksEditorProps {
@@ -175,9 +162,11 @@ export const ProfileBioLinksEditor: React.FC<ProfileBioLinksEditorProps> = ({
                 key={`${link.url}-${idx}`}
                 className="neu-inset rounded-xl pl-2.5 pr-1.5 py-1 inline-flex items-center gap-2 text-[11px]"
               >
-                <span className="font-bold text-zeqon-accent text-[10px]">
-                  {getPlatformGlyph(link.label, link.url)}
-                </span>
+                <SocialPlatformIcon
+                  label={link.label}
+                  url={link.url}
+                  size={14}
+                />
                 <span className="font-semibold text-zeqon-ink">{link.label}</span>
                 <button
                   type="button"

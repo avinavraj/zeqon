@@ -5,10 +5,10 @@ import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 import type { ModuleId } from '../../types/zeqon';
 import { ContributionHeatmap } from './ContributionHeatmap';
 import {
-  getPlatformGlyph,
   normalizeSafeUrl,
   ProfileBioLinksEditor,
 } from './ProfileBioLinksEditor';
+import { SocialPlatformIcon } from './SocialPlatformIcon';
 
 interface ProfileModuleProps {
   onNavigate: (id: ModuleId) => void;
@@ -178,9 +178,11 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
                         rel="noopener noreferrer"
                         className="neu-btn rounded-xl px-3 py-1.5 inline-flex items-center gap-2 text-[11px] font-semibold text-zeqon-ink hover:text-zeqon-accent transition-colors"
                       >
-                        <span className="text-[10px] font-bold text-zeqon-accent leading-none">
-                          {getPlatformGlyph(link.label, safeHref)}
-                        </span>
+                        <SocialPlatformIcon
+                          label={link.label}
+                          url={safeHref}
+                          size={14}
+                        />
                         <span>{link.label}</span>
                       </a>
                     );
