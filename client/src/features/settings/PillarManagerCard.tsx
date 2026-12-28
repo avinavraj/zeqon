@@ -91,15 +91,21 @@ export const PillarManagerCard: React.FC = () => {
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <input
-                    type="color"
-                    value={p.color}
-                    onChange={(e) =>
-                      updatePillarConfig(p.id, { color: e.target.value })
-                    }
+                  <label
                     title={`Pick color for ${p.label}`}
-                    className="w-6 h-6 rounded-lg border-0 bg-transparent cursor-pointer flex-shrink-0"
-                  />
+                    className="relative w-6 h-6 rounded-lg overflow-hidden cursor-pointer flex-shrink-0 block"
+                    style={{ backgroundColor: p.color }}
+                  >
+                    <input
+                      type="color"
+                      value={p.color}
+                      aria-label={`Pick color for ${p.label}`}
+                      onChange={(e) =>
+                        updatePillarConfig(p.id, { color: e.target.value })
+                      }
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    />
+                  </label>
                   <input
                     type="text"
                     value={p.label}
@@ -157,8 +163,8 @@ export const PillarManagerCard: React.FC = () => {
                       aria-label={`Set ${p.label} color to ${hex}`}
                       className={`w-4 h-4 rounded-full transition-transform ${
                         p.color.toLowerCase() === hex.toLowerCase()
-                          ? 'scale-125 ring-2 ring-white dark:ring-slate-900'
-                          : 'opacity-75 hover:opacity-100'
+                          ? 'scale-125'
+                          : 'opacity-70 hover:opacity-100'
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -174,13 +180,19 @@ export const PillarManagerCard: React.FC = () => {
         onSubmit={handleAddPillar}
         className="neu-inset rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2.5"
       >
-        <input
-          type="color"
-          value={newPillarColor}
-          onChange={(e) => setNewPillarColor(e.target.value)}
+        <label
           title="Pick new pillar color"
-          className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer flex-shrink-0"
-        />
+          className="relative w-7 h-7 rounded-lg overflow-hidden cursor-pointer flex-shrink-0 block"
+          style={{ backgroundColor: newPillarColor }}
+        >
+          <input
+            type="color"
+            value={newPillarColor}
+            aria-label="Pick new pillar color"
+            onChange={(e) => setNewPillarColor(e.target.value)}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          />
+        </label>
         <input
           type="text"
           value={newPillarName}
