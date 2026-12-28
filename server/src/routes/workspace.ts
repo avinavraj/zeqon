@@ -108,7 +108,25 @@ workspaceRouter.post(
       return;
     }
 
+    const confirmOverwrite = Boolean(
+      (req.body as { confirmOverwrite?: unknown } | undefined)?.confirmOverwrite
+    );
+
     try {
+      if (!confirmOverwrite) {
+        const existing = await loadWorkspace(req.user!.id);
+        const hasData =
+          existing.state.habits.length > 0 ||
+          existing.state.workouts.length > 0 ||
+          existing.state.goals.length > 0 ||
+          existing.state.todos.length > 0;
+        if (hasData) {
+          res.status(409).json({
+            error: 'Workspace already contains data. Pass confirmOverwrite: true to replace it.',
+          });
+          return;
+        }
+      }
       const result = await saveWorkspace(
         req.user!.id,
         {

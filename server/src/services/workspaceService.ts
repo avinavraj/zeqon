@@ -323,6 +323,9 @@ export async function saveWorkspace(
   try {
     await client.query('BEGIN');
 
+    // Serialize concurrent workspace saves per user to prevent lost updates/deadlocks
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+
     // Block cross-tenant ID collisions / IDOR attempts
     const checks: Array<[string, string[]]> = [
       ['habits', state.habits.map((h) => h.id)],
@@ -345,14 +348,23 @@ export async function saveWorkspace(
 
     const s = state.settings;
     if (s?.displayName || s?.handle) {
-      await client.query(
-        'UPDATE users SET display_name = $1, handle = $2 WHERE id = $3',
-        [
-          s.displayName || fallbackUser.displayName,
-          s.handle || fallbackUser.handle,
-          uid,
-        ]
-      );
+      try {
+        await client.query(
+          'UPDATE users SET display_name = $1, handle = $2 WHERE id = $3',
+          [
+            s.displayName || fallbackUser.displayName,
+            s.handle || fallbackUser.handle,
+            uid,
+          ]
+        );
+      } catch (err) {
+        const pgErr = err as { code?: string };
+        if (pgErr?.code === '23505') {
+          await client.query('ROLLBACK').catch(() => {});
+          return { status: 403, error: 'Handle is already in use.' };
+        }
+        throw err;
+      }
     }
 
     if (s?.squadName && s.squadName !== 'Solo Mode') {
@@ -414,10 +426,12 @@ export async function saveWorkspace(
       existingHabitsRes.rows.map((r) => [r.id, r])
     );
 
+    const defaultCreated = toDateKey();
+    const maxDate = tomorrowDateKey();
+
     for (const table of [
       'habit_misses',
       'habit_logs',
-      'workouts',
       'goals',
       'benchmarks',
       'todos',
@@ -425,9 +439,11 @@ export async function saveWorkspace(
     ] as const) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
     }
-
-    const defaultCreated = toDateKey();
-    const maxDate = tomorrowDateKey();
+    // Preserve any pre-epoch historical workouts outside the active editable window
+    await client.query(
+      `DELETE FROM workouts WHERE user_id = $1 AND date_iso >= $2 AND date_iso <= $3`,
+      [uid, EPOCH_START_KEY, maxDate]
+    );
 
     if (state.habits.length > 0) {
       const currentMonth = toMonthKey();

@@ -4,15 +4,20 @@ import {
   clearAuthCookies,
   createServerSession,
   hashOpaqueToken,
-  hashPassword,
+  hashPasswordAsync,
+  parseCookies,
   RESET_TOKEN_TTL_MS,
   revokeAllUserSessions,
   revokeSessionById,
+  revokeSessionByRawToken,
+  SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
   setAuthCookies,
-  verifyPassword,
+  verifyDummyPasswordAsync,
+  verifyPasswordAsync,
 } from '../lib/auth';
 import { ensureSchema, getPool, isDbConfigured, query } from '../lib/db';
+import { logEvent } from '../lib/logger';
 import { getPresignedUrl, isStorageConfigured } from '../lib/storage';
 import {
   loginSchema,
@@ -28,10 +33,22 @@ export const authRouter = Router();
 const MAX_FAILED_LOGINS = 5;
 const LOCKOUT_MINUTES = 15;
 
-const authLimiter = createRateLimiter({
+const signupLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  keyPrefix: 'auth-signup',
+});
+
+const loginLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 25,
-  keyPrefix: 'auth',
+  keyPrefix: 'auth-login',
+});
+
+const resetLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'auth-reset',
 });
 
 function makeInviteCode(): string {
@@ -76,7 +93,7 @@ async function getUserSquad(userId: string) {
   return null;
 }
 
-authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
+authRouter.post('/signup', signupLimiter, async (req: Request, res: Response) => {
   if (!isDbConfigured()) {
     res.status(503).json({ error: 'Database service is not configured.' });
     return;
@@ -91,13 +108,25 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
   const { email, password, displayName, handle, inviteCode, squadName, theme } = parsed.data;
   const initialTheme: 'light' | 'dark' = theme === 'light' ? 'light' : 'dark';
   const cleanHandle = normalizeHandle(handle, displayName);
-  const pwHash = hashPassword(password);
   const rawToken = crypto.randomBytes(32).toString('hex');
   const csrfToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashOpaqueToken(rawToken);
   const expiresAtIso = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+  const prevCookieToken = parseCookies(req)[SESSION_COOKIE_NAME];
 
   try {
+    // Cheap existence / invite checks before expensive scrypt hashing
+    if (inviteCode) {
+      const invCheck = await query<{ id: string }>(
+        'SELECT id FROM squads WHERE invite_code = $1 LIMIT 1',
+        [inviteCode]
+      );
+      if (invCheck.rows.length === 0) {
+        res.status(404).json({ error: 'Squad invite code not found.' });
+        return;
+      }
+    }
+    const pwHash = await hashPasswordAsync(password);
     let createdUserRow: {
       id: string;
       email: string;
@@ -229,9 +258,10 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
           id: string;
           name: string;
           invite_code: string;
-        }>('SELECT id, name, invite_code FROM squads WHERE invite_code = $1', [
-          inviteCode,
-        ]);
+        }>(
+          'SELECT id, name, invite_code FROM squads WHERE invite_code = $1 FOR UPDATE',
+          [inviteCode]
+        );
         if (sqRes.rows.length === 0) {
           await client.query('ROLLBACK');
           res.status(404).json({ error: 'Squad invite code not found.' });
@@ -260,17 +290,24 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
 
         await client.query('COMMIT');
       } catch (err) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
+        const pgErr = err as { code?: string };
+        if (pgErr?.code === '23505') {
+          res.status(409).json({
+            error: 'An account with that email or handle already exists.',
+          });
+          return;
+        }
         throw err;
       } finally {
         client.release();
       }
     }
 
+    revokeSessionByRawToken(prevCookieToken).catch(() => {});
     setAuthCookies(req, res, rawToken, csrfToken);
 
     res.status(201).json({
-      token: rawToken,
       csrfToken,
       user: {
         id: createdUserRow.id,
@@ -286,12 +323,15 @@ authRouter.post('/signup', authLimiter, async (req: Request, res: Response) => {
       },
     });
   } catch (err) {
-    console.error('Signup error:', err);
+    logEvent('error', 'signup_error', {
+      requestId: req.requestId,
+      message: err instanceof Error ? err.message : String(err),
+    });
     res.status(500).json({ error: 'Failed to create account.' });
   }
 });
 
-authRouter.post('/login', authLimiter, async (req: Request, res: Response) => {
+authRouter.post('/login', loginLimiter, async (req: Request, res: Response) => {
   if (!isDbConfigured()) {
     res.status(503).json({ error: 'Database service is not configured.' });
     return;
@@ -304,6 +344,7 @@ authRouter.post('/login', authLimiter, async (req: Request, res: Response) => {
   }
 
   const { email, password } = parsed.data;
+  const prevCookieToken = parseCookies(req)[SESSION_COOKIE_NAME];
 
   try {
     const resUser = await query<{
@@ -326,37 +367,33 @@ authRouter.post('/login', authLimiter, async (req: Request, res: Response) => {
     const lockedUntilMs = user?.locked_until
       ? new Date(user.locked_until).getTime()
       : 0;
-    const lockActive = lockedUntilMs > Date.now();
-    if (lockActive) {
-      const minsLeft = Math.max(
-        1,
-        Math.ceil((lockedUntilMs - Date.now()) / 60000)
-      );
-      res.status(429).json({
-        error: `Account temporarily locked due to failed attempts. Try again in ${minsLeft} min.`,
-      });
+    if (lockedUntilMs > Date.now()) {
+      await verifyDummyPasswordAsync(password);
+      res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
 
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    const validPassword = user
+      ? await verifyPasswordAsync(password, user.password_hash)
+      : (await verifyDummyPasswordAsync(password), false);
+
+    if (!user || !validPassword) {
       if (user) {
-        const prevAttempts = user.locked_until
-          ? 0
-          : (user.failed_login_attempts ?? 0);
-        const nextAttempts = prevAttempts + 1;
-        const shouldLock = nextAttempts >= MAX_FAILED_LOGINS;
+        // Atomic increment + lock transition; never clears an active lock written concurrently
         await query(
           `UPDATE users
-           SET failed_login_attempts = $1,
-               locked_until = $2
+           SET failed_login_attempts = CASE
+                 WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
+                 ELSE failed_login_attempts + 1
+               END,
+               locked_until = CASE
+                 WHEN locked_until IS NOT NULL AND locked_until > NOW() THEN locked_until
+                 WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END) >= $1
+                   THEN NOW() + make_interval(mins => $2::int)
+                 ELSE NULL
+               END
            WHERE id = $3`,
-          [
-            nextAttempts,
-            shouldLock
-              ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString()
-              : null,
-            user.id,
-          ]
+          [MAX_FAILED_LOGINS, LOCKOUT_MINUTES, user.id]
         );
       }
       res.status(401).json({ error: 'Invalid email or password.' });
@@ -376,10 +413,10 @@ authRouter.post('/login', authLimiter, async (req: Request, res: Response) => {
       createServerSession(user.id),
     ]);
 
+    revokeSessionByRawToken(prevCookieToken).catch(() => {});
     setAuthCookies(req, res, session.rawToken, session.csrfToken);
 
     res.json({
-      token: session.rawToken,
       csrfToken: session.csrfToken,
       user: {
         id: user.id,
@@ -391,7 +428,10 @@ authRouter.post('/login', authLimiter, async (req: Request, res: Response) => {
       squad,
     });
   } catch (err) {
-    console.error('Login error:', err);
+    logEvent('error', 'login_error', {
+      requestId: req.requestId,
+      message: err instanceof Error ? err.message : String(err),
+    });
     res.status(500).json({ error: 'Failed to sign in.' });
   }
 });
@@ -458,7 +498,7 @@ authRouter.get('/me', requireAuth, async (req: Request, res: Response) => {
 
 authRouter.post(
   '/password-reset/request',
-  authLimiter,
+  resetLimiter,
   async (req: Request, res: Response) => {
     if (!isDbConfigured()) {
       res.status(503).json({ error: 'Database service is not configured.' });
@@ -480,6 +520,12 @@ authRouter.post(
         const rawReset = crypto.randomBytes(32).toString('hex');
         const tokenHash = hashOpaqueToken(rawReset);
         const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+        // Invalidate any prior unused reset tokens for this user
+        await query(
+          `UPDATE password_reset_tokens SET used_at = NOW()
+           WHERE user_id = $1 AND used_at IS NULL`,
+          [userRes.rows[0].id]
+        );
         await query(
           `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
            VALUES ($1, $2, $3)`,
@@ -502,7 +548,7 @@ authRouter.post(
 
 authRouter.post(
   '/password-reset/confirm',
-  authLimiter,
+  resetLimiter,
   async (req: Request, res: Response) => {
     if (!isDbConfigured()) {
       res.status(503).json({ error: 'Database service is not configured.' });
@@ -520,6 +566,8 @@ authRouter.post(
     try {
       await ensureSchema();
       const tokenHash = hashOpaqueToken(parsed.data.token);
+      // Hash asynchronously before opening the DB transaction / row lock
+      const newHash = await hashPasswordAsync(parsed.data.newPassword);
       const client = await getPool().connect();
       try {
         await client.query('BEGIN');
@@ -539,14 +587,14 @@ authRouter.post(
           return;
         }
 
-        const newHash = hashPassword(parsed.data.newPassword);
         await client.query(
           'UPDATE users SET password_hash = $1, failed_login_attempts = 0, locked_until = NULL WHERE id = $2',
           [newHash, resetRow.user_id]
         );
+        // Consume all unused reset tokens for this user
         await client.query(
-          'UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1',
-          [resetRow.id]
+          'UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL',
+          [resetRow.user_id]
         );
         await client.query(
           'UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL',
@@ -555,13 +603,16 @@ authRouter.post(
         await client.query('COMMIT');
         res.json({ ok: true });
       } catch (err) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         throw err;
       } finally {
         client.release();
       }
     } catch (err) {
-      console.error('Password reset confirm error:', err);
+      logEvent('error', 'password_reset_confirm_error', {
+        requestId: req.requestId,
+        message: err instanceof Error ? err.message : String(err),
+      });
       res.status(500).json({ error: 'Failed to reset password.' });
     }
   }

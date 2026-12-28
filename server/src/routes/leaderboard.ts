@@ -1,18 +1,29 @@
 import { Router, type Request, type Response } from 'express';
 import { serverCache } from '../lib/cache';
 import { ensureSchema, query } from '../lib/db';
-import { requireAuth } from '../middleware/security';
+import { logEvent } from '../lib/logger';
+import { createRateLimiter, requireAuth } from '../middleware/security';
 import {
   buildMemberStatsForUsers,
   type LeaderboardUserRow,
 } from '../services/leaderboardService';
+import { DEFAULT_PILLAR_CONFIGS } from '../../../shared/constants';
 import type { SquadMember } from '../../../shared/types';
 
 export const leaderboardRouter = Router();
 
 leaderboardRouter.use(requireAuth);
 
-leaderboardRouter.get('/all', async (req: Request, res: Response) => {
+const leaderboardLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyPrefix: 'leaderboard-all',
+  keyBy: 'user',
+});
+
+const CANONICAL_PILLARS = new Set(Object.keys(DEFAULT_PILLAR_CONFIGS));
+
+leaderboardRouter.get('/all', leaderboardLimiter, async (req: Request, res: Response) => {
   try {
     await ensureSchema();
     const uid = req.user!.id;
@@ -22,17 +33,31 @@ leaderboardRouter.get('/all', async (req: Request, res: Response) => {
       const usersRes = await query<LeaderboardUserRow>(
         `SELECT id, display_name, handle, avatar_key
          FROM users
-         ORDER BY created_at ASC
-         LIMIT 100`
+         ORDER BY created_at DESC
+         LIMIT 500`
       );
 
-      baseMembers = await buildMemberStatsForUsers(
+      const computed = await buildMemberStatsForUsers(
         usersRes.rows,
         uid,
         ({ totalXp }) => (totalXp !== 0 ? 'Active on Zeqon' : 'Ready to start logging')
       );
-      baseMembers.sort((a, b) => b.totalXp - a.totalXp);
-      serverCache.set('leaderboard:all', baseMembers, 8000);
+      computed.sort((a, b) => b.totalXp - a.totalXp);
+
+      // Strip user-defined custom pillar keys from global cross-tenant responses
+      baseMembers = computed.slice(0, 100).map((m) => {
+        const publicPillars: Record<string, number> = {};
+        for (const [k, v] of Object.entries(m.pillarScores)) {
+          if (CANONICAL_PILLARS.has(k)) {
+            publicPillars[k] = v;
+          }
+        }
+        return {
+          ...m,
+          pillarScores: publicPillars,
+        };
+      });
+      serverCache.set('leaderboard:all', baseMembers, 10000);
     }
 
     const members = baseMembers.map((m) => ({
@@ -42,7 +67,10 @@ leaderboardRouter.get('/all', async (req: Request, res: Response) => {
 
     res.json({ members });
   } catch (err) {
-    console.error('All leaderboard load error:', err);
+    logEvent('error', 'leaderboard_all_error', {
+      requestId: req.requestId,
+      message: err instanceof Error ? err.message : String(err),
+    });
     res.status(500).json({ error: 'Failed to load global leaderboard.' });
   }
 });

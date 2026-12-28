@@ -7,27 +7,135 @@ export const CSRF_COOKIE_NAME = 'zeqon_csrf';
 export const SESSION_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
 export const RESET_TOKEN_TTL_MS = 1000 * 60 * 15; // 15 minutes
 
-const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 64;
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
+const SCRYPT_PARAMS = {
+  N: SCRYPT_N,
+  r: SCRYPT_R,
+  p: SCRYPT_P,
+  maxmem: SCRYPT_MAXMEM,
+};
+
+function scryptAsync(
+  password: string,
+  salt: string,
+  keylen: number,
+  options: crypto.ScryptOptions
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, options, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
+}
+
+// Precomputed dummy hash used to equalize login latency for non-existent emails
+const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto
-    .scryptSync(password, salt, 64, SCRYPT_PARAMS)
+    .scryptSync(password, salt, SCRYPT_KEYLEN, SCRYPT_PARAMS)
     .toString('hex');
-  return `${salt}:${derived}`;
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived}`;
+}
+
+export async function hashPasswordAsync(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = (
+    await scryptAsync(password, salt, SCRYPT_KEYLEN, SCRYPT_PARAMS)
+  ).toString('hex');
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt}$${derived}`;
+}
+
+function parseStoredHash(storedHash: string): {
+  salt: string;
+  expectedHex: string;
+  opts: crypto.ScryptOptions;
+} | null {
+  if (!storedHash) return null;
+  if (storedHash.startsWith('scrypt$')) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 6) return null;
+    const n = Number(parts[1]);
+    const r = Number(parts[2]);
+    const p = Number(parts[3]);
+    const salt = parts[4];
+    const expectedHex = parts[5];
+    if (
+      !Number.isInteger(n) ||
+      n < 1024 ||
+      n > 131072 ||
+      !Number.isInteger(r) ||
+      r < 1 ||
+      r > 32 ||
+      !Number.isInteger(p) ||
+      p < 1 ||
+      p > 8 ||
+      !/^[a-f0-9]{16,128}$/.test(salt) ||
+      !/^[a-f0-9]{128}$/.test(expectedHex)
+    ) {
+      return null;
+    }
+    return {
+      salt,
+      expectedHex,
+      opts: { N: n, r, p, maxmem: SCRYPT_MAXMEM },
+    };
+  }
+  // Legacy format: `${salt}:${derivedHex}`
+  const [salt, expectedHex] = storedHash.split(':');
+  if (!salt || !expectedHex || !/^[a-f0-9]{128}$/.test(expectedHex)) {
+    return null;
+  }
+  return { salt, expectedHex, opts: SCRYPT_PARAMS };
 }
 
 export function verifyPassword(password: string, storedHash: string): boolean {
-  const [salt, expectedHex] = (storedHash || '').split(':');
-  if (!salt || !expectedHex) return false;
+  const parsed = parseStoredHash(storedHash);
+  if (!parsed) return false;
   try {
-    const derived = crypto.scryptSync(password, salt, 64, SCRYPT_PARAMS);
-    const expected = Buffer.from(expectedHex, 'hex');
+    const derived = crypto.scryptSync(
+      password,
+      parsed.salt,
+      SCRYPT_KEYLEN,
+      parsed.opts
+    );
+    const expected = Buffer.from(parsed.expectedHex, 'hex');
     if (derived.length !== expected.length) return false;
     return crypto.timingSafeEqual(derived, expected);
   } catch {
     return false;
   }
+}
+
+export async function verifyPasswordAsync(
+  password: string,
+  storedHash: string
+): Promise<boolean> {
+  const parsed = parseStoredHash(storedHash);
+  if (!parsed) return false;
+  try {
+    const derived = await scryptAsync(
+      password,
+      parsed.salt,
+      SCRYPT_KEYLEN,
+      parsed.opts
+    );
+    const expected = Buffer.from(parsed.expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyDummyPasswordAsync(password: string): Promise<void> {
+  await verifyPasswordAsync(password, DUMMY_PASSWORD_HASH);
 }
 
 export function hashOpaqueToken(rawToken: string): string {
@@ -42,6 +150,7 @@ export function safeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+/** RFC 6265 first-wins cookie parsing to resist duplicate cookie shadowing */
 export function parseCookies(req: Request): Record<string, string> {
   const header = req.headers.cookie;
   if (!header) return {};
@@ -50,6 +159,7 @@ export function parseCookies(req: Request): Record<string, string> {
     const eqIdx = part.indexOf('=');
     if (eqIdx <= 0) continue;
     const key = part.slice(0, eqIdx).trim();
+    if (Object.prototype.hasOwnProperty.call(cookies, key)) continue;
     const val = part.slice(eqIdx + 1).trim();
     try {
       cookies[key] = decodeURIComponent(val);
@@ -61,11 +171,7 @@ export function parseCookies(req: Request): Record<string, string> {
 }
 
 function isSecureCookieRequest(req: Request): boolean {
-  return (
-    process.env.NODE_ENV === 'production' ||
-    req.secure ||
-    req.headers['x-forwarded-proto'] === 'https'
-  );
+  return process.env.NODE_ENV === 'production' || Boolean(req.secure);
 }
 
 export function setAuthCookies(
@@ -127,6 +233,15 @@ export async function createServerSession(userId: string): Promise<CreatedSessio
     csrfToken,
     expiresAt,
   };
+}
+
+export async function revokeSessionByRawToken(rawToken: string | undefined): Promise<void> {
+  if (!rawToken || !/^[a-f0-9]{64}$/.test(rawToken)) return;
+  const tokenHash = hashOpaqueToken(rawToken);
+  await query(
+    `UPDATE sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`,
+    [tokenHash]
+  );
 }
 
 export async function revokeSessionById(sessionId: string): Promise<void> {

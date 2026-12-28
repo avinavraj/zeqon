@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { z } from 'zod';
 import { serverCache } from '../lib/cache';
 import { ensureSchema, getPool, query } from '../lib/db';
@@ -24,6 +25,7 @@ import {
 import {
   getMonthBounds,
   monthKeyFromDate,
+  shiftMonthKey,
   toDateKey,
   toMonthKey,
   tomorrowDateKey,
@@ -37,7 +39,10 @@ function resolveMonthKey(raw?: string | null, fallbackDate?: string | null): str
       : fallbackDate && /^\d{4}-\d{2}-\d{2}/.test(fallbackDate)
         ? monthKeyFromDate(fallbackDate)
         : toMonthKey();
-  return candidate < EPOCH_MONTH_KEY ? EPOCH_MONTH_KEY : candidate;
+  const maxMonth = shiftMonthKey(toMonthKey(), 1);
+  if (candidate < EPOCH_MONTH_KEY) return EPOCH_MONTH_KEY;
+  if (candidate > maxMonth) return maxMonth;
+  return candidate;
 }
 
 export type TodoInput = z.infer<typeof todoSchema>;
@@ -85,7 +90,7 @@ export async function createTodoEntity(
         ? resolveMonthKey(todo.monthKey, todo.dueDate)
         : null;
 
-  await query(
+  const upsertRes = await query(
     `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)
      VALUES (
        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
@@ -100,7 +105,8 @@ export async function createTodoEntity(
        due_date = EXCLUDED.due_date,
        scheduled_time = EXCLUDED.scheduled_time,
        notes = EXCLUDED.notes,
-       month_key = EXCLUDED.month_key`,
+       month_key = EXCLUDED.month_key
+     WHERE todos.user_id = EXCLUDED.user_id`,
     [
       todo.id,
       uid,
@@ -115,6 +121,9 @@ export async function createTodoEntity(
       resolvedMonthKey,
     ]
   );
+  if ((upsertRes.rowCount ?? 0) === 0) {
+    return { status: 403, error: 'Resource identifier conflict.' };
+  }
   return { status: 201 };
 }
 
@@ -282,7 +291,16 @@ export async function createHabitEntity(
     defaultCreated,
     bounds.end < maxDate ? bounds.end : maxDate
   );
-  const lineageId = habit.lineageId || habit.id;
+  let lineageId = habit.id;
+  if (habit.lineageId && habit.lineageId !== habit.id) {
+    const linRes = await query<{ ok: number }>(
+      `SELECT 1 AS ok FROM habits WHERE user_id = $1 AND (id = $2 OR lineage_id = $2) LIMIT 1`,
+      [uid, habit.lineageId]
+    );
+    if (linRes.rows.length > 0) {
+      lineageId = habit.lineageId;
+    }
+  }
 
   const client = await getPool().connect();
   try {
@@ -480,6 +498,10 @@ export async function checkAllHabitsDateEntity(
     return { status: 400, error: 'Date outside allowed logging range.' };
   }
   const targetMonth = resolveMonthKey(monthKey, dateKey);
+  const bounds = getMonthBounds(targetMonth);
+  if (dateKey < bounds.start || dateKey > bounds.end) {
+    return { status: 400, error: 'Date does not belong to the target month.' };
+  }
 
   const client = await getPool().connect();
   try {
@@ -489,6 +511,7 @@ export async function checkAllHabitsDateEntity(
        USING habits h
        WHERE hm.habit_id = h.id
          AND hm.user_id = $1
+         AND h.user_id = $1
          AND hm.missed_date = $2
          AND h.month_key = $3`,
       [uid, dateKey, targetMonth]
@@ -560,8 +583,7 @@ export async function copyHabitsMonthEntity(
     for (let i = 0; i < sourceRes.rows.length; i++) {
       const src = sourceRes.rows[i];
       const newId =
-        idMap.get(src.id) ||
-        `hab-${targetMonth.replace('-', '')}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+        idMap.get(src.id) || `hab-${crypto.randomUUID()}`;
       const lineageId = src.lineage_id || src.id;
       const inserted = await client.query(
         `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
@@ -802,8 +824,7 @@ export async function copyBenchmarksMonthEntity(
     for (let i = 0; i < sourceRes.rows.length; i++) {
       const src = sourceRes.rows[i];
       const newId =
-        idMap.get(src.id) ||
-        `gap-${targetMonth.replace('-', '')}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+        idMap.get(src.id) || `gap-${crypto.randomUUID()}`;
       const inserted = await client.query(
         `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -963,6 +984,15 @@ export async function deletePillarEntity(
   pillarId: string,
   input: DeletePillarInput
 ): Promise<void> {
+  if (
+    input.fallbackPillar === pillarId ||
+    !Object.prototype.hasOwnProperty.call(
+      input.pillarConfigs,
+      input.fallbackPillar
+    )
+  ) {
+    throw new Error('Invalid fallback pillar.');
+  }
   await ensureSchema();
   const client = await getPool().connect();
   try {

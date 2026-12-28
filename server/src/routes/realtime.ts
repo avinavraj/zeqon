@@ -5,13 +5,20 @@ import {
   sealUserHabitsQuery,
   sealUserNudgesQuery,
 } from '../lib/realtime';
-import { requireAuth } from '../middleware/security';
+import { createRateLimiter, requireAuth } from '../middleware/security';
 
 export const realtimeRouter = Router();
 
 realtimeRouter.use(requireAuth);
 
-realtimeRouter.post('/nudges/live', async (req: Request, res: Response) => {
+const realtimeLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyPrefix: 'realtime-seal',
+  keyBy: 'user',
+});
+
+realtimeRouter.post('/nudges/live', realtimeLimiter, async (req: Request, res: Response) => {
   if (!isRealtimeConfigured()) {
     res.status(503).json({
       error: 'Neon Realtime is not configured on this branch.',
@@ -22,7 +29,7 @@ realtimeRouter.post('/nudges/live', async (req: Request, res: Response) => {
     await ensureSchema();
     const sealed = await sealUserNudgesQuery(req.user!.id);
     res.json({
-      realtimeUrl: process.env.NEON_REALTIME_URL,
+      realtimeUrl: process.env.NEON_REALTIME_URL?.trim(),
       sealed,
     });
   } catch (err) {
@@ -31,7 +38,7 @@ realtimeRouter.post('/nudges/live', async (req: Request, res: Response) => {
   }
 });
 
-realtimeRouter.post('/habits/live', async (req: Request, res: Response) => {
+realtimeRouter.post('/habits/live', realtimeLimiter, async (req: Request, res: Response) => {
   if (!isRealtimeConfigured()) {
     res.status(503).json({
       error: 'Neon Realtime is not configured on this branch.',
@@ -42,7 +49,7 @@ realtimeRouter.post('/habits/live', async (req: Request, res: Response) => {
     await ensureSchema();
     const sealed = await sealUserHabitsQuery(req.user!.id);
     res.json({
-      realtimeUrl: process.env.NEON_REALTIME_URL,
+      realtimeUrl: process.env.NEON_REALTIME_URL?.trim(),
       sealed,
     });
   } catch (err) {

@@ -278,19 +278,26 @@ export const AuthPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-zeqon-muted mb-1">
+                <label
+                  htmlFor="auth-password"
+                  className="block text-[11px] font-medium text-zeqon-muted mb-1"
+                >
                   Password
                 </label>
                 <div className="relative">
                   <input
+                    id="auth-password"
+                    name="password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={
                       tab === 'login' ? 'current-password' : 'new-password'
                     }
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    minLength={1}
+                    placeholder={
+                      tab === 'signup' ? 'At least 10 characters' : '••••••••'
+                    }
+                    minLength={tab === 'signup' ? 10 : 1}
                     required
                     className="w-full rounded-xl pl-3.5 pr-10 py-2.5 text-xs bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/30 focus:border-zeqon-accent/55 transition-colors duration-100"
                   />
@@ -344,7 +351,7 @@ export const AuthPage: React.FC = () => {
                     type="text"
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                    maxLength={8}
+                    maxLength={12}
                     placeholder="A7K9Q2"
                     className="w-full rounded-xl px-3.5 py-2.5 text-xs uppercase tracking-widest bg-black/[0.035] dark:bg-white/[0.045] border border-black/10 dark:border-white/[0.09] text-zeqon-ink placeholder:normal-case placeholder:tracking-normal placeholder:text-zeqon-subtle focus:outline-none focus:ring-2 focus:ring-zeqon-accent/30 focus:border-zeqon-accent/55 transition-colors duration-100"
                   />

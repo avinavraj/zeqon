@@ -86,30 +86,42 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
     );
     const prevAvatarKey = prevRes.rows[0]?.avatar_key || null;
 
-    const objectKey = `avatars/${uid}/${crypto.randomUUID()}.${ext}`;
+    const prefix = `avatars/${uid}/`;
+    const objectKey = `${prefix}${crypto.randomUUID()}.${ext}`;
     const safeName = sanitizeFilename(filename, ext);
 
     await uploadObject(objectKey, buffer, contentType);
-    const url = await getPresignedUrl(objectKey, 3600);
+    let url: string;
     const uploadId = `media-${crypto.randomUUID()}`;
+    const staleKeys = new Set<string>();
+    try {
+      url = await getPresignedUrl(objectKey, 3600);
+      const prevAvatarsRes = await query<{ object_key: string }>(
+        `SELECT object_key FROM media_uploads WHERE user_id = $1 AND kind = 'avatar'`,
+        [uid]
+      );
+      for (const r of prevAvatarsRes.rows) {
+        if (r.object_key.startsWith(prefix)) staleKeys.add(r.object_key);
+      }
+      if (prevAvatarKey && prevAvatarKey.startsWith(prefix)) {
+        staleKeys.add(prevAvatarKey);
+      }
+      staleKeys.delete(objectKey);
 
-    const prevAvatarsRes = await query<{ object_key: string }>(
-      `SELECT object_key FROM media_uploads WHERE user_id = $1 AND kind = 'avatar'`,
-      [uid]
-    );
-    const staleKeys = new Set<string>(prevAvatarsRes.rows.map((r) => r.object_key));
-    if (prevAvatarKey) staleKeys.add(prevAvatarKey);
-    staleKeys.delete(objectKey);
-
-    await query(
-      `INSERT INTO media_uploads (id, user_id, bucket, object_key, filename, content_type, byte_size, kind)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'avatar')`,
-      [uploadId, uid, bucket, objectKey, safeName, contentType, buffer.length]
-    );
-    await query('UPDATE users SET avatar_key = $1 WHERE id = $2', [
-      objectKey,
-      uid,
-    ]);
+      await query(
+        `INSERT INTO media_uploads (id, user_id, bucket, object_key, filename, content_type, byte_size, kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'avatar')`,
+        [uploadId, uid, bucket, objectKey, safeName, contentType, buffer.length]
+      );
+      await query('UPDATE users SET avatar_key = $1 WHERE id = $2', [
+        objectKey,
+        uid,
+      ]);
+    } catch (dbErr) {
+      // Compensate to avoid leaking orphaned objects if DB writes fail
+      await deleteObject(objectKey).catch(() => {});
+      throw dbErr;
+    }
 
     if (staleKeys.size > 0) {
       await Promise.allSettled([
@@ -123,8 +135,6 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
 
     res.status(201).json({
       id: uploadId,
-      bucket,
-      objectKey,
       filename: safeName,
       url,
     });
@@ -134,9 +144,10 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
   }
 });
 
-storageRouter.delete('/avatar', async (req: Request, res: Response) => {
+storageRouter.delete('/avatar', uploadLimiter, async (req: Request, res: Response) => {
   try {
     const uid = req.user!.id;
+    const prefix = `avatars/${uid}/`;
     const prevRes = await query<{ avatar_key: string | null }>(
       'SELECT avatar_key FROM users WHERE id = $1',
       [uid]
@@ -147,8 +158,13 @@ storageRouter.delete('/avatar', async (req: Request, res: Response) => {
       `SELECT object_key FROM media_uploads WHERE user_id = $1 AND kind = 'avatar'`,
       [uid]
     );
-    const keysToDelete = new Set<string>(prevAvatarsRes.rows.map((r) => r.object_key));
-    if (prevAvatarKey) keysToDelete.add(prevAvatarKey);
+    const keysToDelete = new Set<string>();
+    for (const r of prevAvatarsRes.rows) {
+      if (r.object_key.startsWith(prefix)) keysToDelete.add(r.object_key);
+    }
+    if (prevAvatarKey && prevAvatarKey.startsWith(prefix)) {
+      keysToDelete.add(prevAvatarKey);
+    }
 
     await query('UPDATE users SET avatar_key = NULL WHERE id = $1', [uid]);
 

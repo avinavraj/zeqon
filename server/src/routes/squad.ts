@@ -21,12 +21,14 @@ const squadMutationLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 15,
   keyPrefix: 'squad-mutate',
+  keyBy: 'user',
 });
 
 const nudgeLimiter = createRateLimiter({
   windowMs: 5 * 60 * 1000,
   max: 20,
   keyPrefix: 'squad-nudge',
+  keyBy: 'user',
 });
 
 squadRouter.get('/', async (req: Request, res: Response) => {
@@ -141,6 +143,33 @@ squadRouter.post(
       if (!sharedRes.rows[0]?.shared) {
         res.status(403).json({
           error: 'You can only nudge members of your active squad.',
+        });
+        return;
+      }
+
+      const prefRes = await query<{ nudge_notifications: boolean }>(
+        'SELECT nudge_notifications FROM user_settings WHERE user_id = $1 LIMIT 1',
+        [toUserId]
+      );
+      if (prefRes.rows[0] && prefRes.rows[0].nudge_notifications === false) {
+        res.status(403).json({
+          error: 'This teammate has nudge notifications disabled.',
+        });
+        return;
+      }
+
+      const recentRes = await query<{ recent: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM squad_nudges
+           WHERE from_user_id = $1
+             AND to_user_id = $2
+             AND created_at > NOW() - INTERVAL '1 minute'
+         ) AS recent`,
+        [uid, toUserId]
+      );
+      if (recentRes.rows[0]?.recent) {
+        res.status(429).json({
+          error: 'Please wait a moment before nudging this teammate again.',
         });
         return;
       }

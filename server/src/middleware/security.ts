@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE_NAME,
 } from '../lib/auth';
 import { isDbConfigured, query } from '../lib/db';
+import { logEvent } from '../lib/logger';
 
 export interface AuthenticatedUser {
   id: string;
@@ -73,11 +74,7 @@ export function securityHeaders(
     'Content-Security-Policy',
     "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
   );
-  if (
-    process.env.NODE_ENV === 'production' ||
-    req.secure ||
-    req.headers['x-forwarded-proto'] === 'https'
-  ) {
+  if (process.env.NODE_ENV === 'production' || req.secure) {
     res.setHeader(
       'Strict-Transport-Security',
       'max-age=31536000; includeSubDomains'
@@ -86,14 +83,19 @@ export function securityHeaders(
   next();
 }
 
+const MEMORY_LIMITER_MAX_KEYS = 5000;
+
 export function createRateLimiter(options: {
   windowMs: number;
   max: number;
   keyPrefix: string;
+  keyBy?: 'ip' | 'user';
 }) {
   const memoryHits = new Map<string, number[]>();
 
-  const checkMemoryLimit = (key: string): { limited: boolean; remaining: number; retryAfterSec: number } => {
+  const checkMemoryLimit = (
+    key: string
+  ): { limited: boolean; remaining: number; retryAfterSec: number } => {
     const now = Date.now();
     const cutoff = now - options.windowMs;
     const recent = (memoryHits.get(key) ?? []).filter((ts) => ts > cutoff);
@@ -102,18 +104,31 @@ export function createRateLimiter(options: {
       return {
         limited: true,
         remaining: 0,
-        retryAfterSec: Math.max(1, Math.ceil((oldest + options.windowMs - now) / 1000)),
+        retryAfterSec: Math.max(
+          1,
+          Math.ceil((oldest + options.windowMs - now) / 1000)
+        ),
       };
     }
     recent.push(now);
+    // Refresh insertion order for simple LRU eviction
+    memoryHits.delete(key);
     memoryHits.set(key, recent);
-    if (memoryHits.size > 5000) {
+
+    if (memoryHits.size > MEMORY_LIMITER_MAX_KEYS) {
       for (const [k, timestamps] of memoryHits.entries()) {
         if (!timestamps.some((t) => t > cutoff)) {
           memoryHits.delete(k);
         }
       }
+      // Hard cap: evict oldest inserted keys if still above ceiling
+      while (memoryHits.size > MEMORY_LIMITER_MAX_KEYS) {
+        const oldestKey = memoryHits.keys().next().value;
+        if (oldestKey === undefined) break;
+        memoryHits.delete(oldestKey);
+      }
     }
+
     return {
       limited: false,
       remaining: Math.max(0, options.max - recent.length),
@@ -121,9 +136,15 @@ export function createRateLimiter(options: {
     };
   };
 
-  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const key = `${options.keyPrefix}:${ip}`;
+    const subject =
+      options.keyBy === 'user' && req.user?.id ? `u:${req.user.id}` : `ip:${ip}`;
+    const key = `${options.keyPrefix}:${subject}`;
     const windowSec = Math.max(1, Math.ceil(options.windowMs / 1000));
 
     if (isDbConfigured()) {
@@ -146,7 +167,14 @@ export function createRateLimiter(options: {
         );
 
         if (Math.random() < 0.02) {
-          query('DELETE FROM rate_limit_buckets WHERE reset_at < NOW() - INTERVAL \'5 minutes\'').catch(() => {});
+          query(
+            `DELETE FROM rate_limit_buckets
+             WHERE bucket_key IN (
+               SELECT bucket_key FROM rate_limit_buckets
+               WHERE reset_at < NOW() - INTERVAL '5 minutes'
+               LIMIT 250
+             )`
+          ).catch(() => {});
         }
 
         const row = result.rows[0];
@@ -167,7 +195,7 @@ export function createRateLimiter(options: {
           return;
         }
       } catch {
-        // Fall back to process-local memory limiter if Postgres is momentarily unreachable
+        // Fall back to bounded process-local memory limiter if Postgres is momentarily unreachable
       }
     }
 
@@ -184,6 +212,20 @@ export function createRateLimiter(options: {
     res.setHeader('X-RateLimit-Remaining', String(mem.remaining));
     next();
   };
+}
+
+function getRequestOrigin(req: Request): string | null {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.trim()) return origin.trim();
+  const referer = req.headers.referer;
+  if (typeof referer === 'string' && referer.trim()) {
+    try {
+      return new URL(referer).origin;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 export async function requireAuth(
@@ -239,12 +281,16 @@ export async function requireAuth(
       return;
     }
 
-    // Enforce CSRF + Origin verification for cookie-authenticated mutations
+    // Enforce CSRF + Origin/Referer verification for cookie-authenticated mutations
     const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
     if (authTransport === 'cookie' && isMutating) {
-      const origin = req.headers.origin;
-      if (origin && !getAllowedOrigins().includes(origin)) {
+      const reqOrigin = getRequestOrigin(req);
+      if (reqOrigin && !getAllowedOrigins().includes(reqOrigin)) {
         res.status(403).json({ error: 'Origin not allowed' });
+        return;
+      }
+      if (!reqOrigin && process.env.COOKIE_SAMESITE === 'none') {
+        res.status(403).json({ error: 'Origin header required' });
         return;
       }
 
@@ -278,7 +324,10 @@ export async function requireAuth(
 
     next();
   } catch (err) {
-    console.error('Session verification error:', err);
+    logEvent('error', 'auth_verification_error', {
+      requestId: req.requestId,
+      message: err instanceof Error ? err.message : String(err),
+    });
     res.status(500).json({ error: 'Failed to authenticate request' });
   }
 }

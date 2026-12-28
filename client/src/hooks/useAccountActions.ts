@@ -243,10 +243,24 @@ export function useAccountActions(deps: {
   };
 
   const resetDemoData = () => {
-    const demo = getDemoState();
+    const raw = getDemoState();
+    const tag = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    // Assign unique per-load IDs so multiple users never collide on global PKs
+    const demo: ZeqonState = {
+      ...raw,
+      habits: raw.habits.map((h, i) => ({
+        ...h,
+        id: `hab-${tag}-${i}`,
+        lineageId: `hab-${tag}-${i}`,
+      })),
+      workouts: raw.workouts.map((w, i) => ({ ...w, id: `wo-${tag}-${i}` })),
+      goals: raw.goals.map((g, i) => ({ ...g, id: `goal-${tag}-${i}` })),
+      benchmarks: raw.benchmarks.map((b, i) => ({ ...b, id: `gap-${tag}-${i}` })),
+      todos: (raw.todos ?? []).map((t, i) => ({ ...t, id: `todo-${tag}-${i}` })),
+    };
     setState(demo);
     notify('Sample demo data loaded');
-    enqueueSync(() => workspaceApi.loadDemo(demo), true);
+    enqueueSync(() => workspaceApi.loadDemo(demo, true), true);
   };
 
   const loginAccount = async (payload: { email: string; password: string }) => {
@@ -311,16 +325,33 @@ export function useAccountActions(deps: {
   };
 
   const logoutAccount = () => {
-    authApi.logout().catch(() => {});
-    queryClient.clear();
-    setAuthUser(null);
-    setSquadInfo(null);
-    setLiveFriends(null);
-    setSyncStatus('idle');
-    setLastSyncedAt(null);
-    setAuthThemeMode('system');
-    setAuthMode('unauthenticated');
-    notify('Signed out & session revoked');
+    void (async () => {
+      let revokedOnServer = true;
+      try {
+        await authApi.logout();
+      } catch {
+        revokedOnServer = false;
+      }
+      try {
+        localStorage.removeItem('zeqon_state_v5');
+      } catch {
+        // ignore storage restrictions
+      }
+      queryClient.clear();
+      setState(getInitialState());
+      setAuthUser(null);
+      setSquadInfo(null);
+      setLiveFriends(null);
+      setSyncStatus('idle');
+      setLastSyncedAt(null);
+      setAuthThemeMode('system');
+      setAuthMode('unauthenticated');
+      notify(
+        revokedOnServer
+          ? 'Signed out & session revoked'
+          : 'Signed out locally — server session revocation failed (check connection)'
+      );
+    })();
   };
 
   const joinSquadByCode = async (inviteCode: string) => {

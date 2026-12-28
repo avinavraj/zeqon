@@ -122,6 +122,7 @@ export const SettingsModule: React.FC = () => {
   } = useZeqon();
 
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [confirmDemo, setConfirmDemo] = useState(false);
   const [newPillarName, setNewPillarName] = useState('');
   const [newPillarTag, setNewPillarTag] = useState('');
   const [newPillarColor, setNewPillarColor] = useState('#6de8e3');
@@ -723,14 +724,41 @@ export const SettingsModule: React.FC = () => {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={resetDemoData}
-                className="w-full neu-btn py-2.5 px-4 rounded-xl text-xs font-semibold text-zeqon-muted hover:text-zeqon-ink flex items-center justify-center gap-2"
-              >
-                <GlossIcon name="refresh" size={14} />
-                Restore Sample Demo Data
-              </button>
+              {!confirmDemo ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDemo(true)}
+                  className="w-full neu-btn py-2.5 px-4 rounded-xl text-xs font-semibold text-zeqon-muted hover:text-zeqon-ink flex items-center justify-center gap-2"
+                >
+                  <GlossIcon name="refresh" size={14} />
+                  Restore Sample Demo Data
+                </button>
+              ) : (
+                <div className="neu-inset rounded-xl p-3 space-y-2.5 border border-zeqon-warm/30">
+                  <p className="text-[11px] font-semibold text-zeqon-warm">
+                    Replace your current data with sample demo records?
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDemo(false)}
+                      className="neu-btn py-2 rounded-lg text-xs font-semibold text-zeqon-muted"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDemo(false);
+                        resetDemoData();
+                      }}
+                      className="py-2 rounded-lg text-xs font-semibold neu-action"
+                    >
+                      Yes, Load Demo
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

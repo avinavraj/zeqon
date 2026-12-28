@@ -120,47 +120,57 @@ export async function isSchemaAtLatest(pool: Pool): Promise<boolean> {
   return Boolean(res.rows[0]?.latest_applied);
 }
 
+const MIGRATION_ADVISORY_LOCK_ID = 87420911234;
+
 export async function applyPendingMigrations(client: Client): Promise<string[]> {
-  await client.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
-
-  const appliedRes = await client.query<{ version: string }>(
-    `SELECT version FROM schema_migrations`
-  );
-  const applied = new Set(appliedRes.rows.map((r) => r.version));
-  const newlyApplied: string[] = [];
-
-  for (const mig of MIGRATIONS) {
-    if (applied.has(mig.version)) continue;
-    const sql = readSqlFile(mig.filename, mig.fallbackSql);
-    if (!sql.trim()) {
-      throw new Error(`Migration ${mig.version} (${mig.filename}) SQL is empty.`);
-    }
-
-    await client.query('BEGIN');
-    try {
-      await client.query(sql);
-      await client.query(
-        `INSERT INTO schema_migrations (version, name) VALUES ($1, $2)
-         ON CONFLICT (version) DO NOTHING`,
-        [mig.version, mig.name]
+  // Serialize concurrent cold-start migrations across serverless instances
+  await client.query(`SELECT pg_advisory_lock($1)`, [MIGRATION_ADVISORY_LOCK_ID]);
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-      await client.query('COMMIT');
-      newlyApplied.push(`${mig.version}_${mig.name}`);
-      logEvent('info', 'migration_applied', {
-        version: mig.version,
-        name: mig.name,
-      });
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    }
-  }
+    `);
 
-  return newlyApplied;
+    const appliedRes = await client.query<{ version: string }>(
+      `SELECT version FROM schema_migrations`
+    );
+    const applied = new Set(appliedRes.rows.map((r) => r.version));
+    const newlyApplied: string[] = [];
+
+    for (const mig of MIGRATIONS) {
+      if (applied.has(mig.version)) continue;
+      const sql = readSqlFile(mig.filename, mig.fallbackSql);
+      if (!sql.trim()) {
+        throw new Error(`Migration ${mig.version} (${mig.filename}) SQL is empty.`);
+      }
+
+      await client.query('BEGIN');
+      try {
+        await client.query(sql);
+        await client.query(
+          `INSERT INTO schema_migrations (version, name) VALUES ($1, $2)
+           ON CONFLICT (version) DO NOTHING`,
+          [mig.version, mig.name]
+        );
+        await client.query('COMMIT');
+        newlyApplied.push(`${mig.version}_${mig.name}`);
+        logEvent('info', 'migration_applied', {
+          version: mig.version,
+          name: mig.name,
+        });
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      }
+    }
+
+    return newlyApplied;
+  } finally {
+    await client
+      .query(`SELECT pg_advisory_unlock($1)`, [MIGRATION_ADVISORY_LOCK_ID])
+      .catch(() => {});
+  }
 }

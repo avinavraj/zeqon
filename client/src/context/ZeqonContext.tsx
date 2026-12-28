@@ -325,6 +325,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [toastMessage]);
 
   useEffect(() => {
+    if (authMode !== 'authenticated') return;
     const timer = setTimeout(() => {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -333,7 +334,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }, 220);
     return () => clearTimeout(timer);
-  }, [state]);
+  }, [state, authMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -361,8 +362,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           err && typeof err === 'object' && 'status' in err
             ? Number((err as { status: number }).status)
             : 0;
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch {
+          // ignore storage restrictions
+        }
+        setState(getInitialState());
         setAuthUser(null);
         setSquadInfo(null);
+        setLiveFriends(null);
         setAuthMode('unauthenticated');
         if (status !== 401 && status !== 403) {
           setSyncStatus('error');

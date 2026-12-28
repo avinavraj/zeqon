@@ -17,10 +17,10 @@ export function logEvent(
   meta: Record<string, unknown> = {}
 ): void {
   const payload = {
+    ...meta,
     ts: new Date().toISOString(),
     level,
     event,
-    ...meta,
   };
   const line = JSON.stringify(payload);
   if (level === 'error') {
@@ -55,7 +55,7 @@ export function requestTelemetry(
     logEvent(level, 'http_request', {
       requestId,
       method: req.method,
-      path: req.originalUrl.split('?')[0],
+      path: req.originalUrl.split('?')[0].slice(0, 200),
       status: res.statusCode,
       durationMs,
     });

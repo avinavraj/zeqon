@@ -334,6 +334,9 @@ export function deriveZeqonMetrics(opts: {
       .sort((a, b) => b.score - a.score)
       .findIndex((m) => m.isCurrentUser) + 1;
 
+  // Only award Squad #1 Crown when competing in a real squad (>= 2 members)
+  const effectiveSquadRank = activeFriends.length > 0 ? preliminaryRank : 99;
+
   const pass1 = evaluateAchievementStatuses({
     habits: syncedHabits,
     workouts: state.workouts,
@@ -344,7 +347,7 @@ export function deriveZeqonMetrics(opts: {
     todayXp: todayXpEarned,
     dailyXpTarget: state.settings.dailyXpTarget,
     detectedGapCount: detectedGaps.length,
-    squadRank: preliminaryRank,
+    squadRank: effectiveSquadRank,
     pillarCount: pillarList.length,
   });
 

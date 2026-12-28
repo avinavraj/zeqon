@@ -5,6 +5,7 @@ import { NeonRealtimeSync } from './components/realtime/NeonRealtimeSync';
 import { GlossIcon } from './components/icons/GlossIcon';
 import { ZeqonLogo } from './components/icons/ZeqonLogo';
 import { Sidebar } from './components/layout/Sidebar';
+import { ErrorPage, type ErrorCode } from './components/ui/ErrorPage';
 import { DashboardModule } from './features/dashboard/DashboardModule';
 import { ZeqonProvider, useZeqon } from './context/ZeqonContext';
 import { ModuleId } from './types/zeqon';
@@ -65,31 +66,15 @@ class ModuleErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   render() {
     if (this.state.error) {
       return (
-        <div className="neu-card rounded-2xl p-6 max-w-lg mx-auto my-8 space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zeqon-warm">
-            Module Recovery
-          </p>
-          <h2 className="font-semibold tracking-tight text-xl text-zeqon-ink">
-            Something went wrong loading this view.
-          </h2>
-          <p className="text-xs text-zeqon-muted">
-            {this.state.error.message}
-          </p>
-          <div className="flex gap-2.5 pt-2">
-            <button
-              onClick={() => this.setState({ error: null })}
-              className="neu-action px-4 py-2 rounded-xl text-xs font-semibold"
-            >
-              Retry
-            </button>
-            <button
-              onClick={() => window.location.reload()}
-              className="neu-btn px-4 py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
-            >
-              Reload App
-            </button>
-          </div>
-        </div>
+        <ErrorPage
+          code={500}
+          embedded
+          detail={this.state.error.message}
+          primaryLabel="Retry View"
+          onPrimary={() => this.setState({ error: null })}
+          secondaryLabel="Reload App"
+          onSecondary={() => window.location.reload()}
+        />
       );
     }
     return this.props.children;
@@ -219,8 +204,40 @@ export function App() {
   );
 }
 
+function getRouteErrorCode(pathname: string): ErrorCode | null {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/' || clean === '/index.html') return null;
+  if (clean === '/403' || clean === '/forbidden') return 403;
+  if (clean === '/500') return 500;
+  return 404;
+}
+
 const AppGate: React.FC = () => {
   const { authMode, toastMessage, dismissToast } = useZeqon();
+  const [routePath, setRoutePath] = useState<string>(() =>
+    typeof window === 'undefined' ? '/' : window.location.pathname
+  );
+
+  useEffect(() => {
+    const onPop = () => setRoutePath(window.location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const routeError = getRouteErrorCode(routePath);
+  if (routeError !== null) {
+    return (
+      <ErrorPage
+        code={routeError}
+        path={routePath}
+        primaryLabel="Back to Zeqon"
+        onPrimary={() => {
+          window.history.replaceState(null, '', '/');
+          setRoutePath('/');
+        }}
+      />
+    );
+  }
 
   if (authMode === 'loading') {
     return (

@@ -19,7 +19,14 @@ import { entitiesRouter } from './routes/entities';
 export const app = express();
 
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+const trustProxyHops =
+  process.env.TRUST_PROXY_HOPS !== undefined
+    ? Number(process.env.TRUST_PROXY_HOPS)
+    : 1;
+app.set(
+  'trust proxy',
+  Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1
+);
 app.use(requestTelemetry);
 app.use(securityHeaders);
 
@@ -52,20 +59,26 @@ app.use(
   })
 );
 
+let lastHealthDb = { checkedAt: 0, connected: false };
+
 app.get('/api/health', async (_req: Request, res: Response) => {
-  let dbReachable = false;
-  if (isDbConfigured()) {
-    try {
-      await query('SELECT 1');
-      dbReachable = true;
-    } catch {
-      dbReachable = false;
+  const now = Date.now();
+  if (now - lastHealthDb.checkedAt >= 5000) {
+    let dbReachable = false;
+    if (isDbConfigured()) {
+      try {
+        await query('SELECT 1');
+        dbReachable = true;
+      } catch {
+        dbReachable = false;
+      }
     }
+    lastHealthDb = { checkedAt: now, connected: dbReachable };
   }
   res.json({
     ok: true,
     database: {
-      connected: dbReachable,
+      connected: lastHealthDb.connected,
     },
     timestamp: new Date().toISOString(),
   });
@@ -96,7 +109,14 @@ app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Re
     requestId: _req.requestId,
     message: err?.message || String(err),
   });
-  res.status(err?.status || 500).json({ error: 'Internal server error.' });
+  const safeStatus =
+    typeof err?.status === 'number' &&
+    Number.isInteger(err.status) &&
+    err.status >= 400 &&
+    err.status <= 599
+      ? err.status
+      : 500;
+  res.status(safeStatus).json({ error: 'Internal server error.' });
 });
 
 export default app;

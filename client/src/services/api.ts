@@ -84,7 +84,12 @@ function readCsrfCookie(): string | null {
     if (idx <= 0) continue;
     const key = part.slice(0, idx).trim();
     if (key === 'zeqon_csrf') {
-      return decodeURIComponent(part.slice(idx + 1).trim());
+      const raw = part.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -214,10 +219,10 @@ export const workspaceApi = {
     request<{ ok: boolean }>('/api/workspace/clear', {
       method: 'POST',
     }),
-  loadDemo: (state: ZeqonState) =>
+  loadDemo: (state: ZeqonState, confirmOverwrite = false) =>
     request<{ ok: boolean; syncedAt: string }>('/api/workspace/demo', {
       method: 'POST',
-      body: { state },
+      body: { state, confirmOverwrite },
     }),
   resetProgress: () =>
     request<{ ok: boolean }>('/api/workspace/reset-progress', {
@@ -440,8 +445,6 @@ export const storageApi = {
   }) =>
     request<{
       id: string;
-      bucket: string;
-      objectKey: string;
       filename: string;
       url: string;
     }>('/api/storage/avatar', {

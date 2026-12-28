@@ -8,13 +8,34 @@ let pool: Pool | null = null;
 let schemaReady = false;
 let schemaPromise: Promise<void> | null = null;
 
+const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+export function isLocalDbUrl(raw: string | undefined): boolean {
+  const url = String(raw || '').trim();
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return LOCAL_DB_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export function formatConnectionString(raw: string | undefined): string {
   const url = String(raw || '').trim();
   if (!url) return '';
-  if (url.includes('localhost') || url.includes('127.0.0.1')) return url;
-  return url.includes('sslmode=require')
-    ? url.replace('sslmode=require', 'sslmode=verify-full')
-    : url;
+  if (isLocalDbUrl(url)) return url;
+  try {
+    const parsed = new URL(url);
+    const mode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
+    // Enforce full TLS verification for remote Postgres connections unless explicitly configured otherwise
+    if (!mode || mode === 'require' || mode === 'prefer' || mode === 'allow') {
+      parsed.searchParams.set('sslmode', 'verify-full');
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
 }
 
 export function isDbConfigured(): boolean {
@@ -43,12 +64,10 @@ export function getPool(): Pool {
   }
   if (!pool) {
     const connectionString = formatConnectionString(process.env.DATABASE_URL);
-    const isLocal =
-      connectionString.includes('localhost') ||
-      connectionString.includes('127.0.0.1');
+    const isLocal = isLocalDbUrl(connectionString);
     pool = new PgPool({
       connectionString,
-      ssl: isLocal ? false : undefined,
+      ssl: isLocal ? false : { rejectUnauthorized: true },
       max: 10,
       idleTimeoutMillis: 20000,
       connectionTimeoutMillis: 15000,
@@ -73,19 +92,22 @@ export async function ensureSchema(): Promise<void> {
           schemaReady = true;
           return;
         }
-      } catch {
-        // Fall through to ordered migrations if fast check cannot run
+      } catch (err) {
+        // Only fall through to DDL migrations on missing-relation errors
+        const code = (err as { code?: string })?.code;
+        if (code && code !== '42P01') {
+          throw err;
+        }
       }
 
       const directRaw =
         process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
       const directUrl = formatConnectionString(directRaw);
-      const isLocal =
-        directUrl.includes('localhost') || directUrl.includes('127.0.0.1');
+      const isLocal = isLocalDbUrl(directUrl);
 
       const client = new PgClient({
         connectionString: directUrl,
-        ssl: isLocal ? false : undefined,
+        ssl: isLocal ? false : { rejectUnauthorized: true },
       });
       await client.connect();
       try {

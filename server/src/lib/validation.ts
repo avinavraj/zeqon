@@ -1,33 +1,61 @@
 import { z } from 'zod';
 
 export const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{3,80}$/;
+export const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 export const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 export const MONTH_KEY_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const TIME_24H_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
+export function isValidIsoDate(value: string): boolean {
+  if (!ISO_DATE_REGEX.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export const safeIdSchema = z
+  .string()
+  .regex(SAFE_ID_REGEX)
+  .refine((v) => !RESERVED_KEYS.has(v), 'Reserved identifier not allowed.');
+
+export const isoDateSchema = z
+  .string()
+  .regex(ISO_DATE_REGEX)
+  .refine(isValidIsoDate, 'Invalid calendar date.');
+
 export function stripControlChars(input: string): string {
-  return input.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  // Strip C0, DEL, C1 controls, zero-width and Unicode bidi override chars
+  return input
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim();
 }
 
 const safeText = (min: number, max: number) =>
   z
     .string()
+    .max(max * 4 + 64)
     .transform(stripControlChars)
     .pipe(z.string().min(min).max(max));
 
 export const passwordPolicySchema = z
   .string()
-  .min(1, 'Password is required.')
-  .max(128, 'Password must be 128 characters or fewer.');
+  .min(10, 'Password must be at least 10 characters.')
+  .max(128, 'Password must be 128 characters or fewer.')
+  .refine((v) => v.trim().length >= 8, 'Password cannot be mostly whitespace.');
 
 export const signupSchema = z.object({
-  email: z.string().trim().toLowerCase().email('Please enter a valid email.').max(254),
+  email: z.string().max(254).trim().toLowerCase().email('Please enter a valid email.'),
   password: passwordPolicySchema,
   displayName: safeText(1, 60),
   handle: safeText(1, 40).optional(),
   inviteCode: z
     .string()
+    .max(16)
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{4,12}$/, 'Invalid invite code format.')
@@ -37,12 +65,12 @@ export const signupSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email('Invalid email or password.').max(254),
+  email: z.string().max(254).trim().toLowerCase().email('Invalid email or password.'),
   password: z.string().min(1).max(128),
 });
 
 export const passwordResetRequestSchema = z.object({
-  email: z.string().trim().toLowerCase().email().max(254),
+  email: z.string().max(254).trim().toLowerCase().email(),
 });
 
 export const passwordResetConfirmSchema = z.object({
@@ -57,24 +85,28 @@ export const pillarConfigSchema = z.object({
   description: safeText(0, 160).default('Custom pillar.'),
 });
 
+const pillarConfigsRecordSchema = z
+  .record(safeIdSchema, pillarConfigSchema)
+  .refine((obj) => Object.keys(obj).length <= 20, 'Maximum 20 pillars allowed.');
+
 export const habitSchema = z.object({
-  id: z.string().regex(SAFE_ID_REGEX),
+  id: safeIdSchema,
   title: safeText(1, 100),
-  pillar: z.string().regex(SAFE_ID_REGEX),
+  pillar: safeIdSchema,
   xp: z.coerce.number().int().min(0).max(500).default(25),
   targetDaysPerWeek: z.coerce.number().int().min(1).max(7).default(6),
   cue: safeText(0, 60).optional(),
   completedDates: z
-    .array(z.string().regex(ISO_DATE_REGEX))
+    .array(isoDateSchema)
     .max(730)
     .default([]),
   missedDates: z
-    .array(z.string().regex(ISO_DATE_REGEX))
+    .array(isoDateSchema)
     .max(730)
     .default([]),
-  createdAt: z.string().regex(ISO_DATE_REGEX).optional(),
+  createdAt: isoDateSchema.optional(),
   monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
-  lineageId: z.string().regex(SAFE_ID_REGEX).optional(),
+  lineageId: safeIdSchema.optional(),
 });
 
 const exerciseSchema = z.object({
@@ -140,10 +172,10 @@ export const settingsSchema = z.object({
   handle: safeText(1, 40).optional(),
   squadName: safeText(1, 50).optional(),
   theme: z.enum(['light', 'dark']).default('dark'),
-  dailyXpTarget: z.coerce.number().int().min(20).max(2000).default(240),
+  dailyXpTarget: z.coerce.number().int().min(50).max(2000).default(240),
   primaryPractice: z.enum(['calisthenics', 'yoga', 'both']).default('both'),
-  activePillars: z.array(z.string().regex(SAFE_ID_REGEX)).max(20).default([]),
-  pillarConfigs: z.record(z.string().regex(SAFE_ID_REGEX), pillarConfigSchema).default({}),
+  activePillars: z.array(safeIdSchema).max(20).default([]),
+  pillarConfigs: pillarConfigsRecordSchema.default({}),
   nudgeNotifications: z.boolean().default(true),
   compactSidebar: z.boolean().default(false),
 });
@@ -235,9 +267,9 @@ export const benchmarkPatchSchema = z.object({
 export const settingsPatchSchema = settingsSchema.partial();
 
 export const deletePillarSchema = z.object({
-  fallbackPillar: z.string().regex(SAFE_ID_REGEX),
-  activePillars: z.array(z.string().regex(SAFE_ID_REGEX)).min(1).max(20),
-  pillarConfigs: z.record(z.string().regex(SAFE_ID_REGEX), pillarConfigSchema),
+  fallbackPillar: safeIdSchema,
+  activePillars: z.array(safeIdSchema).min(1).max(20),
+  pillarConfigs: pillarConfigsRecordSchema,
 });
 
 export const workspaceSchema = z.object({
@@ -289,7 +321,7 @@ export const fileUploadSchema = z.object({
 });
 
 export function verifyBufferSignature(buffer: Buffer, contentType: string): boolean {
-  if (buffer.length < 4) return contentType === 'text/plain' || contentType === 'application/json';
+  if (buffer.length === 0) return false;
   switch (contentType) {
     case 'image/png':
       return (
@@ -327,9 +359,9 @@ export function verifyBufferSignature(buffer: Buffer, contentType: string): bool
       }
     }
     case 'text/plain': {
-      // Reject binary control bytes and raw HTML/script payloads masquerading as text
+      // Reject binary control bytes (note: always serve plain-text uploads as attachments with nosniff)
       const sample = buffer.toString('utf8');
-      return !/[\u0000-\u0008\u000E-\u001F]/.test(sample);
+      return !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(sample);
     }
     default:
       return false;

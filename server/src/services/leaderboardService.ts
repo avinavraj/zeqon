@@ -272,6 +272,8 @@ export async function buildMemberStatsForUsers(
       );
       const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
       const monthKey = h.month_key || '2026-12';
+      const monthStart = `${monthKey}-01`;
+      const monthEnd = `${monthKey}-31`;
       const lineageId = h.lineage_id || h.id;
       const lineageDates = Array.from(datesByLineage.get(lineageId) ?? completed);
       const effectiveMisses = getHabitEffectiveMissDates({
@@ -288,6 +290,7 @@ export async function buildMemberStatsForUsers(
       }
 
       for (const dt of completed) {
+        if (dt < monthStart || dt > monthEnd) continue;
         allDates.push(dt);
         habitTotalXp += FIXED_HABIT_XP;
         if (dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_XP;
@@ -482,7 +485,7 @@ export async function buildMemberStatsForUsers(
     return {
       idx,
       m,
-      squadId: squadIdByUser.get(m.id) ?? m.id,
+      squadId: squadIdByUser.get(m.id) ?? null,
       baseTotalXp,
       baseMonthlyXp,
       weeklyXp,
@@ -497,9 +500,15 @@ export async function buildMemberStatsForUsers(
     };
   });
 
-  // Pass 2: determine each squad's top non-crown XP leader for Squad #1 Crown
+  // Pass 2: determine each real squad's (>= 2 members) top non-crown XP leader for Squad #1 Crown
+  const squadMemberCounts = new Map<string, number>();
   const squadTopXp = new Map<string, number>();
   for (const c of computed) {
+    if (!c.squadId) continue;
+    squadMemberCounts.set(
+      c.squadId,
+      (squadMemberCounts.get(c.squadId) ?? 0) + 1
+    );
     if (c.baseTotalXp <= 0) continue;
     const prev = squadTopXp.get(c.squadId);
     if (prev === undefined || c.nonCrownXp > prev) {
@@ -508,8 +517,14 @@ export async function buildMemberStatsForUsers(
   }
 
   return computed.map((c) => {
+    const isRealSquad = Boolean(
+      c.squadId && (squadMemberCounts.get(c.squadId) ?? 0) >= 2
+    );
     const crownBonus =
-      c.baseTotalXp > 0 && squadTopXp.get(c.squadId) === c.nonCrownXp
+      isRealSquad &&
+      c.squadId &&
+      c.baseTotalXp > 0 &&
+      squadTopXp.get(c.squadId) === c.nonCrownXp
         ? SQUAD_CROWN_BONUS_XP
         : 0;
     const achievementBonusXp =
