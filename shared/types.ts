@@ -46,12 +46,19 @@ export interface Habit {
   cue?: string;
 }
 
+export interface ExerciseSetEntry {
+  value: number;
+  weightKg?: number;
+  completed: boolean;
+}
+
 export interface ExerciseEntry {
   id: string;
   name: string;
   sets: number;
   amount: number;
   unit: 'reps' | 'sec' | 'min';
+  setEntries?: ExerciseSetEntry[];
 }
 
 export interface WorkoutSession {

@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AuthThemeMode, useZeqon } from '../../app/providers/ZeqonContext';
+import {
+  AuthThemeMode,
+  useZeqonActions,
+  useZeqonData,
+} from '../../app/providers/ZeqonContext';
 import { navigateSpa } from '../../app/routes';
 import { ApiError } from '../../lib/api';
 import { GlossIcon } from '../../components/icons/GlossIcon';
@@ -23,12 +27,8 @@ function getInitialInviteFromUrl(): string {
 }
 
 export const AuthPage: React.FC = () => {
-  const {
-    authThemeMode,
-    setAuthThemeMode,
-    loginAccount,
-    signupAccount,
-  } = useZeqon();
+  const { authThemeMode } = useZeqonData();
+  const { setAuthThemeMode, loginAccount, signupAccount } = useZeqonActions();
 
   const [inviteCode, setInviteCode] = useState<string>(getInitialInviteFromUrl);
   const [tab, setTab] = useState<TabMode>(() =>
@@ -369,12 +369,18 @@ export const AuthPage: React.FC = () => {
 
               {tab === 'signup' && (
                 <div>
-                  <label className="block text-[11px] font-medium text-zeqon-muted mb-1">
+                  <label
+                    htmlFor="auth-invite-code"
+                    className="block text-[11px] font-medium text-zeqon-muted mb-1"
+                  >
                     Squad invite code{' '}
                     <span className="text-zeqon-subtle">(optional)</span>
                   </label>
                   <input
+                    id="auth-invite-code"
+                    name="inviteCode"
                     type="text"
+                    autoComplete="off"
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                     maxLength={12}

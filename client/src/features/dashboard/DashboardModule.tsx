@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useZeqon } from '../../app/providers/ZeqonContext';
+import {
+  useZeqonActions,
+  useZeqonData,
+} from '../../app/providers/ZeqonContext';
 import { getPublicProfilePath, navigateSpa } from '../../app/routes';
 import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import { DistributionPieChart } from './DashboardCharts';
@@ -24,13 +27,15 @@ export const DashboardModule: React.FC<{
     detectedGaps,
     pillarScores,
     squadInfo,
+  } = useZeqonData();
+  const {
     joinSquadByCode,
     createSquad,
     leaveSquad,
     toggleTodo,
     addTodo,
     refreshSquad,
-  } = useZeqon();
+  } = useZeqonActions();
 
   useEffect(() => {
     void refreshSquad();

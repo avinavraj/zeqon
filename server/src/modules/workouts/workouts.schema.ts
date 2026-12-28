@@ -5,6 +5,12 @@ import {
   safeText,
 } from '../../lib/validationHelpers';
 
+const exerciseSetSchema = z.object({
+  value: z.coerce.number().int().min(0).max(2000),
+  weightKg: z.coerce.number().min(0).max(500).optional(),
+  completed: z.boolean(),
+});
+
 const exerciseSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   name: safeText(1, 80),
@@ -13,6 +19,7 @@ const exerciseSchema = z.object({
   reps: z.coerce.number().int().min(1).max(2000).optional(),
   weightKg: z.coerce.number().min(0).max(500).optional(),
   unit: z.enum(['reps', 'sec', 'min', 'kg']).default('reps'),
+  setEntries: z.array(exerciseSetSchema).max(30).optional(),
 });
 
 export const workoutSchema = z.object({

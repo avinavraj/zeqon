@@ -37,6 +37,8 @@ export interface PersonalBest {
   unit: ExerciseEntry['unit'];
   category: WorkoutSession['category'];
   dateISO: string;
+  bestWeightKg?: number;
+  estimated1Rm?: number;
 }
 
 export interface DerivedZeqonMetrics {
@@ -251,24 +253,66 @@ export function deriveZeqonMetrics(opts: {
   for (const wo of chronoWorkouts) {
     for (const ex of wo.exercises) {
       const clean = ex.name.trim();
-      if (!clean || ex.amount <= 0) continue;
+      if (!clean) continue;
+
+      let candidateAmount = 0;
+      let candidateWeightKg: number | undefined;
+      let candidate1Rm: number | undefined;
+
+      if (ex.setEntries && ex.setEntries.length > 0) {
+        const doneSets = ex.setEntries.filter(
+          (s) => s.completed && s.value > 0
+        );
+        if (doneSets.length === 0) continue;
+        for (const s of doneSets) {
+          if (s.value > candidateAmount) candidateAmount = s.value;
+          const load = typeof s.weightKg === 'number' && s.weightKg > 0 ? s.weightKg : 0;
+          if (load > 0) {
+            if (candidateWeightKg === undefined || load > candidateWeightKg) {
+              candidateWeightKg = load;
+            }
+            if (ex.unit === 'reps') {
+              // Epley 1RM formula: load * (1 + reps / 30)
+              const e1rm = Math.round(load * (1 + s.value / 30) * 10) / 10;
+              if (candidate1Rm === undefined || e1rm > candidate1Rm) {
+                candidate1Rm = e1rm;
+              }
+            }
+          }
+        }
+      } else {
+        if (ex.amount <= 0) continue;
+        candidateAmount = ex.amount;
+      }
+
       const mapKey = `${clean.toLowerCase()}::${ex.unit}`;
       const prevBest = bestMap.get(mapKey);
-      if (!prevBest || ex.amount > prevBest.bestAmount) {
+      const isBetter =
+        !prevBest ||
+        (candidate1Rm !== undefined
+          ? prevBest.estimated1Rm === undefined ||
+            candidate1Rm > prevBest.estimated1Rm
+          : prevBest.estimated1Rm === undefined &&
+            candidateAmount > prevBest.bestAmount);
+
+      if (isBetter) {
         if (prevBest) prIds.push(ex.id);
         bestMap.set(mapKey, {
           key: mapKey,
           name: clean,
-          bestAmount: ex.amount,
+          bestAmount: candidateAmount,
           unit: ex.unit,
           category: wo.category,
           dateISO: wo.dateISO,
+          bestWeightKg: candidateWeightKg,
+          estimated1Rm: candidate1Rm,
         });
       }
     }
   }
   const personalBests = Array.from(bestMap.values()).sort(
-    (a, b) => b.bestAmount - a.bestAmount
+    (a, b) =>
+      (b.estimated1Rm ?? b.bestAmount) - (a.estimated1Rm ?? a.bestAmount)
   );
 
   const pillarScores = computePillarScores({

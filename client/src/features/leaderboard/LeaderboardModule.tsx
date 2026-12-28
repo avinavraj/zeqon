@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
+import {
+  getRankTitle,
+  useZeqonActions,
+  useZeqonData,
+} from '../../app/providers/ZeqonContext';
 import { getPublicProfilePath, navigateSpa } from '../../app/routes';
 import { workspaceApi } from '../../lib/api';
 import { SquadMember } from '../../types/zeqon';
@@ -22,14 +26,16 @@ export const LeaderboardModule: React.FC = () => {
     pillarList,
     squadLeaderboard,
     currentUserMember,
-    nudgeFriend,
     squadInfo,
+  } = useZeqonData();
+  const {
+    nudgeFriend,
     joinSquadByCode,
     createSquad,
     leaveSquad,
     rotateSquadInvite,
     refreshSquad,
-  } = useZeqon();
+  } = useZeqonActions();
 
   const [scope, setScope] = useState<LeaderboardScope>('squad');
   const [sortMode, setSortMode] = useState<SortMode>('monthlyXp');

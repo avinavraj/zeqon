@@ -8,7 +8,8 @@ import {
 import {
   FIXED_GOAL_XP,
   FIXED_MILESTONE_XP,
-  useZeqon,
+  useZeqonActions,
+  useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { Goal, GoalMilestone, LifePillar } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
@@ -16,14 +17,8 @@ import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 
 export const GoalsModule: React.FC = () => {
-  const {
-    state,
-    pillarList,
-    toggleMilestone,
-    addGoal,
-    updateGoal,
-    deleteGoal,
-  } = useZeqon();
+  const { state, pillarList } = useZeqonData();
+  const { toggleMilestone, addGoal, updateGoal, deleteGoal } = useZeqonActions();
   const currentMonthKey = useMemo(() => toMonthKey(), []);
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const [showForm, setShowForm] = useState(false);
