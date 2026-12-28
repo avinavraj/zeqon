@@ -239,7 +239,8 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                 <p>
                   <strong className="text-zeqon-ink">We do not sell your data,</strong>{' '}
                   do not run third-party advertising networks, and do not embed ad
-                  tracking pixels.
+                  tracking pixels. We use cookieless, aggregated Vercel Web Analytics
+                  to measure anonymous page views and performance.
                 </p>
               </Section>
 
@@ -306,9 +307,11 @@ export const LegalPage: React.FC<LegalPageProps> = ({
             <div className="space-y-5">
               <Section title="1. Strictly Essential Cookies Only">
                 <p>
-                  Zeqon uses <strong className="text-zeqon-ink">no advertising, analytics, or third-party tracking cookies.</strong>{' '}
-                  We only store the minimal cookies and browser entries required to
-                  keep you signed in safely and preserve your preferences:
+                  Zeqon uses <strong className="text-zeqon-ink">no advertising or cross-site tracking cookies.</strong>{' '}
+                  Anonymous page-view analytics are collected without cookies via
+                  Vercel Web Analytics. We only store the minimal cookies and browser
+                  entries required to keep you signed in safely and preserve your
+                  preferences:
                 </p>
                 <ul className="list-disc pl-5 space-y-1">
                   <li>

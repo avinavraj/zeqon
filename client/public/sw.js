@@ -31,8 +31,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache API, realtime, or cross-origin requests
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  // Never cache API, analytics, realtime, or cross-origin requests
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/_vercel/')
+  ) {
     return;
   }
 

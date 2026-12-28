@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { GlossIcon } from '../components/icons/GlossIcon';
 import { ZeqonLogo } from '../components/icons/ZeqonLogo';
 import { CommandPalette } from '../components/layout/CommandPalette';
@@ -183,6 +184,7 @@ export function App() {
   return (
     <ZeqonProvider>
       <AppGate />
+      <Analytics />
     </ZeqonProvider>
   );
 }
