@@ -6,6 +6,7 @@ import type {
   Habit,
   PillarConfig,
   SelfGapBenchmark,
+  SocialLink,
   SquadMember,
   TodoHorizon,
   TodoItem,
@@ -13,6 +14,41 @@ import type {
   WorkoutSession,
   ZeqonState,
 } from '../types/zeqon';
+
+export interface PublicDailyActivity {
+  dateKey: string;
+  habitCount: number;
+  workoutCount: number;
+  xp: number;
+}
+
+export interface PublicProfileResponse {
+  id: string;
+  displayName: string;
+  handle: string;
+  avatarUrl: string | null;
+  bio: string;
+  socialLinks: SocialLink[];
+  squadName: string | null;
+  joinedAt: string;
+  isCurrentUser: boolean;
+  totalXp: number;
+  monthlyXp: number;
+  weeklyXp: number;
+  streakDays: number;
+  habitRatePct: number;
+  pillarScores: Record<string, number>;
+  dailyActivity: PublicDailyActivity[];
+  unlockedTrophies: Array<{
+    id: string;
+    title: string;
+    description: string;
+    rarity: 'Common' | 'Rare' | 'Epic' | 'Apex';
+    category: string;
+    xpBonus: number;
+  }>;
+  totalTrophyCount: number;
+}
 
 export interface AuthUser {
   id: string;
@@ -512,4 +548,13 @@ export const realtimeApi = {
     }>('/api/realtime/habits/live', {
       method: 'POST',
     }),
+};
+
+export const profileApi = {
+  getByHandle: (handle: string) => {
+    const clean = handle.trim().replace(/^@+/, '').toLowerCase();
+    return request<PublicProfileResponse>(
+      `/api/profile/${encodeURIComponent(clean)}`
+    );
+  },
 };

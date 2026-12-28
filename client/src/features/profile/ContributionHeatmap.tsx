@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { useZeqonData } from '../../app/providers/ZeqonContext';
+import type { PublicDailyActivity } from '../../lib/api';
+
+interface ContributionHeatmapProps {
+  /** Optional anonymized activity feed when viewing another user's public profile */
+  externalActivity?: PublicDailyActivity[];
+}
 
 type ActivityFilter = 'all' | 'habits' | 'workouts';
 type RangeMode = '6m' | '12m';
@@ -81,7 +87,9 @@ const LEVEL_STYLES: Record<0 | 1 | 2 | 3 | 4, React.CSSProperties> = {
   4: { backgroundColor: 'var(--accent-primary)', opacity: 1 },
 };
 
-export const ContributionHeatmap: React.FC = () => {
+export const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
+  externalActivity,
+}) => {
   const { state } = useZeqonData();
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const [range, setRange] = useState<RangeMode>('6m');
@@ -91,22 +99,41 @@ export const ContributionHeatmap: React.FC = () => {
 
   const { weeks, monthLabels, stats, byDate } = useMemo(() => {
     const habitMap = new Map<string, { count: number; xp: number }>();
-    for (const h of state.habits) {
-      for (const dt of h.completedDates ?? []) {
-        const cur = habitMap.get(dt) ?? { count: 0, xp: 0 };
-        cur.count += 1;
-        cur.xp += h.xp;
-        habitMap.set(dt, cur);
-      }
-    }
-
     const workoutMap = new Map<string, { count: number; xp: number; titles: string[] }>();
-    for (const w of state.workouts) {
-      const cur = workoutMap.get(w.dateISO) ?? { count: 0, xp: 0, titles: [] };
-      cur.count += 1;
-      cur.xp += w.xpEarned;
-      cur.titles.push(w.title);
-      workoutMap.set(w.dateISO, cur);
+
+    if (externalActivity) {
+      for (const entry of externalActivity) {
+        if (entry.habitCount > 0) {
+          habitMap.set(entry.dateKey, {
+            count: entry.habitCount,
+            xp: entry.habitCount * 25,
+          });
+        }
+        if (entry.workoutCount > 0) {
+          workoutMap.set(entry.dateKey, {
+            count: entry.workoutCount,
+            xp: Math.max(0, entry.xp - entry.habitCount * 25),
+            titles: [],
+          });
+        }
+      }
+    } else {
+      for (const h of state.habits) {
+        for (const dt of h.completedDates ?? []) {
+          const cur = habitMap.get(dt) ?? { count: 0, xp: 0 };
+          cur.count += 1;
+          cur.xp += h.xp;
+          habitMap.set(dt, cur);
+        }
+      }
+
+      for (const w of state.workouts) {
+        const cur = workoutMap.get(w.dateISO) ?? { count: 0, xp: 0, titles: [] };
+        cur.count += 1;
+        cur.xp += w.xpEarned;
+        cur.titles.push(w.title);
+        workoutMap.set(w.dateISO, cur);
+      }
     }
 
     const totalWeeks = range === '6m' ? 26 : 52;
@@ -208,7 +235,7 @@ export const ContributionHeatmap: React.FC = () => {
         longestStreak: computeLongestStreak(activeDates),
       },
     };
-  }, [state.habits, state.workouts, filter, range, todayKey]);
+  }, [externalActivity, state.habits, state.workouts, filter, range, todayKey]);
 
   const inspected = selectedKey ? byDate.get(selectedKey) : byDate.get(todayKey);
 
@@ -388,8 +415,10 @@ export const ContributionHeatmap: React.FC = () => {
                   <span className="text-zeqon-subtle">•</span>
                   <span className="truncate max-w-[260px]">
                     {inspected.workoutCount}{' '}
-                    {inspected.workoutCount === 1 ? 'session' : 'sessions'} (
-                    {inspected.workoutTitles.join(', ')})
+                    {inspected.workoutCount === 1 ? 'session' : 'sessions'}
+                    {inspected.workoutTitles.length > 0
+                      ? ` (${inspected.workoutTitles.join(', ')})`
+                      : ''}
                   </span>
                 </>
               )}

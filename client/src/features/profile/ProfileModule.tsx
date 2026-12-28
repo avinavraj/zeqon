@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
+import { getPublicProfilePath } from '../../app/routes';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 import type { ModuleId } from '../../types/zeqon';
@@ -29,6 +30,21 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
 
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [editingBio, setEditingBio] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleCopyProfileLink = async () => {
+    const myHandle = state.settings.handle || authUser?.handle;
+    if (!myHandle || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}${getPublicProfilePath(myHandle)}`
+      );
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // clipboard blocked
+    }
+  };
 
   const bio = state.settings.bio ?? '';
   const socialLinks = (state.settings.socialLinks ?? []).filter((l) =>
@@ -70,6 +86,13 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
         subtitle="Your consistency heatmap, trophies, rank progression, and account controls."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyProfileLink}
+              className="neu-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-zeqon-ink"
+            >
+              {copiedLink ? 'Link Copied!' : 'Share Link'}
+            </button>
             <button
               type="button"
               onClick={() => onNavigate('settings')}

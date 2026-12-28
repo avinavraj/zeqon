@@ -49,9 +49,37 @@ export function getLegalPage(pathname: string): LegalDocId | null {
   return LEGAL_PATHS[normalizePathname(pathname)] ?? null;
 }
 
+export const PUBLIC_PROFILE_PREFIX = '/u/';
+
+export function getPublicProfileHandle(pathname: string): string | null {
+  const clean = normalizePathname(pathname);
+  if (!clean.startsWith(PUBLIC_PROFILE_PREFIX)) return null;
+  const raw = clean.slice(PUBLIC_PROFILE_PREFIX.length);
+  if (!raw || raw.includes('/')) return null;
+  const decoded = (() => {
+    try {
+      return decodeURIComponent(raw).replace(/^@+/, '').toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
+  return /^[a-z0-9._-]{1,36}$/.test(decoded) ? decoded : null;
+}
+
+export function getPublicProfilePath(handle: string): string {
+  const clean = handle.trim().replace(/^@+/, '').toLowerCase();
+  return `${PUBLIC_PROFILE_PREFIX}${encodeURIComponent(clean)}`;
+}
+
 export function getRouteErrorCode(pathname: string): ErrorCode | null {
   const clean = normalizePathname(pathname);
-  if (clean in PATH_TO_MODULE || clean in LEGAL_PATHS) return null;
+  if (
+    clean in PATH_TO_MODULE ||
+    clean in LEGAL_PATHS ||
+    getPublicProfileHandle(clean) !== null
+  ) {
+    return null;
+  }
   if (clean === '/403' || clean === '/forbidden') return 403;
   if (clean === '/500') return 500;
   return 404;

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useZeqon } from '../../app/providers/ZeqonContext';
+import { getPublicProfilePath, navigateSpa } from '../../app/routes';
 import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import { DistributionPieChart } from './DashboardCharts';
 import { GlossIcon } from '../../components/icons/GlossIcon';
@@ -396,9 +397,14 @@ export const DashboardModule: React.FC<{
               {squadLeaderboard.map((member, index) => {
                 const isMe = member.isCurrentUser;
                 return (
-                  <div
+                  <button
                     key={member.id}
-                    className={`flex items-center justify-between px-3 py-2 rounded-xl transition-colors duration-75 ${isMe ? 'neu-highlight' : 'neu-inset'
+                    type="button"
+                    onClick={() =>
+                      navigateSpa(isMe ? '/profile' : getPublicProfilePath(member.handle))
+                    }
+                    title={`View ${member.name}'s profile`}
+                    className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-xl transition-[colors,opacity] duration-75 hover:opacity-95 ${isMe ? 'neu-highlight' : 'neu-inset'
                       }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -458,7 +464,7 @@ export const DashboardModule: React.FC<{
                     >
                       {member.totalXp.toLocaleString()} XP
                     </span>
-                  </div>
+                  </button>
                 );
               })}
 

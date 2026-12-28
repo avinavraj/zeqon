@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
+import { getPublicProfilePath, navigateSpa } from '../../app/routes';
 import { workspaceApi } from '../../lib/api';
 import { SquadMember } from '../../types/zeqon';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
@@ -246,7 +247,16 @@ export const LeaderboardModule: React.FC = () => {
                   }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigateSpa(
+                        isMe ? '/profile' : getPublicProfilePath(member.handle)
+                      )
+                    }
+                    title={`View ${member.name}'s profile`}
+                    className="flex items-center gap-3 min-w-0 text-left hover:opacity-85 transition-opacity"
+                  >
                     <div
                       className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0 tabular-nums ${isMe
                         ? 'bg-white/15 text-white'
@@ -305,7 +315,7 @@ export const LeaderboardModule: React.FC = () => {
                         {member.lastAction}
                       </p>
                     </div>
-                  </div>
+                  </button>
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 flex-shrink-0">
                     <div className="text-left sm:text-right">

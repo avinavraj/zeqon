@@ -15,6 +15,7 @@ import { ZeqonProvider, useZeqon, useZeqonStatus } from './providers/ZeqonContex
 import {
   getLegalPage,
   getModuleFromPath,
+  getPublicProfileHandle,
   getRouteErrorCode,
   MODULE_PATHS,
   navigateSpa,
@@ -50,6 +51,11 @@ const ProfileModule = lazy(() =>
     default: m.ProfileModule,
   }))
 );
+const PublicProfileView = lazy(() =>
+  import('../features/profile').then((m) => ({
+    default: m.PublicProfileView,
+  }))
+);
 const SettingsModule = lazy(() =>
   import('../features/settings').then((m) => ({
     default: m.SettingsModule,
@@ -77,9 +83,11 @@ const ToastBanner: React.FC = () => {
 };
 
 const ZeqonShell: React.FC = () => {
-  const [activeModule, setActiveModule] = useState<ModuleId>(() =>
-    typeof window === 'undefined' ? 'dashboard' : getModuleFromPath(window.location.pathname)
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window === 'undefined' ? '/' : window.location.pathname
   );
+  const activeModule = getModuleFromPath(pathname);
+  const publicProfileHandle = getPublicProfileHandle(pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -88,7 +96,7 @@ const ZeqonShell: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const onPop = () => setActiveModule(getModuleFromPath(window.location.pathname));
+    const onPop = () => setPathname(window.location.pathname);
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -108,6 +116,18 @@ const ZeqonShell: React.FC = () => {
   }, []);
 
   const renderModule = () => {
+    if (publicProfileHandle) {
+      return (
+        <PublicProfileView
+          handle={publicProfileHandle}
+          onBack={() => {
+            if (window.history.length > 1) window.history.back();
+            else navigateSpa('/leaderboard');
+          }}
+          onOpenOwnProfile={() => navigateSpa('/profile')}
+        />
+      );
+    }
     switch (activeModule) {
       case 'dashboard':
         return <DashboardModule onNavigate={navigateTo} />;
@@ -161,7 +181,7 @@ const ZeqonShell: React.FC = () => {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1220px] w-full mx-auto">
-          <ModuleErrorBoundary resetKey={activeModule}>
+          <ModuleErrorBoundary resetKey={publicProfileHandle ? `u-${publicProfileHandle}` : activeModule}>
             <Suspense
               fallback={
                 <div className="min-h-[320px] flex items-center justify-center">
@@ -169,7 +189,10 @@ const ZeqonShell: React.FC = () => {
                 </div>
               }
             >
-              <div key={activeModule} className="animate-enter">
+              <div
+                key={publicProfileHandle ? `u-${publicProfileHandle}` : activeModule}
+                className="animate-enter"
+              >
                 {renderModule()}
               </div>
             </Suspense>
