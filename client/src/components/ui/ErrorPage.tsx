@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { classifyUiError, generateErrorRef } from '../../lib/errorCodes';
 import { GlossIcon } from '../icons/GlossIcon';
 import { ZeqonLogo } from '../icons/ZeqonLogo';
 
@@ -8,6 +9,7 @@ interface ErrorPageProps {
   code: ErrorCode;
   path?: string;
   detail?: string;
+  error?: Error | null;
   embedded?: boolean;
   onPrimary?: () => void;
   primaryLabel?: string;
@@ -15,53 +17,63 @@ interface ErrorPageProps {
   secondaryLabel?: string;
 }
 
-const ERROR_COPY: Record<
-  ErrorCode,
-  {
-    eyebrow: string;
-    title: string;
-    description: string;
-    toneVar: string;
-    toneRgb: string;
-  }
-> = {
-  404: {
-    eyebrow: 'Route Offline',
-    title: 'Page not found',
-    description:
-      'This coordinate does not exist or has been relocated. Your tracked data is untouched.',
-    toneVar: 'var(--accent-primary)',
-    toneRgb: 'var(--accent-primary-rgb)',
-  },
-  403: {
-    eyebrow: 'Clearance Required',
-    title: 'Access restricted',
-    description:
-      'You do not have permission to open this resource. Sign in with an authorized account or return home.',
-    toneVar: 'var(--accent-secondary)',
-    toneRgb: 'var(--accent-secondary-rgb)',
-  },
-  500: {
-    eyebrow: 'View Interrupted',
-    title: 'Something went wrong',
-    description:
-      'An unexpected error interrupted this screen. Your saved progress remains safe on the server.',
-    toneVar: 'var(--accent-secondary)',
-    toneRgb: 'var(--accent-secondary-rgb)',
-  },
-};
-
 export const ErrorPage: React.FC<ErrorPageProps> = ({
   code,
   path,
   detail,
+  error,
   embedded = false,
   onPrimary,
   primaryLabel,
   onSecondary,
   secondaryLabel,
 }) => {
-  const copy = ERROR_COPY[code];
+  const [copied, setCopied] = useState(false);
+
+  const info = useMemo(
+    () => classifyUiError(code, error, detail),
+    [code, error, detail]
+  );
+
+  const { errorRef, timestamp } = useMemo(
+    () => ({
+      errorRef: generateErrorRef(),
+      timestamp: new Date().toISOString(),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [info.supportCode, path, detail]
+  );
+
+  const toneVar =
+    code === 404 || info.isStaleChunk
+      ? 'var(--accent-primary)'
+      : 'var(--accent-secondary)';
+  const toneRgb =
+    code === 404 || info.isStaleChunk
+      ? 'var(--accent-primary-rgb)'
+      : 'var(--accent-secondary-rgb)';
+
+  const resolvedPath =
+    path || (typeof window !== 'undefined' ? window.location.pathname : '/');
+
+  const handleCopyReport = async () => {
+    const report = [
+      `Code: ${info.supportCode}`,
+      `Ref: ${errorRef}`,
+      `HTTP: ${code}`,
+      `View: ${resolvedPath}`,
+      `Time: ${timestamp}`,
+      `Online: ${typeof navigator !== 'undefined' ? String(navigator.onLine) : 'unknown'}`,
+      `Summary: ${info.summary}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard blocked in restricted context
+    }
+  };
 
   const handlePrimary = () => {
     if (onPrimary) {
@@ -91,18 +103,18 @@ export const ErrorPage: React.FC<ErrorPageProps> = ({
   return (
     <div
       className={`${
-        embedded ? 'py-12 px-2' : 'min-h-screen p-5 sm:p-8 bg-zeqon-base'
+        embedded ? 'py-10 px-2' : 'min-h-screen p-5 sm:p-8 bg-zeqon-base'
       } w-full text-zeqon-ink flex items-center justify-center`}
     >
       <div className="w-full max-w-lg neu-card rounded-3xl p-7 sm:p-9 animate-enter">
-        {/* Top brand + telemetry status pill */}
-        <div className="flex items-center justify-between gap-3 pb-6 border-b border-black/[0.06] dark:border-white/[0.06]">
+        {/* Top brand + status pill */}
+        <div className="flex items-center justify-between gap-3 pb-5 border-b border-black/[0.06] dark:border-white/[0.06]">
           <div className="flex items-center gap-2.5">
             <span
               className="w-8 h-8 rounded-xl flex items-center justify-center"
               style={{
-                backgroundColor: `rgba(${copy.toneRgb}, 0.12)`,
-                boxShadow: `inset 0 0 0 1px rgba(${copy.toneRgb}, 0.28)`,
+                backgroundColor: `rgba(${toneRgb}, 0.12)`,
+                boxShadow: `inset 0 0 0 1px rgba(${toneRgb}, 0.28)`,
               }}
             >
               <ZeqonLogo size={17} className="text-zeqon-ink" />
@@ -118,52 +130,72 @@ export const ErrorPage: React.FC<ErrorPageProps> = ({
           </div>
 
           <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold uppercase tracking-[0.14em]"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold uppercase tracking-[0.12em]"
             style={{
-              backgroundColor: `rgba(${copy.toneRgb}, 0.1)`,
-              color: copy.toneVar,
-              boxShadow: `inset 0 0 0 1px rgba(${copy.toneRgb}, 0.26)`,
+              backgroundColor: `rgba(${toneRgb}, 0.1)`,
+              color: toneVar,
+              boxShadow: `inset 0 0 0 1px rgba(${toneRgb}, 0.26)`,
             }}
           >
             <span
               className="w-1.5 h-1.5 rounded-full"
-              style={{ backgroundColor: copy.toneVar }}
+              style={{ backgroundColor: toneVar }}
             />
-            HTTP {code}
+            {info.supportCode}
           </span>
         </div>
 
-        {/* Oversized tabular status numeral + copy */}
-        <div className="py-7">
+        {/* Status heading + description */}
+        <div className="py-6 space-y-4">
           <div className="flex items-baseline gap-4">
             <span
-              className="font-mono font-bold text-6xl sm:text-7xl leading-none tracking-[-0.04em] tabular-nums select-none"
-              style={{ color: copy.toneVar }}
+              className="font-mono font-bold text-5xl sm:text-6xl leading-none tracking-[-0.04em] tabular-nums select-none"
+              style={{ color: toneVar }}
             >
               {code}
             </span>
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zeqon-subtle">
-                {copy.eyebrow}
+                {info.eyebrow}
               </p>
               <h1 className="font-serif font-medium text-2xl sm:text-[26px] leading-tight tracking-tight text-zeqon-ink mt-0.5">
-                {copy.title}
+                {info.title}
               </h1>
             </div>
           </div>
 
-          <p className="text-[13px] text-zeqon-muted leading-relaxed mt-5">
-            {copy.description}
+          <p className="text-[13px] text-zeqon-muted leading-relaxed">
+            {info.description}
           </p>
 
-          {(path || detail) && (
-            <div className="mt-4 neu-inset rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] font-mono text-zeqon-subtle">
-              <span className="truncate">{detail || path}</span>
-              <span className="uppercase tracking-wider opacity-60 flex-shrink-0">
-                {code === 404 ? 'unmapped' : code === 403 ? 'denied' : 'halted'}
+          {/* Structured Support Diagnostic Box */}
+          <div className="neu-inset rounded-2xl p-3.5 space-y-2 text-[11px] font-mono">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-zeqon-ink font-semibold">
+                {info.supportCode}
+              </span>
+              <span className="text-zeqon-subtle tabular-nums">
+                Ref: {errorRef}
               </span>
             </div>
-          )}
+            <div className="text-zeqon-muted break-words leading-relaxed">
+              {info.summary}
+            </div>
+            <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] text-zeqon-subtle">
+              <span className="truncate max-w-[240px]">
+                View: {resolvedPath}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyReport}
+                className="font-sans font-semibold text-zeqon-accent hover:underline"
+              >
+                {copied ? 'Copied report!' : 'Copy Support Report'}
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-zeqon-subtle">{info.hint}</p>
         </div>
 
         {/* Actions */}
