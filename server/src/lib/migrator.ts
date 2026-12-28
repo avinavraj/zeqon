@@ -109,10 +109,19 @@ export const MIGRATIONS: MigrationDef[] = [
       ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS timezone TEXT;
     `,
   },
+  {
+    version: '006',
+    name: 'profile_bio_links',
+    filename: '006_profile_bio_links.sql',
+    fallbackSql: `
+      ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS bio TEXT;
+      ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS social_links JSONB NOT NULL DEFAULT '[]'::jsonb;
+    `,
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION =
-  MIGRATIONS[MIGRATIONS.length - 1]?.version ?? '005';
+  MIGRATIONS[MIGRATIONS.length - 1]?.version ?? '006';
 
 export async function isSchemaAtLatest(pool: Pool): Promise<boolean> {
   const res = await pool.query<{ latest_applied: boolean }>(

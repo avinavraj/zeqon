@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS user_settings (
   nudge_notifications BOOLEAN NOT NULL DEFAULT TRUE,
   compact_sidebar BOOLEAN NOT NULL DEFAULT FALSE,
   timezone TEXT,
+  bio TEXT,
+  social_links JSONB NOT NULL DEFAULT '[]'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

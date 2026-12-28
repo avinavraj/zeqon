@@ -23,6 +23,8 @@ export async function patchSettingsEntity(
     nudge_notifications: boolean;
     compact_sidebar: boolean;
     timezone: string | null;
+    bio: string | null;
+    social_links: Array<{ label: string; url: string }> | null;
   }>(`SELECT * FROM user_settings WHERE user_id = $1 LIMIT 1`, [uid]);
   const cur = existing.rows[0];
 
@@ -69,8 +71,9 @@ export async function patchSettingsEntity(
   await query(
     `INSERT INTO user_settings (
        user_id, theme, daily_xp_target, primary_practice,
-       active_pillars, pillar_configs, nudge_notifications, compact_sidebar, timezone, updated_at
-     ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,NOW())
+       active_pillars, pillar_configs, nudge_notifications, compact_sidebar,
+       timezone, bio, social_links, updated_at
+     ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11::jsonb,NOW())
      ON CONFLICT (user_id) DO UPDATE SET
        theme = EXCLUDED.theme,
        daily_xp_target = EXCLUDED.daily_xp_target,
@@ -80,6 +83,8 @@ export async function patchSettingsEntity(
        nudge_notifications = EXCLUDED.nudge_notifications,
        compact_sidebar = EXCLUDED.compact_sidebar,
        timezone = EXCLUDED.timezone,
+       bio = EXCLUDED.bio,
+       social_links = EXCLUDED.social_links,
        updated_at = NOW()`,
     [
       uid,
@@ -91,6 +96,14 @@ export async function patchSettingsEntity(
       patch.nudgeNotifications ?? cur?.nudge_notifications ?? true,
       patch.compactSidebar ?? cur?.compact_sidebar ?? false,
       patch.timezone ?? cur?.timezone ?? null,
+      patch.bio !== undefined ? patch.bio : cur?.bio ?? null,
+      JSON.stringify(
+        patch.socialLinks !== undefined
+          ? patch.socialLinks
+          : Array.isArray(cur?.social_links)
+            ? cur.social_links
+            : []
+      ),
     ]
   );
   serverCache.invalidatePrefix('leaderboard:');

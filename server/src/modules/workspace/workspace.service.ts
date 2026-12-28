@@ -50,6 +50,8 @@ export async function loadWorkspace(uid: string) {
       nudge_notifications: boolean;
       compact_sidebar: boolean;
       timezone: string | null;
+      bio: string | null;
+      social_links: Array<{ label: string; url: string }> | null;
     }>('SELECT * FROM user_settings WHERE user_id = $1', [uid]),
     query<{
       id: string;
@@ -309,6 +311,10 @@ export async function loadWorkspace(uid: string) {
         nudgeNotifications: setRow?.nudge_notifications ?? true,
         compactSidebar: setRow?.compact_sidebar ?? false,
         timezone: setRow?.timezone || undefined,
+        bio: setRow?.bio ?? undefined,
+        socialLinks: Array.isArray(setRow?.social_links)
+          ? setRow.social_links
+          : [],
       },
     },
   };

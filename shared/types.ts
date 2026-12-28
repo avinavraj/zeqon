@@ -172,6 +172,11 @@ export interface PillarConfig {
   description: string;
 }
 
+export interface SocialLink {
+  label: string;
+  url: string;
+}
+
 export interface UserSettings {
   displayName: string;
   handle: string;
@@ -185,6 +190,10 @@ export interface UserSettings {
   compactSidebar: boolean;
   /** Optional IANA timezone identifier (e.g. "Asia/Kolkata", "America/New_York") */
   timezone?: string;
+  /** Optional profile bio (max 400 chars) */
+  bio?: string;
+  /** Optional quick social/external links (max 6 http/https links) */
+  socialLinks?: SocialLink[];
 }
 
 export type TodoHorizon = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'lifetime';

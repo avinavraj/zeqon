@@ -4,6 +4,11 @@ import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 import type { ModuleId } from '../../types/zeqon';
 import { ContributionHeatmap } from './ContributionHeatmap';
+import {
+  getPlatformGlyph,
+  normalizeSafeUrl,
+  ProfileBioLinksEditor,
+} from './ProfileBioLinksEditor';
 
 interface ProfileModuleProps {
   onNavigate: (id: ModuleId) => void;
@@ -18,10 +23,17 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
     userStreak,
     achievementStatuses,
     currentUserRank,
+    updateSettings,
     logoutAccount,
   } = useZeqon();
 
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [editingBio, setEditingBio] = useState(false);
+
+  const bio = state.settings.bio ?? '';
+  const socialLinks = (state.settings.socialLinks ?? []).filter((l) =>
+    Boolean(normalizeSafeUrl(l.url))
+  );
 
   useEffect(() => {
     if (!confirmSignOut) return;
@@ -138,6 +150,64 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
             </div>
           </div>
         </div>
+
+        {/* Bio & Quick Links */}
+        {!editingBio ? (
+          <div className="pt-4 mt-4 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="space-y-2.5 min-w-0 flex-1">
+              {bio ? (
+                <p className="text-xs leading-relaxed text-zeqon-ink/90 whitespace-pre-line max-w-2xl">
+                  {bio}
+                </p>
+              ) : (
+                <p className="text-xs text-zeqon-subtle italic">
+                  No bio yet — share what you&apos;re working toward.
+                </p>
+              )}
+
+              {socialLinks.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {socialLinks.map((link, idx) => {
+                    const safeHref = normalizeSafeUrl(link.url);
+                    if (!safeHref) return null;
+                    return (
+                      <a
+                        key={`${safeHref}-${idx}`}
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="neu-btn rounded-xl px-3 py-1.5 inline-flex items-center gap-2 text-[11px] font-semibold text-zeqon-ink hover:text-zeqon-accent transition-colors"
+                      >
+                        <span className="text-[10px] font-bold text-zeqon-accent leading-none">
+                          {getPlatformGlyph(link.label, safeHref)}
+                        </span>
+                        <span>{link.label}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setEditingBio(true)}
+              className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-muted hover:text-zeqon-ink flex items-center gap-1.5 flex-shrink-0 self-start"
+            >
+              <GlossIcon name="sliders" size={12} />
+              {bio || socialLinks.length > 0 ? 'Edit Bio & Links' : 'Add Bio & Links'}
+            </button>
+          </div>
+        ) : (
+          <ProfileBioLinksEditor
+            initialBio={bio}
+            initialLinks={socialLinks}
+            onSave={(nextBio, nextLinks) =>
+              updateSettings({ bio: nextBio, socialLinks: nextLinks })
+            }
+            onClose={() => setEditingBio(false)}
+          />
+        )}
       </div>
 
       {/* Zeqon Contribution Heatmap */}

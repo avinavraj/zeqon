@@ -16,6 +16,25 @@ export const pillarConfigsRecordSchema = z
   .record(safeIdSchema, pillarConfigSchema)
   .refine((obj) => Object.keys(obj).length <= 20, 'Maximum 20 pillars allowed.');
 
+const safeHttpUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'URL is required.')
+  .max(300, 'URL must be 300 characters or fewer.')
+  .refine((raw) => {
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }, 'Only valid http:// or https:// links are allowed.');
+
+export const socialLinkSchema = z.object({
+  label: safeText(1, 24),
+  url: safeHttpUrlSchema,
+});
+
 export const settingsSchema = z.object({
   displayName: safeText(1, 60).optional(),
   handle: safeText(1, 40).optional(),
@@ -28,6 +47,8 @@ export const settingsSchema = z.object({
   nudgeNotifications: z.boolean().default(true),
   compactSidebar: z.boolean().default(false),
   timezone: safeText(1, 64).optional(),
+  bio: safeText(0, 400).optional(),
+  socialLinks: z.array(socialLinkSchema).max(6, 'Maximum 6 quick links allowed.').optional(),
 });
 
 export const settingsPatchSchema = settingsSchema.partial();
