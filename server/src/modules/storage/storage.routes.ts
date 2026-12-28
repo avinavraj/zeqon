@@ -22,6 +22,7 @@ const uploadLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 25,
   keyPrefix: 'storage-upload',
+  keyBy: 'user',
 });
 
 const MIME_TO_EXT = new Map<string, string>([

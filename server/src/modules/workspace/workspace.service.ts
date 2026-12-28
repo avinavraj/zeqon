@@ -69,10 +69,10 @@ export async function loadWorkspace(uid: string) {
                 TO_CHAR(created_date, 'YYYY-MM-DD'),
                 TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
               ) AS created_dt,
-              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key,
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key,
               lineage_id
        FROM habits WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
-      [uid]
+      [uid, EPOCH_MONTH_KEY]
     ),
     query<{ habit_id: string; dt: string }>(
       `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
@@ -113,9 +113,9 @@ export async function loadWorkspace(uid: string) {
     }>(
       `SELECT id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_date,
               xp_reward, milestones, status,
-              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key
        FROM goals WHERE user_id = $1 ORDER BY created_at DESC`,
-      [uid]
+      [uid, EPOCH_MONTH_KEY]
     ),
     query<{
       id: string;
@@ -128,9 +128,9 @@ export async function loadWorkspace(uid: string) {
       month_key: string;
     }>(
       `SELECT id, pillar, metric, unit, current_value, target_value, action_step,
-              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key
        FROM benchmarks WHERE user_id = $1 ORDER BY created_at DESC`,
-      [uid]
+      [uid, EPOCH_MONTH_KEY]
     ),
     query<{
       id: string;
@@ -425,10 +425,10 @@ export async function saveWorkspace(
                 TO_CHAR(created_date, 'YYYY-MM-DD'),
                 TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
               ) AS created_dt,
-              COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key,
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key,
               lineage_id
        FROM habits WHERE user_id = $1`,
-      [uid]
+      [uid, EPOCH_MONTH_KEY]
     );
     const existingHabitMeta = new Map(
       existingHabitsRes.rows.map((r) => [r.id, r])

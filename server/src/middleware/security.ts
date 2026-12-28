@@ -166,13 +166,13 @@ export function createRateLimiter(options: {
           [key, windowSec]
         );
 
-        if (Math.random() < 0.02) {
+        if (Math.random() < 0.005) {
           query(
             `DELETE FROM rate_limit_buckets
              WHERE bucket_key IN (
                SELECT bucket_key FROM rate_limit_buckets
                WHERE reset_at < NOW() - INTERVAL '5 minutes'
-               LIMIT 250
+               LIMIT 500
              )`
           ).catch(() => {});
         }
@@ -317,10 +317,14 @@ export async function requireAuth(
       authTransport,
     };
 
-    // Update last_seen asynchronously without blocking request latency
-    query('UPDATE sessions SET last_seen_at = NOW() WHERE id = $1', [
-      row.session_id,
-    ]).catch(() => {});
+    // Throttle last_seen writes to once per 5 minutes per session to cut WAL churn
+    query(
+      `UPDATE sessions
+       SET last_seen_at = NOW()
+       WHERE id = $1
+         AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')`,
+      [row.session_id]
+    ).catch(() => {});
 
     next();
   } catch (err) {

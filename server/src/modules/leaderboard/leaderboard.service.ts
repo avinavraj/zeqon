@@ -1,6 +1,7 @@
-import { ensureSchema, getPool } from '../../lib/db';
+import { ensureSchema, query } from '../../lib/db';
 import { getPresignedUrl, isStorageConfigured } from '../../lib/storage';
 import {
+  EPOCH_MONTH_KEY,
   EPOCH_START_KEY,
   FIXED_GOAL_XP,
   FIXED_HABIT_MISS_XP,
@@ -11,10 +12,11 @@ import {
 } from '../../../../shared/constants';
 import {
   computeStreakFromDates,
+  dateFromKey,
   getHabitEffectiveMissDates,
   getRolling7Days,
-  toDateKey,
-  toMonthKey,
+  toDateKeyInTimeZone,
+  toMonthKeyInTimeZone,
 } from '../../../../shared/dateUtils';
 import {
   computePillarScores,
@@ -71,147 +73,134 @@ export async function buildMemberStatsForUsers(
   if (rows.length === 0) return [];
 
   const userIds = rows.map((r) => r.id);
-  const tKey = toDateKey();
-  const monthPrefix = toMonthKey();
-  const rolling = getRolling7Days();
-  const weekKeys = new Set(rolling.map((d) => d.key));
-  const windowDays = Math.max(1, weekKeys.size);
+  const now = new Date();
   const storageReady = isStorageConfigured();
 
   await ensureSchema();
-  const client = await getPool().connect();
 
-  let habRows: Array<{
-    user_id: string;
-    id: string;
-    title: string;
-    xp: number;
-    pillar: string;
-    target_days_per_week: number;
-    cue: string | null;
-    created_dt: string;
-    month_key: string;
-    lineage_id: string | null;
-  }>;
-  let logRows: Array<{ user_id: string; habit_id: string; dt: string }>;
-  let missRows: Array<{ user_id: string; habit_id: string; dt: string }>;
-  let woRows: Array<{
-    user_id: string;
-    id: string;
-    title: string;
-    category: 'calisthenics' | 'yoga';
-    pillar: string;
-    intensity: 'moderate' | 'high' | 'max';
-    duration_min: number;
-    dt: string;
-  }>;
-  let goalRows: Array<{
-    user_id: string;
-    id: string;
-    title: string;
-    pillar: string;
-    target_dt: string;
-    xp_reward: number;
-    status: string;
-    month_key: string;
-    milestones: Array<{ id?: string; title?: string; done?: boolean }>;
-  }>;
-  let benchRows: Array<{
-    user_id: string;
-    id: string;
-    pillar: string;
-    metric: string;
-    unit: string;
-    current_value: number;
-    target_value: number;
-    action_step: string;
-    month_key: string;
-  }>;
-  let setRows: Array<{
-    user_id: string;
-    daily_xp_target: number;
-    pillar_configs: Record<string, unknown>;
-  }>;
-  let sqMemRows: Array<{ user_id: string; squad_id: string }>;
+  const [
+    habRes,
+    logRes,
+    missRes,
+    woRes,
+    goalRes,
+    benchRes,
+    setRes,
+    sqMemRes,
+    avatarUrls,
+  ] = await Promise.all([
+    query<{
+      user_id: string;
+      id: string;
+      title: string;
+      xp: number;
+      pillar: string;
+      target_days_per_week: number;
+      cue: string | null;
+      created_dt: string;
+      month_key: string;
+      lineage_id: string | null;
+    }>(
+      `SELECT user_id, id, title, xp, pillar, target_days_per_week, cue,
+              COALESCE(
+                TO_CHAR(created_date, 'YYYY-MM-DD'),
+                TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+              ) AS created_dt,
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key,
+              lineage_id
+       FROM habits WHERE user_id = ANY($1::uuid[])`,
+      [userIds, EPOCH_MONTH_KEY]
+    ),
+    query<{ user_id: string; habit_id: string; dt: string }>(
+      `SELECT user_id, habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_logs WHERE user_id = ANY($1::uuid[]) AND completed_date >= $2`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{ user_id: string; habit_id: string; dt: string }>(
+      `SELECT user_id, habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_misses WHERE user_id = ANY($1::uuid[]) AND missed_date >= $2`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{
+      user_id: string;
+      id: string;
+      title: string;
+      category: 'calisthenics' | 'yoga';
+      pillar: string;
+      intensity: 'moderate' | 'high' | 'max';
+      duration_min: number;
+      dt: string;
+    }>(
+      `SELECT user_id, id, title, category, pillar, intensity, duration_min,
+              TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt
+       FROM workouts WHERE user_id = ANY($1::uuid[]) AND date_iso >= $2 ORDER BY date_iso DESC`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{
+      user_id: string;
+      id: string;
+      title: string;
+      pillar: string;
+      target_dt: string;
+      xp_reward: number;
+      status: string;
+      month_key: string;
+      milestones: Array<{ id?: string; title?: string; done?: boolean }>;
+    }>(
+      `SELECT user_id, id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_dt,
+              xp_reward, status, milestones,
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key
+       FROM goals WHERE user_id = ANY($1::uuid[])`,
+      [userIds, EPOCH_MONTH_KEY]
+    ),
+    query<{
+      user_id: string;
+      id: string;
+      pillar: string;
+      metric: string;
+      unit: string;
+      current_value: number;
+      target_value: number;
+      action_step: string;
+      month_key: string;
+    }>(
+      `SELECT user_id, id, pillar, metric, unit, current_value, target_value, action_step,
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key
+       FROM benchmarks WHERE user_id = ANY($1::uuid[])`,
+      [userIds, EPOCH_MONTH_KEY]
+    ),
+    query<{
+      user_id: string;
+      daily_xp_target: number;
+      pillar_configs: Record<string, unknown>;
+      timezone: string | null;
+    }>(
+      `SELECT user_id, daily_xp_target, pillar_configs, timezone
+       FROM user_settings WHERE user_id = ANY($1::uuid[])`,
+      [userIds]
+    ),
+    query<{ user_id: string; squad_id: string }>(
+      `SELECT user_id, squad_id
+       FROM squad_members WHERE user_id = ANY($1::uuid[])`,
+      [userIds]
+    ),
+    Promise.all(
+      rows.map((m) =>
+        m.avatar_key && storageReady
+          ? getPresignedUrl(m.avatar_key, 3600).catch(() => null)
+          : Promise.resolve(null)
+      )
+    ),
+  ]);
 
-  try {
-    habRows = (
-      await client.query(
-        `SELECT user_id, id, title, xp, pillar, target_days_per_week, cue,
-                COALESCE(
-                  TO_CHAR(created_date, 'YYYY-MM-DD'),
-                  TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
-                ) AS created_dt,
-                COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key,
-                lineage_id
-         FROM habits WHERE user_id = ANY($1::uuid[])`,
-        [userIds]
-      )
-    ).rows;
-    logRows = (
-      await client.query(
-        `SELECT user_id, habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
-         FROM habit_logs WHERE user_id = ANY($1::uuid[]) AND completed_date >= $2`,
-        [userIds, EPOCH_START_KEY]
-      )
-    ).rows;
-    missRows = (
-      await client.query(
-        `SELECT user_id, habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
-         FROM habit_misses WHERE user_id = ANY($1::uuid[]) AND missed_date >= $2`,
-        [userIds, EPOCH_START_KEY]
-      )
-    ).rows;
-    woRows = (
-      await client.query(
-        `SELECT user_id, id, title, category, pillar, intensity, duration_min,
-                TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt
-         FROM workouts WHERE user_id = ANY($1::uuid[]) ORDER BY date_iso DESC`,
-        [userIds]
-      )
-    ).rows;
-    goalRows = (
-      await client.query(
-        `SELECT user_id, id, title, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_dt,
-                xp_reward, status, milestones,
-                COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
-         FROM goals WHERE user_id = ANY($1::uuid[])`,
-        [userIds]
-      )
-    ).rows;
-    benchRows = (
-      await client.query(
-        `SELECT user_id, id, pillar, metric, unit, current_value, target_value, action_step,
-                COALESCE(NULLIF(month_key, ''), '2026-12') AS month_key
-         FROM benchmarks WHERE user_id = ANY($1::uuid[])`,
-        [userIds]
-      )
-    ).rows;
-    setRows = (
-      await client.query(
-        `SELECT user_id, daily_xp_target, pillar_configs
-         FROM user_settings WHERE user_id = ANY($1::uuid[])`,
-        [userIds]
-      )
-    ).rows;
-    sqMemRows = (
-      await client.query(
-        `SELECT user_id, squad_id
-         FROM squad_members WHERE user_id = ANY($1::uuid[])`,
-        [userIds]
-      )
-    ).rows;
-  } finally {
-    client.release();
-  }
-
-  const avatarUrls = await Promise.all(
-    rows.map((m) =>
-      m.avatar_key && storageReady
-        ? getPresignedUrl(m.avatar_key, 3600).catch(() => null)
-        : Promise.resolve(null)
-    )
-  );
+  const habRows = habRes.rows;
+  const logRows = logRes.rows;
+  const missRows = missRes.rows;
+  const woRows = woRes.rows;
+  const goalRows = goalRes.rows;
+  const benchRows = benchRes.rows;
+  const setRows = setRes.rows;
+  const sqMemRows = sqMemRes.rows;
 
   const habitsByUser = groupByUser(habRows);
   const logsByUser = groupByUser(logRows);
@@ -221,7 +210,7 @@ export async function buildMemberStatsForUsers(
   const benchmarksByUser = groupByUser(benchRows);
   const settingsByUser = new Map(setRows.map((s) => [s.user_id, s]));
   const squadIdByUser = new Map(sqMemRows.map((s) => [s.user_id, s.squad_id]));
-  const colors = ['#2081f9', '#f99820', '#09264a'];
+  const colors = ['#4ebfb9', '#c9935b', '#7b8fa6'];
 
   const computed = rows.map((m, idx) => {
     const rawHabits = habitsByUser.get(m.id) ?? [];
@@ -231,6 +220,12 @@ export async function buildMemberStatsForUsers(
     const rawGoals = goalsByUser.get(m.id) ?? [];
     const rawBenchmarks = benchmarksByUser.get(m.id) ?? [];
     const userSet = settingsByUser.get(m.id);
+    const tKey = toDateKeyInTimeZone(now, userSet?.timezone);
+    const monthPrefix = toMonthKeyInTimeZone(now, userSet?.timezone);
+    const userToday = dateFromKey(tKey);
+    const rolling = getRolling7Days(userToday);
+    const weekKeys = new Set(rolling.map((d) => d.key));
+    const windowDays = Math.max(1, weekKeys.size);
 
     const logsByHabit = new Map<string, string[]>();
     for (const row of userLogs) {
@@ -271,7 +266,7 @@ export async function buildMemberStatsForUsers(
         (d) => d >= EPOCH_START_KEY
       );
       const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
-      const monthKey = h.month_key || '2026-12';
+      const monthKey = h.month_key || EPOCH_MONTH_KEY;
       const monthStart = `${monthKey}-01`;
       const monthEnd = `${monthKey}-31`;
       const lineageId = h.lineage_id || h.id;
@@ -311,7 +306,7 @@ export async function buildMemberStatsForUsers(
         title: h.title,
         pillar: h.pillar,
         xp: FIXED_HABIT_XP,
-        streak: computeStreakFromDates(lineageDates),
+        streak: computeStreakFromDates(lineageDates, userToday),
         targetDaysPerWeek: h.target_days_per_week ?? 6,
         completedToday: completed.includes(tKey),
         missedToday: effectiveMisses.includes(tKey),
@@ -371,7 +366,7 @@ export async function buildMemberStatsForUsers(
         xpReward: FIXED_GOAL_XP,
         milestones: ms,
         status: completed ? 'completed' : 'active',
-        monthKey: g.month_key || '2026-12',
+        monthKey: g.month_key || EPOCH_MONTH_KEY,
       };
     });
 
@@ -402,7 +397,7 @@ export async function buildMemberStatsForUsers(
       current: b.current_value,
       target: b.target_value,
       actionStep: b.action_step,
-      monthKey: b.month_key || '2026-12',
+      monthKey: b.month_key || EPOCH_MONTH_KEY,
     }));
     const benchmarks = allBenchmarks.filter((b) => b.monthKey === monthPrefix);
 
@@ -410,7 +405,7 @@ export async function buildMemberStatsForUsers(
     const baseMonthlyXp = habitMonthXp + workoutMonthXp + goalMonthXp;
     const weeklyXp = habitWeekXp + workoutWeekXp;
     const todayXp = todayHabitXp + todayWorkoutXp;
-    const streakDays = computeStreakFromDates(allDates);
+    const streakDays = computeStreakFromDates(allDates, userToday);
 
     const detectedGaps = detectSelfGaps({
       habits,

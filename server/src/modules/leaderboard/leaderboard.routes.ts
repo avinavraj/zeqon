@@ -7,7 +7,10 @@ import {
   buildMemberStatsForUsers,
   type LeaderboardUserRow,
 } from './leaderboard.service';
-import { DEFAULT_PILLAR_CONFIGS } from '../../../../shared/constants';
+import {
+  DEFAULT_PILLAR_CONFIGS,
+  EPOCH_START_KEY,
+} from '../../../../shared/constants';
 import type { SquadMember } from '../../../../shared/types';
 
 export const leaderboardRouter = Router();
@@ -30,11 +33,23 @@ leaderboardRouter.get('/all', leaderboardLimiter, async (req: Request, res: Resp
     let baseMembers = serverCache.get<SquadMember[]>('leaderboard:all');
 
     if (!baseMembers) {
+      // Prioritize active users so veteran contributors are never dropped behind newer inactive signups
       const usersRes = await query<LeaderboardUserRow>(
-        `SELECT id, display_name, handle, avatar_key
-         FROM users
-         ORDER BY created_at DESC
-         LIMIT 500`
+        `WITH active_users AS (
+           SELECT user_id, MAX(dt) AS last_active
+           FROM (
+             SELECT user_id, completed_date AS dt FROM habit_logs WHERE completed_date >= $1
+             UNION ALL
+             SELECT user_id, date_iso AS dt FROM workouts WHERE date_iso >= $1
+           ) a
+           GROUP BY user_id
+         )
+         SELECT u.id, u.display_name, u.handle, u.avatar_key
+         FROM users u
+         LEFT JOIN active_users au ON au.user_id = u.id
+         ORDER BY (au.last_active IS NOT NULL) DESC, au.last_active DESC NULLS LAST, u.created_at DESC
+         LIMIT 500`,
+        [EPOCH_START_KEY]
       );
 
       const computed = await buildMemberStatsForUsers(

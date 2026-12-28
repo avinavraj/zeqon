@@ -8,11 +8,15 @@ import {
   type LeaderboardUserRow,
 } from '../leaderboard/leaderboard.service';
 
-async function reconcileDepartedSquads(
+export async function reconcileDepartedSquads(
   client: PoolClient,
   departed: Array<{ squad_id: string; role: string }>
 ): Promise<void> {
-  for (const row of departed) {
+  // Process in deterministic squad_id order to prevent AB/BA lock deadlocks
+  const sorted = [...departed].sort((a, b) =>
+    a.squad_id.localeCompare(b.squad_id)
+  );
+  for (const row of sorted) {
     const delEmpty = await client.query(
       `DELETE FROM squads
        WHERE id = $1
@@ -87,16 +91,41 @@ export async function joinSquadByInvite(userId: string, inviteCode: string) {
   let alreadyJoined = false;
   try {
     await client.query('BEGIN');
-    const sqRes = await client.query<{
+    // Read target + current squad IDs first, then lock all affected squads in sorted ID order
+    const targetLookup = await client.query<{
       id: string;
       name: string;
       invite_code: string;
-    }>(
-      'SELECT id, name, invite_code FROM squads WHERE invite_code = $1 FOR UPDATE',
-      [inviteCode]
-    );
-    const targetSquad = sqRes.rows[0];
+    }>('SELECT id, name, invite_code FROM squads WHERE invite_code = $1', [
+      inviteCode,
+    ]);
+    const targetSquad = targetLookup.rows[0];
     if (!targetSquad) {
+      await client.query('ROLLBACK');
+      return { status: 404 as const, error: 'Squad invite code not found.' };
+    }
+
+    const currentLookup = await client.query<{ squad_id: string }>(
+      'SELECT squad_id FROM squad_members WHERE user_id = $1',
+      [userId]
+    );
+    const squadIdsToLock = Array.from(
+      new Set([
+        targetSquad.id,
+        ...currentLookup.rows.map((r) => r.squad_id),
+      ])
+    ).sort();
+
+    await client.query(
+      `SELECT id FROM squads WHERE id = ANY($1::uuid[]) ORDER BY id ASC FOR UPDATE`,
+      [squadIdsToLock]
+    );
+
+    const lockedTarget = await client.query<{ id: string }>(
+      'SELECT id FROM squads WHERE id = $1 AND invite_code = $2',
+      [targetSquad.id, inviteCode]
+    );
+    if (!lockedTarget.rows[0]) {
       await client.query('ROLLBACK');
       return { status: 404 as const, error: 'Squad invite code not found.' };
     }

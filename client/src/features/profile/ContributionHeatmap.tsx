@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
+import { FIXED_HABIT_XP } from '../../../../shared/constants';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { useZeqonData } from '../../app/providers/ZeqonContext';
 import type { PublicDailyActivity } from '../../lib/api';
@@ -106,13 +107,13 @@ export const ContributionHeatmap: React.FC<ContributionHeatmapProps> = memo(({
         if (entry.habitCount > 0) {
           habitMap.set(entry.dateKey, {
             count: entry.habitCount,
-            xp: entry.habitCount * 25,
+            xp: entry.habitCount * FIXED_HABIT_XP,
           });
         }
         if (entry.workoutCount > 0) {
           workoutMap.set(entry.dateKey, {
             count: entry.workoutCount,
-            xp: Math.max(0, entry.xp - entry.habitCount * 25),
+            xp: Math.max(0, entry.xp - entry.habitCount * FIXED_HABIT_XP),
             titles: [],
           });
         }

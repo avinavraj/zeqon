@@ -26,6 +26,13 @@ const workspaceWriteLimiter = createRateLimiter({
   keyBy: 'user',
 });
 
+const workspaceDestructiveLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'workspace-destructive',
+  keyBy: 'user',
+});
+
 workspaceRouter.get('/', workspaceReadLimiter, async (req: Request, res: Response) => {
   try {
     const uid = req.user!.id;
@@ -78,7 +85,7 @@ workspaceRouter.put(
 
 workspaceRouter.post(
   '/reset-progress',
-  workspaceWriteLimiter,
+  workspaceDestructiveLimiter,
   async (req: Request, res: Response) => {
     try {
       await resetUserProgressKeepHabits(req.user!.id);
@@ -92,7 +99,7 @@ workspaceRouter.post(
 
 workspaceRouter.post(
   '/clear',
-  workspaceWriteLimiter,
+  workspaceDestructiveLimiter,
   async (req: Request, res: Response) => {
     try {
       await clearUserWorkspace(req.user!.id);
@@ -106,7 +113,7 @@ workspaceRouter.post(
 
 workspaceRouter.post(
   '/demo',
-  workspaceWriteLimiter,
+  workspaceDestructiveLimiter,
   async (req: Request, res: Response) => {
     const parsed = workspaceSchema.safeParse(req.body);
     if (!parsed.success) {

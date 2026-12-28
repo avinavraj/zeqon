@@ -16,7 +16,9 @@ import {
   verifyDummyPasswordAsync,
   verifyPasswordAsync,
 } from '../../lib/auth';
+import { serverCache } from '../../lib/cache';
 import { ensureSchema, getPool, isDbConfigured, query } from '../../lib/db';
+import { reconcileDepartedSquads } from '../squad/squad.service';
 import { logEvent } from '../../lib/logger';
 import {
   deleteObject,
@@ -60,6 +62,13 @@ const authSessionLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   max: 60,
   keyPrefix: 'auth-session',
+  keyBy: 'user',
+});
+
+const deleteAccountLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyPrefix: 'auth-delete-account',
   keyBy: 'user',
 });
 
@@ -470,7 +479,7 @@ authRouter.post('/logout-all', requireAuth, authSessionLimiter, async (req: Requ
   }
 });
 
-authRouter.delete('/account', requireAuth, authSessionLimiter, async (req: Request, res: Response) => {
+authRouter.delete('/account', requireAuth, deleteAccountLimiter, async (req: Request, res: Response) => {
   const parsed = deleteAccountSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
@@ -510,7 +519,24 @@ authRouter.delete('/account', requireAuth, authSessionLimiter, async (req: Reque
       keysToDelete.add(user.avatar_key);
     }
 
-    await query('DELETE FROM users WHERE id = $1', [uid]);
+    const client = await getPool().connect();
+    try {
+      await client.query('BEGIN');
+      const departed = await client.query<{ squad_id: string; role: string }>(
+        'DELETE FROM squad_members WHERE user_id = $1 RETURNING squad_id, role',
+        [uid]
+      );
+      await client.query('DELETE FROM users WHERE id = $1', [uid]);
+      await reconcileDepartedSquads(client, departed.rows);
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    serverCache.invalidatePrefix('leaderboard:');
 
     if (keysToDelete.size > 0 && isStorageConfigured()) {
       await Promise.allSettled(Array.from(keysToDelete).map((k) => deleteObject(k)));

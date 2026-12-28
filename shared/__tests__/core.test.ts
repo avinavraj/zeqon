@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeStreakFromDates,
+  dateFromKey,
   getHabitEffectiveMissDates,
   getMonthBounds,
+  safeTimeZone,
   shiftMonthKey,
+  toDateKeyInTimeZone,
+  toMonthKeyInTimeZone,
 } from '../dateUtils';
 import {
   ACHIEVEMENTS,
@@ -138,4 +142,19 @@ test('evaluateNonCrownBonusXp returns 0 for users with 0 base XP', () => {
     pillarCount: 5,
   });
   assert.equal(bonus, 0);
+});
+
+test('timezone helpers handle UTC vs IST day/month rollover and invalid zones', () => {
+  // 2026-12-31 20:00 UTC is already 2027-01-01 01:30 in Asia/Kolkata (+05:30)
+  const instant = new Date('2026-12-31T20:00:00Z');
+  assert.equal(safeTimeZone('Asia/Kolkata'), 'Asia/Kolkata');
+  assert.equal(safeTimeZone('Invalid/Zone'), null);
+  assert.equal(toDateKeyInTimeZone(instant, 'UTC'), '2026-12-31');
+  assert.equal(toMonthKeyInTimeZone(instant, 'UTC'), '2026-12');
+  assert.equal(toDateKeyInTimeZone(instant, 'Asia/Kolkata'), '2027-01-01');
+  assert.equal(toMonthKeyInTimeZone(instant, 'Asia/Kolkata'), '2027-01');
+  const parsed = dateFromKey('2027-01-01');
+  assert.equal(parsed.getFullYear(), 2027);
+  assert.equal(parsed.getMonth(), 0);
+  assert.equal(parsed.getDate(), 1);
 });

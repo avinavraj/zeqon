@@ -1,5 +1,6 @@
-const CACHE_NAME = 'zeqon-shell-v1';
+const CACHE_NAME = 'zeqon-shell-v2';
 const SHELL_ASSETS = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
+const SHELL_PATHS = new Set(SHELL_ASSETS);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -31,11 +32,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never cache API, analytics, realtime, or cross-origin requests
+  // Never cache API, analytics, realtime, immutable hashed bundles, or cross-origin requests
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/_vercel/')
+    url.pathname.startsWith('/_vercel/') ||
+    url.pathname.startsWith('/assets/')
   ) {
     return;
   }
@@ -45,6 +47,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req).catch(() => caches.match('/index.html'))
     );
+    return;
+  }
+
+  // Stale-while-revalidate only for small shell assets to avoid unbounded chunk bloat
+  if (!SHELL_PATHS.has(url.pathname)) {
     return;
   }
 

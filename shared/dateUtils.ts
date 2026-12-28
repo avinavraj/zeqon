@@ -8,6 +8,58 @@ export function toDateKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/** Validate an IANA timezone string, returning null if empty or invalid */
+export function safeTimeZone(tz: string | null | undefined): string | null {
+  if (!tz || typeof tz !== 'string') return null;
+  const trimmed = tz.trim();
+  if (!trimmed) return null;
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+/** Format a Date as YYYY-MM-DD in the given IANA timezone (falling back to local) */
+export function toDateKeyInTimeZone(
+  date: Date = new Date(),
+  timeZone?: string | null
+): string {
+  const validTz = safeTimeZone(timeZone);
+  if (!validTz) return toDateKey(date);
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: validTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // fall through to local date
+  }
+  return toDateKey(date);
+}
+
+/** Format a Date as YYYY-MM in the given IANA timezone (falling back to local) */
+export function toMonthKeyInTimeZone(
+  date: Date = new Date(),
+  timeZone?: string | null
+): string {
+  return toDateKeyInTimeZone(date, timeZone).slice(0, 7);
+}
+
+/** Build a local noon Date object representing a YYYY-MM-DD calendar date key */
+export function dateFromKey(dateKey: string): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return new Date();
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+}
+
 /** Tomorrow in local YYYY-MM-DD (used as upper tolerance bound across timezones) */
 export function tomorrowDateKey(date: Date = new Date()): string {
   return toDateKey(

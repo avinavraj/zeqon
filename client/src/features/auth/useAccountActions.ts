@@ -20,6 +20,7 @@ import type {
   UserSettings,
   ZeqonState,
 } from '../../types/zeqon';
+import { WORKSPACE_STORAGE_KEY } from '../../lib/storageKeys';
 import { hydrateWorkspaceState } from '../../lib/hydrateWorkspace';
 
 export type AuthMode = 'loading' | 'authenticated' | 'unauthenticated';
@@ -333,7 +334,7 @@ export function useAccountActions(deps: {
         revokedOnServer = false;
       }
       try {
-        localStorage.removeItem('zeqon_state_v5');
+        localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       } catch {
         // ignore storage restrictions
       }
@@ -409,7 +410,7 @@ export function useAccountActions(deps: {
   }) => {
     await authApi.deleteAccount(payload);
     try {
-      localStorage.removeItem('zeqon_state_v5');
+      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
     } catch {
       // ignore storage restrictions
     }

@@ -52,9 +52,10 @@ import {
   deriveZeqonMetrics,
   type PersonalBest,
 } from '../../lib/deriveMetrics';
+import { WORKSPACE_STORAGE_KEY } from '../../lib/storageKeys';
 import { hydrateWorkspaceState } from '../../lib/hydrateWorkspace';
 
-const STORAGE_KEY = 'zeqon_state_v5';
+const STORAGE_KEY = WORKSPACE_STORAGE_KEY;
 
 export type { AuthMode, AuthThemeMode, PersonalBest, SyncStatus };
 export {
@@ -310,15 +311,33 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       pendingWritesRef.current += 1;
       setSyncStatus('saving');
 
+      const isTransientSyncError = (err: unknown): boolean => {
+        if (!err || typeof err !== 'object') return false;
+        const status = (err as { status?: unknown }).status;
+        return status === 0 || (typeof status === 'number' && status >= 500);
+      };
+
       const next = mutationQueueRef.current
         .catch(() => {})
         .then(async () => {
           try {
-            await executeRemoteOp({ op, refreshRankings });
+            try {
+              await executeRemoteOp({ op, refreshRankings });
+            } catch (firstErr) {
+              if (!isTransientSyncError(firstErr)) throw firstErr;
+              await new Promise((r) => setTimeout(r, 1500));
+              await executeRemoteOp({ op, refreshRankings });
+            }
             setLastSyncedAt(new Date().toISOString());
-          } catch {
+          } catch (err) {
             setSyncStatus('error');
-            notify('Sync failed — check your connection');
+            const detail =
+              err instanceof Error && err.message
+                ? ` (${err.message})`
+                : '';
+            notify(
+              `Sync failed${detail} — tap Sync Now in Settings to reload latest data`
+            );
           } finally {
             pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
             if (pendingWritesRef.current === 0) {

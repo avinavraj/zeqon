@@ -11,7 +11,7 @@ import { DashboardModule } from '../features/dashboard';
 import { LegalPage } from '../features/legal';
 import type { ModuleId } from '../types/zeqon';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
-import { ZeqonProvider, useZeqon, useZeqonStatus } from './providers/ZeqonContext';
+import { ZeqonProvider, useZeqonData, useZeqonStatus } from './providers/ZeqonContext';
 import {
   getLegalPage,
   getModuleFromPath,
@@ -82,10 +82,7 @@ const ToastBanner: React.FC = () => {
   );
 };
 
-const ZeqonShell: React.FC = () => {
-  const [pathname, setPathname] = useState<string>(() =>
-    typeof window === 'undefined' ? '/' : window.location.pathname
-  );
+const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
   const activeModule = getModuleFromPath(pathname);
   const publicProfileHandle = getPublicProfileHandle(pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -93,12 +90,6 @@ const ZeqonShell: React.FC = () => {
 
   const navigateTo = useCallback((mod: ModuleId) => {
     navigateSpa(MODULE_PATHS[mod]);
-  }, []);
-
-  useEffect(() => {
-    const onPop = () => setPathname(window.location.pathname);
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   const handleClosePalette = useCallback(() => setPaletteOpen(false), []);
@@ -220,7 +211,7 @@ export function App() {
 }
 
 const AppGate: React.FC = () => {
-  const { authMode } = useZeqon();
+  const { authMode } = useZeqonData();
   const [routePath, setRoutePath] = useState<string>(() =>
     typeof window === 'undefined' ? '/' : window.location.pathname
   );
@@ -236,15 +227,8 @@ const AppGate: React.FC = () => {
     return (
       <LegalPage
         page={legalDoc}
-        onNavigateLegal={(next) => {
-          const target = `/${next}`;
-          window.history.pushState(null, '', target);
-          setRoutePath(target);
-        }}
-        onBack={() => {
-          window.history.pushState(null, '', '/');
-          setRoutePath('/');
-        }}
+        onNavigateLegal={(next) => navigateSpa(`/${next}`)}
+        onBack={() => navigateSpa('/')}
       />
     );
   }
@@ -258,7 +242,7 @@ const AppGate: React.FC = () => {
         primaryLabel="Back to Zeqon"
         onPrimary={() => {
           window.history.replaceState(null, '', '/');
-          setRoutePath('/');
+          window.dispatchEvent(new PopStateEvent('popstate'));
         }}
       />
     );
@@ -286,7 +270,7 @@ const AppGate: React.FC = () => {
   return (
     <>
       <NeonRealtimeSync />
-      <ZeqonShell />
+      <ZeqonShell pathname={routePath} />
     </>
   );
 };
