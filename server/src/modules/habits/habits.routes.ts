@@ -9,6 +9,8 @@ import {
   copyHabitsMonthEntity,
   createHabitEntity,
   deleteHabitEntity,
+  logHabitTriggerEntity,
+  logUrgeSurfEntity,
   patchHabitEntity,
   reorderHabitEntities,
   toggleHabitDateEntity,
@@ -18,6 +20,8 @@ import {
   habitPatchSchema,
   habitSchema,
   habitToggleDateSchema,
+  habitTriggerSchema,
+  habitUrgeSurfSchema,
 } from './habits.schema';
 
 export const habitsRouter = Router();
@@ -154,6 +158,54 @@ habitsRouter.patch('/:id', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Patch habit error:', err);
     res.status(500).json({ error: 'Failed to update habit.' });
+  }
+});
+
+habitsRouter.post('/:id/trigger', async (req: Request, res: Response) => {
+  const id = validIdParam(req.params.id);
+  if (!id) {
+    res.status(400).json({ error: 'Invalid habit identifier.' });
+    return;
+  }
+  const parsed = habitTriggerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid trigger payload.' });
+    return;
+  }
+  try {
+    const result = await logHabitTriggerEntity(req.user!.id, id, parsed.data);
+    if ('error' in result) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(result.status).json({ ok: true, id: parsed.data.id });
+  } catch (err) {
+    console.error('Log habit trigger error:', err);
+    res.status(500).json({ error: 'Failed to log trigger.' });
+  }
+});
+
+habitsRouter.post('/:id/urge-surf', async (req: Request, res: Response) => {
+  const id = validIdParam(req.params.id);
+  if (!id) {
+    res.status(400).json({ error: 'Invalid habit identifier.' });
+    return;
+  }
+  const parsed = habitUrgeSurfSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid urge surf payload.' });
+    return;
+  }
+  try {
+    const result = await logUrgeSurfEntity(req.user!.id, id, parsed.data);
+    if ('error' in result) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(result.status).json({ ok: true, id: parsed.data.id, xpEarned: result.xpEarned });
+  } catch (err) {
+    console.error('Log urge surf error:', err);
+    res.status(500).json({ error: 'Failed to log urge surf.' });
   }
 });
 

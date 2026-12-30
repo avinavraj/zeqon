@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  FIXED_FOCUS_MAX_XP,
+  FIXED_FOCUS_MIN_XP,
+  getFixedFocusXp,
+} from '../constants';
+import {
   computeStreakFromDates,
   dateFromKey,
   getHabitEffectiveMissDates,
@@ -12,12 +17,14 @@ import {
 } from '../dateUtils';
 import {
   ACHIEVEMENTS,
+  computeAvailableShields,
+  computeCorrelationInsights,
   computePillarScores,
   detectSelfGaps,
   evaluateNonCrownBonusXp,
   getRankTitle,
 } from '../scoring';
-import type { Habit } from '../types';
+import type { Goal, Habit } from '../types';
 
 test('shiftMonthKey crosses year boundaries cleanly', () => {
   assert.equal(shiftMonthKey('2026-12', 1), '2027-01');
@@ -157,4 +164,129 @@ test('timezone helpers handle UTC vs IST day/month rollover and invalid zones', 
   assert.equal(parsed.getFullYear(), 2027);
   assert.equal(parsed.getMonth(), 0);
   assert.equal(parsed.getDate(), 1);
+});
+
+test('getHabitEffectiveMissDates excludes floorDates and shieldDates', () => {
+  const misses = getHabitEffectiveMissDates({
+    completedDates: ['2026-12-25'],
+    floorDates: ['2026-12-26'],
+    shieldDates: ['2026-12-27'],
+    missedDates: ['2026-12-26', '2026-12-27'],
+    createdAt: '2026-12-25',
+    monthKey: '2026-12',
+    todayKey: '2026-12-29',
+  });
+  assert.deepEqual(misses, ['2026-12-28']);
+});
+
+test('detectSelfGaps flags stalling goals, break triggers, and dynamic workout pillar', () => {
+  const breakHabit: Habit = {
+    id: 'hb1',
+    title: 'No late scrolling',
+    pillar: 'discipline',
+    habitType: 'break',
+    xp: 25,
+    streak: 1,
+    targetDaysPerWeek: 7,
+    completedToday: false,
+    completedDates: [],
+    history7d: [false, false, false, false, false, false, false],
+    monthKey: '2026-12',
+    triggers: [
+      { id: 't1', habitId: 'hb1', dateKey: '2026-12-27', mood: 'bored', createdAt: '2026-12-27T22:00:00Z' },
+      { id: 't2', habitId: 'hb1', dateKey: '2026-12-28', mood: 'bored', createdAt: '2026-12-28T22:00:00Z' },
+    ],
+  };
+  const atRiskGoal: Goal = {
+    id: 'g1',
+    title: 'Ship v2',
+    pillar: 'business',
+    targetDate: '2026-12-31',
+    xpReward: 150,
+    status: 'active',
+    milestones: [
+      { id: 'm1', title: 'Spec', done: false },
+      { id: 'm2', title: 'Build', done: false },
+    ],
+    monthKey: '2026-12',
+  };
+  const gaps = detectSelfGaps({
+    habits: [breakHabit],
+    benchmarks: [],
+    workouts: [
+      {
+        id: 'w1',
+        title: 'Flow',
+        category: 'yoga',
+        pillar: 'custom-body',
+        dateISO: '2026-12-24',
+        durationMin: 30,
+        intensity: 'moderate',
+        xpEarned: 60,
+        exercises: [],
+      },
+    ],
+    goals: [atRiskGoal],
+    activePillars: ['custom-body', 'discipline'],
+    weekKeys: new Set(['2026-12-27', '2026-12-28']),
+    windowDays: 7,
+    nowMs: new Date('2026-12-29T12:00:00Z').getTime(),
+  });
+  assert.ok(gaps.some((g) => g.source === 'trigger'));
+  assert.ok(gaps.some((g) => g.source === 'goal' && g.entityId === 'g1'));
+  const woGap = gaps.find((g) => g.source === 'workout');
+  assert.equal(woGap?.pillar, 'custom-body');
+});
+
+test('computeAvailableShields caps at 2 earned and subtracts used', () => {
+  const h: Habit = {
+    id: 'h1',
+    title: 'Read',
+    pillar: 'skill',
+    xp: 25,
+    streak: 21,
+    targetDaysPerWeek: 7,
+    completedToday: true,
+    completedDates: [],
+    shieldDates: ['2026-12-20'],
+    history7d: [true, true, true, true, true, true, true],
+    monthKey: '2026-12',
+  };
+  assert.deepEqual(computeAvailableShields([h], '2026-12'), {
+    earned: 2,
+    used: 1,
+    available: 1,
+  });
+});
+
+test('computeCorrelationInsights detects sleep delta', () => {
+  const h: Habit = {
+    id: 'h1',
+    title: 'Deep work',
+    pillar: 'productivity',
+    xp: 25,
+    streak: 2,
+    targetDaysPerWeek: 7,
+    completedToday: true,
+    completedDates: ['2026-12-27'],
+    history7d: [false, false, false, false, false, true, false],
+    monthKey: '2026-12',
+  };
+  const insights = computeCorrelationInsights({
+    habits: [h],
+    workouts: [],
+    calibrations: [
+      { dateKey: '2026-12-27', sleepHours: 8, eveningEnergy: 4 },
+      { dateKey: '2026-12-28', sleepHours: 5, eveningEnergy: 2 },
+    ],
+  });
+  assert.ok(insights.some((i) => i.id === 'corr-sleep' && i.deltaPct === 100));
+  assert.ok(insights.some((i) => i.id === 'corr-energy'));
+});
+
+test('getFixedFocusXp clamps cleanly across bounds', () => {
+  assert.equal(getFixedFocusXp(1), FIXED_FOCUS_MIN_XP);
+  assert.equal(getFixedFocusXp(25), 20);
+  assert.equal(getFixedFocusXp(50), 40);
+  assert.equal(getFixedFocusXp(300), FIXED_FOCUS_MAX_XP);
 });

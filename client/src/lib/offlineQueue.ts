@@ -1,0 +1,130 @@
+export interface QueuedMutation {
+  id: string;
+  path: string;
+  method: string;
+  body?: unknown;
+  createdAt: number;
+}
+
+const DB_NAME = 'zeqon_offline_db';
+const STORE_NAME = 'mutations';
+const DB_VERSION = 1;
+
+const QUEUEABLE_PREFIXES = [
+  '/api/habits',
+  '/api/todos',
+  '/api/workouts',
+  '/api/goals',
+  '/api/benchmarks',
+  '/api/calibration',
+  '/api/focus',
+];
+
+export function isQueueableMutation(path: string, method: string): boolean {
+  const upper = method.toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(upper)) return false;
+  return QUEUEABLE_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function openDb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function enqueueOfflineMutation(
+  entry: Omit<QueuedMutation, 'id' | 'createdAt'>
+): Promise<boolean> {
+  const db = await openDb();
+  if (!db) return false;
+  const item: QueuedMutation = {
+    ...entry,
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: Date.now(),
+  };
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(item);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function listOfflineMutations(): Promise<QueuedMutation[]> {
+  const db = await openDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const rows = (req.result as QueuedMutation[]) ?? [];
+        rows.sort((a, b) => a.createdAt - b.createdAt);
+        resolve(rows);
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+export async function removeOfflineMutation(id: string): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export async function flushOfflineMutations(
+  replay: (item: QueuedMutation) => Promise<void>
+): Promise<{ flushed: number; remaining: number }> {
+  const items = await listOfflineMutations();
+  let flushed = 0;
+  for (const item of items) {
+    try {
+      await replay(item);
+      await removeOfflineMutation(item.id);
+      flushed += 1;
+    } catch (err) {
+      const status =
+        err && typeof err === 'object' && 'status' in err
+          ? Number((err as { status: unknown }).status)
+          : 0;
+      // Stop on network failure; drop non-retryable 4xx validation errors
+      if (status === 0 || status >= 500) {
+        break;
+      }
+      await removeOfflineMutation(item.id);
+    }
+  }
+  const rest = await listOfflineMutations();
+  return { flushed, remaining: rest.length };
+}

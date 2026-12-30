@@ -18,6 +18,7 @@ export const todoSchema = z.object({
   scheduledTime: z.string().regex(TIME_24H_REGEX).optional(),
   notes: safeText(0, 300).optional(),
   monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
+  goalId: z.string().regex(SAFE_ID_REGEX).optional(),
 });
 
 export const todoPatchSchema = z.object({
@@ -30,6 +31,7 @@ export const todoPatchSchema = z.object({
   scheduledTime: z.union([z.string().regex(TIME_24H_REGEX), z.literal(''), z.null()]).optional(),
   notes: z.union([safeText(0, 300), z.null()]).optional(),
   monthKey: z.union([z.string().regex(MONTH_KEY_REGEX), z.literal(''), z.null()]).optional(),
+  goalId: z.union([z.string().regex(SAFE_ID_REGEX), z.literal(''), z.null()]).optional(),
 });
 
 export const carryForwardTodosSchema = z.object({

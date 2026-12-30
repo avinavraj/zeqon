@@ -17,6 +17,11 @@ import {
   HABIT_MISS_MULTIPLIER,
 } from '../../../../shared/constants';
 import { ACHIEVEMENTS, getRankTitle } from '../../../../shared/scoring';
+import {
+  computeStreakFromDates,
+  getRolling7Days,
+  toDateKey,
+} from '../../../../shared/dateUtils';
 import { getDeviceTheme, getInitialState } from '../../lib/seedData';
 import {
   useAccountActions,
@@ -29,12 +34,17 @@ import { usePlannerActions } from '../../features/todos/usePlannerActions';
 import {
   authApi,
   AuthUser,
+  entitiesApi,
+  replayOfflineQueue,
   SquadInfo,
   workspaceApi,
 } from '../../lib/api';
 import {
   AchievementDef,
+  CorrelationInsight,
+  DailyCalibration,
   DetectedGap,
+  FocusSession,
   GoalMilestone,
   Habit,
   LifePillar,
@@ -48,6 +58,11 @@ import {
   WorkoutSession,
   ZeqonState,
 } from '../../types/zeqon';
+import {
+  FIXED_HABIT_FLOOR_XP,
+  FIXED_URGE_SURF_XP,
+  getFixedFocusXp,
+} from '../../../../shared/constants';
 import {
   deriveZeqonMetrics,
   type PersonalBest,
@@ -63,9 +78,12 @@ export type { AuthMode, AuthThemeMode, PersonalBest, SyncStatus };
 export {
   ACHIEVEMENTS,
   FIXED_GOAL_XP,
+  FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
   FIXED_MILESTONE_XP,
+  FIXED_URGE_SURF_XP,
+  getFixedFocusXp,
   getFixedWorkoutXp,
   getRankTitle,
   HABIT_MISS_MULTIPLIER,
@@ -102,6 +120,8 @@ interface ZeqonDataValue {
   currentUserMember: SquadMember;
   currentUserRank: number;
   detectedGaps: DetectedGap[];
+  correlationInsights: CorrelationInsight[];
+  streakShields: { earned: number; used: number; available: number };
   pillarScores: Record<LifePillar, number>;
   achievementStatuses: Array<{
     def: AchievementDef;
@@ -118,6 +138,10 @@ interface ZeqonActionsValue {
   toggleHabitDate: (id: string, dateKey: string) => void;
   toggleHabitMissToday: (id: string) => void;
   toggleHabitMissDate: (id: string, dateKey: string) => void;
+  toggleHabitFloorDate: (id: string, dateKey: string) => void;
+  toggleHabitShieldDate: (id: string, dateKey: string) => void;
+  logHabitTrigger: (id: string, mood: string, cueNote?: string) => void;
+  logUrgeSurf: (id: string, durationSec?: number) => void;
   checkAllHabitsToday: (monthKey?: string) => void;
   copyHabitsFromMonth: (fromMonth: string, toMonth: string) => void;
   addHabit: (
@@ -128,7 +152,21 @@ interface ZeqonActionsValue {
   ) => void;
   updateHabit: (
     id: string,
-    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'targetDaysPerWeek' | 'cue'>>
+    patch: Partial<
+      Pick<
+        Habit,
+        | 'title'
+        | 'pillar'
+        | 'targetDaysPerWeek'
+        | 'cue'
+        | 'habitType'
+        | 'floorVersion'
+        | 'phase'
+        | 'anchorHabitId'
+        | 'goalId'
+        | 'linkedWorkoutCategory'
+      >
+    >
   ) => void;
   reorderHabits: (sourceId: string, targetId: string) => void;
   moveHabit: (
@@ -209,6 +247,12 @@ interface ZeqonActionsValue {
   rotateSquadInvite: () => Promise<void>;
   refreshSquad: () => Promise<void>;
   syncNow: () => Promise<void>;
+  saveCalibration: (payload: DailyCalibration) => void;
+  recordFocusSession: (
+    payload: Omit<FocusSession, 'id' | 'xpEarned' | 'completedAt'> & {
+      markLinkedComplete?: boolean;
+    }
+  ) => void;
   setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
   setAvatarUrl: (avatarUrl: string | null) => void;
 }
@@ -455,6 +499,28 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [queryClient, notify]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || authMode !== 'authenticated') return;
+    const flush = async () => {
+      try {
+        const res = await replayOfflineQueue();
+        if (res.flushed > 0) {
+          notify(
+            `Synced ${res.flushed} offline ${
+              res.flushed === 1 ? 'change' : 'changes'
+            }`
+          );
+          void refreshSquad();
+        }
+      } catch {
+        // ignore flush failure while offline
+      }
+    };
+    void flush();
+    window.addEventListener('online', flush);
+    return () => window.removeEventListener('online', flush);
+  }, [authMode, notify, refreshSquad]);
+
+  useEffect(() => {
     const root = document.documentElement;
     const applyTheme = (theme: 'light' | 'dark') => {
       if (theme === 'dark') {
@@ -577,6 +643,106 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [authMode, queryClient, notify]);
 
+  const saveCalibration = useCallback(
+    (payload: DailyCalibration) => {
+      setState((prev) => {
+        const list = prev.calibrations ?? [];
+        const idx = list.findIndex((c) => c.dateKey === payload.dateKey);
+        const merged: DailyCalibration =
+          idx >= 0
+            ? { ...list[idx], ...payload, updatedAt: new Date().toISOString() }
+            : { ...payload, updatedAt: new Date().toISOString() };
+        const next =
+          idx >= 0
+            ? list.map((c, i) => (i === idx ? merged : c))
+            : [merged, ...list];
+        return { ...prev, calibrations: next };
+      });
+      notify('Daily calibration saved');
+      enqueueSync(() => entitiesApi.upsertCalibration(payload));
+    },
+    [enqueueSync, notify]
+  );
+
+  const recordFocusSession = useCallback(
+    (
+      payload: Omit<FocusSession, 'id' | 'xpEarned' | 'completedAt'> & {
+        markLinkedComplete?: boolean;
+      }
+    ) => {
+      const id = `foc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const xpEarned = getFixedFocusXp(payload.durationMin);
+      const session: FocusSession = {
+        id,
+        title: payload.title,
+        mode: payload.mode,
+        durationMin: payload.durationMin,
+        linkedTodoId: payload.linkedTodoId,
+        linkedHabitId: payload.linkedHabitId,
+        pillar: payload.pillar,
+        dateKey: payload.dateKey,
+        xpEarned,
+        completedAt: new Date().toISOString(),
+      };
+      setState((prev) => ({
+        ...prev,
+        focusSessions: [session, ...(prev.focusSessions ?? [])],
+        todos:
+          payload.markLinkedComplete && payload.linkedTodoId
+            ? (prev.todos ?? []).map((t) =>
+                t.id === payload.linkedTodoId ? { ...t, done: true } : t
+              )
+            : prev.todos,
+        habits:
+          payload.markLinkedComplete && payload.linkedHabitId
+            ? prev.habits.map((h) => {
+                if (h.id !== payload.linkedHabitId) return h;
+                const todayKey = toDateKey();
+                const rolling = getRolling7Days();
+                const prevDates = h.completedDates ?? [];
+                const nextDates = prevDates.includes(payload.dateKey)
+                  ? prevDates
+                  : [...prevDates, payload.dateKey].sort();
+                const nextFloors = (h.floorDates ?? []).filter((d) => d !== payload.dateKey);
+                const nextShields = (h.shieldDates ?? []).filter((d) => d !== payload.dateKey);
+                const nextMissed = (h.missedDates ?? []).filter((d) => d !== payload.dateKey);
+                const protectedSet = new Set([...nextDates, ...nextFloors, ...nextShields]);
+                return {
+                  ...h,
+                  completedDates: nextDates,
+                  floorDates: nextFloors,
+                  shieldDates: nextShields,
+                  missedDates: nextMissed,
+                  completedToday: nextDates.includes(todayKey),
+                  floorToday: nextFloors.includes(todayKey),
+                  shieldToday: nextShields.includes(todayKey),
+                  missedToday: nextMissed.includes(todayKey),
+                  history7d: rolling.map((d) => protectedSet.has(d.key)),
+                  streak: computeStreakFromDates(Array.from(protectedSet)),
+                };
+              })
+            : prev.habits,
+      }));
+      notify(`+${xpEarned} XP • Focus block complete ("${payload.title}")`);
+      enqueueSync(
+        () =>
+          entitiesApi.createFocusSession({
+            id,
+            title: payload.title,
+            mode: payload.mode,
+            durationMin: payload.durationMin,
+            linkedTodoId: payload.linkedTodoId,
+            linkedHabitId: payload.linkedHabitId,
+            pillar: payload.pillar,
+            dateKey: payload.dateKey,
+            markLinkedComplete: payload.markLinkedComplete,
+          }),
+        true
+      );
+    },
+    [enqueueSync, notify]
+  );
+
   const statusValue = useMemo<ZeqonStatusValue>(
     () => ({
       syncStatus,
@@ -616,6 +782,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       ...accountActions,
       refreshSquad,
       syncNow,
+      saveCalibration,
+      recordFocusSession,
       setRealtimeStatus,
       setAvatarUrl,
     }),
@@ -626,6 +794,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       accountActions,
       refreshSquad,
       syncNow,
+      saveCalibration,
+      recordFocusSession,
       setRealtimeStatus,
       setAvatarUrl,
     ]

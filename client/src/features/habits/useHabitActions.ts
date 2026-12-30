@@ -1,8 +1,11 @@
 import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
   EPOCH_START_KEY,
+  FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
+  FIXED_URGE_SURF_XP,
+  MAX_STREAK_SHIELDS_PER_MONTH,
 } from '../../../../shared/constants';
 import {
   computeStreakFromDates,
@@ -16,13 +19,31 @@ import {
 import { entitiesApi } from '../../lib/api';
 import type { Habit, LifePillar, PillarMeta, ZeqonState } from '../../types/zeqon';
 
-function computeLineageStreak(habits: Habit[], lineageId: string, overrideHabitId: string, overrideDates: string[]): number {
+function computeLineageStreak(
+  habits: Habit[],
+  lineageId: string,
+  overrideHabitId: string,
+  overrideDates: string[],
+  overrideFloorDates?: string[],
+  overrideShieldDates?: string[]
+): number {
   const dateSet = new Set<string>();
   for (const h of habits) {
     const lin = h.lineageId || h.id;
     if (lin !== lineageId) continue;
-    const srcDates = h.id === overrideHabitId ? overrideDates : (h.completedDates ?? []);
+    const srcDates =
+      h.id === overrideHabitId ? overrideDates : (h.completedDates ?? []);
+    const srcFloors =
+      h.id === overrideHabitId
+        ? (overrideFloorDates ?? h.floorDates ?? [])
+        : (h.floorDates ?? []);
+    const srcShields =
+      h.id === overrideHabitId
+        ? (overrideShieldDates ?? h.shieldDates ?? [])
+        : (h.shieldDates ?? []);
     for (const d of srcDates) dateSet.add(d);
+    for (const d of srcFloors) dateSet.add(d);
+    for (const d of srcShields) dateSet.add(d);
   }
   return computeStreakFromDates(Array.from(dateSet));
 }
@@ -44,6 +65,8 @@ export function useHabitActions(deps: {
 
     const existing = target.completedDates ?? [];
     const existingMissed = target.missedDates ?? [];
+    const existingFloors = target.floorDates ?? [];
+    const existingShields = target.shieldDates ?? [];
     const wasDone = existing.includes(dateKey);
     const nextDates = wasDone
       ? existing.filter((d) => d !== dateKey)
@@ -51,6 +74,12 @@ export function useHabitActions(deps: {
     const nextMissed = wasDone
       ? existingMissed
       : existingMissed.filter((d) => d !== dateKey);
+    const nextFloors = wasDone
+      ? existingFloors
+      : existingFloors.filter((d) => d !== dateKey);
+    const nextShields = wasDone
+      ? existingShields
+      : existingShields.filter((d) => d !== dateKey);
 
     if (dateKey === todayKey) {
       notify(
@@ -68,12 +97,15 @@ export function useHabitActions(deps: {
 
     const rolling = getRolling7Days();
     const targetLineage = target.lineageId || target.id;
+    const protectedSet = new Set([...nextDates, ...nextFloors, ...nextShields]);
     setState((prev) => {
       const nextStreak = computeLineageStreak(
         prev.habits,
         targetLineage,
         id,
-        nextDates
+        nextDates,
+        nextFloors,
+        nextShields
       );
       return {
         ...prev,
@@ -83,10 +115,14 @@ export function useHabitActions(deps: {
             return {
               ...h,
               completedDates: nextDates,
+              floorDates: nextFloors,
+              shieldDates: nextShields,
               missedDates: nextMissed,
               completedToday: nextDates.includes(todayKey),
+              floorToday: nextFloors.includes(todayKey),
+              shieldToday: nextShields.includes(todayKey),
               missedToday: nextMissed.includes(todayKey),
-              history7d: rolling.map((d) => nextDates.includes(d.key)),
+              history7d: rolling.map((d) => protectedSet.has(d.key)),
               streak: nextStreak,
             };
           }
@@ -123,9 +159,13 @@ export function useHabitActions(deps: {
 
     const existingDone = target.completedDates ?? [];
     const existingMissed = target.missedDates ?? [];
+    const existingFloors = target.floorDates ?? [];
+    const existingShields = target.shieldDates ?? [];
     const effectiveBefore = getHabitEffectiveMissDates({
       completedDates: existingDone,
       missedDates: existingMissed,
+      floorDates: existingFloors,
+      shieldDates: existingShields,
       createdAt: target.createdAt,
       monthKey: target.monthKey,
       todayKey,
@@ -135,6 +175,8 @@ export function useHabitActions(deps: {
 
     let nextDone = existingDone;
     let nextMissed = existingMissed;
+    let nextFloors = existingFloors;
+    let nextShields = existingShields;
     let remoteMode: 'complete' | 'miss' = 'miss';
     let remoteActive = false;
 
@@ -142,6 +184,8 @@ export function useHabitActions(deps: {
       if (wasMissed) {
         nextDone = [...existingDone, dateKey].sort();
         nextMissed = existingMissed.filter((d) => d !== dateKey);
+        nextFloors = existingFloors.filter((d) => d !== dateKey);
+        nextShields = existingShields.filter((d) => d !== dateKey);
         remoteMode = 'complete';
         remoteActive = true;
         notify(`+${target.xp} XP • "${target.title}" (${dateKey}) checked`);
@@ -160,6 +204,8 @@ export function useHabitActions(deps: {
       notify(`Cleared miss penalty for "${target.title}"`);
     } else {
       nextDone = existingDone.filter((d) => d !== dateKey);
+      nextFloors = existingFloors.filter((d) => d !== dateKey);
+      nextShields = existingShields.filter((d) => d !== dateKey);
       nextMissed = [...existingMissed, dateKey].sort();
       remoteMode = 'miss';
       remoteActive = true;
@@ -170,12 +216,15 @@ export function useHabitActions(deps: {
 
     const rolling = getRolling7Days();
     const targetLineage = target.lineageId || target.id;
+    const protectedSet = new Set([...nextDone, ...nextFloors, ...nextShields]);
     setState((prev) => {
       const nextStreak = computeLineageStreak(
         prev.habits,
         targetLineage,
         id,
-        nextDone
+        nextDone,
+        nextFloors,
+        nextShields
       );
       return {
         ...prev,
@@ -185,10 +234,14 @@ export function useHabitActions(deps: {
             return {
               ...h,
               completedDates: nextDone,
+              floorDates: nextFloors,
+              shieldDates: nextShields,
               missedDates: nextMissed,
               completedToday: nextDone.includes(todayKey),
+              floorToday: nextFloors.includes(todayKey),
+              shieldToday: nextShields.includes(todayKey),
               missedToday: nextMissed.includes(todayKey),
-              history7d: rolling.map((d) => nextDone.includes(d.key)),
+              history7d: rolling.map((d) => protectedSet.has(d.key)),
               streak: nextStreak,
             };
           }
@@ -231,18 +284,33 @@ export function useHabitActions(deps: {
         if ((h.monthKey || toMonthKey()) !== targetMonth) return h;
         const existing = h.completedDates ?? [];
         const nextMissed = (h.missedDates ?? []).filter((d) => d !== todayKey);
+        const nextFloors = (h.floorDates ?? []).filter((d) => d !== todayKey);
+        const nextShields = (h.shieldDates ?? []).filter((d) => d !== todayKey);
         if (existing.includes(todayKey)) {
-          return { ...h, missedDates: nextMissed, missedToday: false };
+          return {
+            ...h,
+            missedDates: nextMissed,
+            floorDates: nextFloors,
+            shieldDates: nextShields,
+            missedToday: false,
+            floorToday: false,
+            shieldToday: false,
+          };
         }
         const nextDates = [...existing, todayKey].sort();
+        const protectedSet = new Set([...nextDates, ...nextFloors, ...nextShields]);
         return {
           ...h,
           completedDates: nextDates,
+          floorDates: nextFloors,
+          shieldDates: nextShields,
           missedDates: nextMissed,
           completedToday: true,
+          floorToday: false,
+          shieldToday: false,
           missedToday: false,
-          history7d: rolling.map((d) => nextDates.includes(d.key)),
-          streak: computeStreakFromDates(nextDates),
+          history7d: rolling.map((d) => protectedSet.has(d.key)),
+          streak: computeStreakFromDates(Array.from(protectedSet)),
         };
       });
       return { ...prev, habits: updated };
@@ -275,8 +343,16 @@ export function useHabitActions(deps: {
         lineageId,
         createdAt,
         completedDates: [],
+        floorDates: [],
+        shieldDates: [],
         missedDates: [],
+        triggers: [],
+        urgeSurfs: [],
+        anchorHabitId: undefined,
+        goalId: undefined,
         completedToday: false,
+        floorToday: false,
+        shieldToday: false,
         missedToday: false,
         history7d: [false, false, false, false, false, false, false],
       };
@@ -334,9 +410,247 @@ export function useHabitActions(deps: {
     enqueueSync(() => entitiesApi.createHabit(serverHabit), true);
   };
 
+  const toggleHabitFloorDate = (id: string, dateKey: string) => {
+    const todayKey = toDateKey();
+    const target = stateRef.current.habits.find((h) => h.id === id);
+    if (!target) return;
+    const existingFloors = target.floorDates ?? [];
+    const wasFloor = existingFloors.includes(dateKey);
+    const nextFloors = wasFloor
+      ? existingFloors.filter((d) => d !== dateKey)
+      : [...existingFloors, dateKey].sort();
+    const nextDone = wasFloor
+      ? (target.completedDates ?? [])
+      : (target.completedDates ?? []).filter((d) => d !== dateKey);
+    const nextMissed = wasFloor
+      ? (target.missedDates ?? [])
+      : (target.missedDates ?? []).filter((d) => d !== dateKey);
+    const nextShields = wasFloor
+      ? (target.shieldDates ?? [])
+      : (target.shieldDates ?? []).filter((d) => d !== dateKey);
+
+    notify(
+      !wasFloor
+        ? `+${FIXED_HABIT_FLOOR_XP} XP • Streak saved with floor rep for "${target.title}"`
+        : `Cleared floor rep for "${target.title}"`
+    );
+
+    const rolling = getRolling7Days();
+    const targetLineage = target.lineageId || target.id;
+    const protectedSet = new Set([...nextDone, ...nextFloors, ...nextShields]);
+    setState((prev) => {
+      const nextStreak = computeLineageStreak(
+        prev.habits,
+        targetLineage,
+        id,
+        nextDone,
+        nextFloors,
+        nextShields
+      );
+      return {
+        ...prev,
+        habits: prev.habits.map((h) => {
+          if (h.id === id) {
+            return {
+              ...h,
+              completedDates: nextDone,
+              floorDates: nextFloors,
+              shieldDates: nextShields,
+              missedDates: nextMissed,
+              completedToday: nextDone.includes(todayKey),
+              floorToday: nextFloors.includes(todayKey),
+              shieldToday: nextShields.includes(todayKey),
+              missedToday: nextMissed.includes(todayKey),
+              history7d: rolling.map((d) => protectedSet.has(d.key)),
+              streak: nextStreak,
+            };
+          }
+          if ((h.lineageId || h.id) === targetLineage) {
+            return { ...h, streak: nextStreak };
+          }
+          return h;
+        }),
+      };
+    });
+
+    enqueueSync(
+      () =>
+        entitiesApi.toggleHabitDate(id, {
+          dateKey,
+          mode: 'floor',
+          active: !wasFloor,
+        }),
+      true
+    );
+  };
+
+  const toggleHabitShieldDate = (id: string, dateKey: string) => {
+    const todayKey = toDateKey();
+    const target = stateRef.current.habits.find((h) => h.id === id);
+    if (!target) return;
+    const monthKey = target.monthKey || toMonthKey();
+    const existingShields = target.shieldDates ?? [];
+    const wasShield = existingShields.includes(dateKey);
+
+    if (!wasShield) {
+      const usedThisMonth = stateRef.current.habits.reduce(
+        (sum, h) =>
+          sum +
+          (h.shieldDates ?? []).filter((d) => d.startsWith(monthKey)).length,
+        0
+      );
+      if (usedThisMonth >= MAX_STREAK_SHIELDS_PER_MONTH) {
+        notify(`Monthly shield limit (${MAX_STREAK_SHIELDS_PER_MONTH}) reached`);
+        return;
+      }
+    }
+
+    const nextShields = wasShield
+      ? existingShields.filter((d) => d !== dateKey)
+      : [...existingShields, dateKey].sort();
+    const nextDone = wasShield
+      ? (target.completedDates ?? [])
+      : (target.completedDates ?? []).filter((d) => d !== dateKey);
+    const nextFloors = wasShield
+      ? (target.floorDates ?? [])
+      : (target.floorDates ?? []).filter((d) => d !== dateKey);
+    const nextMissed = wasShield
+      ? (target.missedDates ?? [])
+      : (target.missedDates ?? []).filter((d) => d !== dateKey);
+
+    notify(
+      !wasShield
+        ? `Streak Shield applied to "${target.title}" (${dateKey})`
+        : `Removed Streak Shield from "${target.title}"`
+    );
+
+    const rolling = getRolling7Days();
+    const targetLineage = target.lineageId || target.id;
+    const protectedSet = new Set([...nextDone, ...nextFloors, ...nextShields]);
+    setState((prev) => {
+      const nextStreak = computeLineageStreak(
+        prev.habits,
+        targetLineage,
+        id,
+        nextDone,
+        nextFloors,
+        nextShields
+      );
+      return {
+        ...prev,
+        habits: prev.habits.map((h) => {
+          if (h.id === id) {
+            return {
+              ...h,
+              completedDates: nextDone,
+              floorDates: nextFloors,
+              shieldDates: nextShields,
+              missedDates: nextMissed,
+              completedToday: nextDone.includes(todayKey),
+              floorToday: nextFloors.includes(todayKey),
+              shieldToday: nextShields.includes(todayKey),
+              missedToday: nextMissed.includes(todayKey),
+              history7d: rolling.map((d) => protectedSet.has(d.key)),
+              streak: nextStreak,
+            };
+          }
+          if ((h.lineageId || h.id) === targetLineage) {
+            return { ...h, streak: nextStreak };
+          }
+          return h;
+        }),
+      };
+    });
+
+    enqueueSync(
+      () =>
+        entitiesApi.toggleHabitDate(id, {
+          dateKey,
+          mode: 'shield',
+          active: !wasShield,
+        }),
+      true
+    );
+  };
+
+  const logHabitTrigger = (id: string, mood: string, cueNote?: string) => {
+    const todayKey = toDateKey();
+    const triggerId = `trg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const trigger = {
+      id: triggerId,
+      habitId: id,
+      dateKey: todayKey,
+      mood: mood.trim() || 'stressed',
+      cueNote: cueNote?.trim() || undefined,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.id === id
+          ? { ...h, triggers: [trigger, ...(h.triggers ?? [])] }
+          : h
+      ),
+    }));
+    notify('Trigger logged — awareness rewires the loop');
+    enqueueSync(() =>
+      entitiesApi.logHabitTrigger(id, {
+        id: triggerId,
+        dateKey: todayKey,
+        mood: trigger.mood,
+        cueNote: trigger.cueNote,
+      })
+    );
+  };
+
+  const logUrgeSurf = (id: string, durationSec = 60) => {
+    const todayKey = toDateKey();
+    const surfId = `urg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const surf = {
+      id: surfId,
+      habitId: id,
+      durationSec,
+      dateKey: todayKey,
+      xpEarned: FIXED_URGE_SURF_XP,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) =>
+        h.id === id
+          ? { ...h, urgeSurfs: [surf, ...(h.urgeSurfs ?? [])] }
+          : h
+      ),
+    }));
+    notify(`+${FIXED_URGE_SURF_XP} XP • Urge surfed! You kept control.`);
+    enqueueSync(
+      () =>
+        entitiesApi.logUrgeSurf(id, {
+          id: surfId,
+          dateKey: todayKey,
+          durationSec,
+        }),
+      true
+    );
+  };
+
   const updateHabit = (
     id: string,
-    patch: Partial<Pick<Habit, 'title' | 'pillar' | 'targetDaysPerWeek' | 'cue'>>
+    patch: Partial<
+      Pick<
+        Habit,
+        | 'title'
+        | 'pillar'
+        | 'targetDaysPerWeek'
+        | 'cue'
+        | 'habitType'
+        | 'floorVersion'
+        | 'phase'
+        | 'anchorHabitId'
+        | 'goalId'
+        | 'linkedWorkoutCategory'
+      >
+    >
   ) => {
     setState((prev) => ({
       ...prev,
@@ -351,6 +665,17 @@ export function useHabitActions(deps: {
         pillar: patch.pillar,
         targetDaysPerWeek: patch.targetDaysPerWeek,
         cue: patch.cue === undefined ? undefined : patch.cue || null,
+        habitType: patch.habitType,
+        floorVersion:
+          patch.floorVersion === undefined ? undefined : patch.floorVersion || null,
+        phase: patch.phase,
+        anchorHabitId:
+          patch.anchorHabitId === undefined ? undefined : patch.anchorHabitId || null,
+        goalId: patch.goalId === undefined ? undefined : patch.goalId || null,
+        linkedWorkoutCategory:
+          patch.linkedWorkoutCategory === undefined
+            ? undefined
+            : patch.linkedWorkoutCategory || null,
       })
     );
   };
@@ -405,6 +730,10 @@ export function useHabitActions(deps: {
     toggleHabitDay,
     toggleHabitMissDate,
     toggleHabitMissToday,
+    toggleHabitFloorDate,
+    toggleHabitShieldDate,
+    logHabitTrigger,
+    logUrgeSurf,
     checkAllHabitsToday,
     copyHabitsFromMonth,
     addHabit,

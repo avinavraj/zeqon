@@ -1,16 +1,21 @@
 import { Router, type Request, type Response } from 'express';
 import { ensureSchema, query } from '../../lib/db';
 import {
+  createQuestSchema,
   createSquadSchema,
   joinSquadSchema,
   nudgeSchema,
 } from './squad.schema';
+import { validIdParam } from '../../lib/validationHelpers';
 import { createRateLimiter, requireAuth } from '../../middleware/security';
 import {
   buildSquadFriends,
   createNewSquad,
+  createSquadQuest,
+  deleteSquadQuest,
   joinSquadByInvite,
   leaveCurrentSquad,
+  listSquadQuestsAndActivity,
   rotateSquadInviteCode,
 } from './squad.service';
 
@@ -135,6 +140,81 @@ squadRouter.post(
     } catch (err) {
       console.error('Rotate squad invite error:', err);
       res.status(500).json({ error: 'Failed to rotate invite code.' });
+    }
+  }
+);
+
+squadRouter.get(
+  '/quests',
+  squadReadLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      await ensureSchema();
+      const data = await listSquadQuestsAndActivity(req.user!.id);
+      res.json(data);
+    } catch (err) {
+      console.error('List squad quests error:', err);
+      res.status(500).json({ error: 'Failed to load squad quests.' });
+    }
+  }
+);
+
+squadRouter.get(
+  '/activity',
+  squadReadLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      await ensureSchema();
+      const data = await listSquadQuestsAndActivity(req.user!.id);
+      res.json({ activity: data.activity });
+    } catch (err) {
+      console.error('List squad activity error:', err);
+      res.status(500).json({ error: 'Failed to load squad activity.' });
+    }
+  }
+);
+
+squadRouter.post(
+  '/quests',
+  squadMutationLimiter,
+  async (req: Request, res: Response) => {
+    const parsed = createQuestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid quest payload.',
+      });
+      return;
+    }
+    try {
+      await ensureSchema();
+      const result = await createSquadQuest(req.user!.id, parsed.data);
+      if ('error' in result) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.status(result.status).json(result.data);
+    } catch (err) {
+      console.error('Create squad quest error:', err);
+      res.status(500).json({ error: 'Failed to create squad quest.' });
+    }
+  }
+);
+
+squadRouter.delete(
+  '/quests/:id',
+  squadMutationLimiter,
+  async (req: Request, res: Response) => {
+    const id = validIdParam(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid quest identifier.' });
+      return;
+    }
+    try {
+      await deleteSquadQuest(req.user!.id, id);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Delete squad quest error:', err);
+      res.status(500).json({ error: 'Failed to delete squad quest.' });
     }
   }
 );

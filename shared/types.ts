@@ -21,6 +21,27 @@ export interface PillarMeta {
   description: string;
 }
 
+export type HabitType = 'build' | 'break';
+export type RoutinePhase = 'morning' | 'work' | 'evening' | 'anytime';
+
+export interface HabitTrigger {
+  id: string;
+  habitId: string;
+  dateKey: string;
+  mood: string;
+  cueNote?: string;
+  createdAt: string;
+}
+
+export interface UrgeSurfLog {
+  id: string;
+  habitId: string;
+  durationSec: number;
+  dateKey: string;
+  xpEarned: number;
+  createdAt: string;
+}
+
 export interface Habit {
   id: string;
   title: string;
@@ -31,10 +52,18 @@ export interface Habit {
   completedToday: boolean;
   /** Whether today is explicitly marked missed */
   missedToday?: boolean;
+  /** Whether today was completed via the minimum viable floor version */
+  floorToday?: boolean;
+  /** Whether today is protected by a streak shield */
+  shieldToday?: boolean;
   /** Real YYYY-MM-DD completion dates synced to calendar month & year */
   completedDates: string[];
   /** Explicitly marked missed YYYY-MM-DD dates */
   missedDates?: string[];
+  /** YYYY-MM-DD dates completed with minimum viable floor version */
+  floorDates?: string[];
+  /** YYYY-MM-DD dates protected by a streak shield */
+  shieldDates?: string[];
   /** Earliest YYYY-MM-DD date this habit is active from */
   createdAt?: string;
   /** Calendar month key (YYYY-MM) isolating this habit definition from other months */
@@ -44,6 +73,22 @@ export interface Habit {
   /** Derived 7-day rolling window ending today (kept in sync with completedDates) */
   history7d: boolean[];
   cue?: string;
+  /** 'build' for positive habits, 'break' for anti-habits / loops to break */
+  habitType?: HabitType;
+  /** Minimum viable 2-minute version to keep the streak alive */
+  floorVersion?: string;
+  /** Routine phase grouping for habit chains */
+  phase?: RoutinePhase;
+  /** Optional anchor habit id for If-Then stacking */
+  anchorHabitId?: string;
+  /** Optional linked goal id */
+  goalId?: string;
+  /** Optional workout category that auto-checks this habit */
+  linkedWorkoutCategory?: 'calisthenics' | 'yoga';
+  /** Logged relapse / temptation triggers for break habits */
+  triggers?: HabitTrigger[];
+  /** Logged completed urge surfs for break habits */
+  urgeSurfs?: UrgeSurfLog[];
 }
 
 export interface ExerciseSetEntry {
@@ -105,16 +150,79 @@ export interface SelfGapBenchmark {
   actionStep: string;
   /** Calendar month key (YYYY-MM) isolating this benchmark snapshot */
   monthKey?: string;
+  /** Optional linked goal id */
+  goalId?: string;
 }
 
 export interface DetectedGap {
   id: string;
   pillar: LifePillar;
   severity: 'high' | 'medium' | 'low';
-  source: 'habit' | 'workout' | 'goal' | 'pillar';
+  source: 'habit' | 'workout' | 'goal' | 'pillar' | 'trigger';
   title: string;
   detail: string;
   suggestedFix: string;
+  /** Optional related entity ID for 1-click recovery actions */
+  entityId?: string;
+}
+
+export interface CorrelationInsight {
+  id: string;
+  title: string;
+  detail: string;
+  tone: 'positive' | 'warning' | 'neutral';
+  deltaPct?: number;
+}
+
+export interface DailyCalibration {
+  dateKey: string;
+  morningIntention?: string;
+  nonNegotiableTodoId?: string;
+  eveningEnergy?: number;
+  eveningMood?: number;
+  eveningReflection?: string;
+  sleepHours?: number;
+  updatedAt?: string;
+}
+
+export type SquadQuestMetric =
+  | 'habit_rate'
+  | 'workout_count'
+  | 'xp_total'
+  | 'active_days';
+
+export interface SquadQuest {
+  id: string;
+  squadId: string;
+  title: string;
+  metricType: SquadQuestMetric;
+  targetValue: number;
+  currentValue: number;
+  weekStart: string;
+  createdBy?: string | null;
+}
+
+export interface SquadActivityItem {
+  id: string;
+  userId: string;
+  userName: string;
+  handle: string;
+  kind: 'workout' | 'habit' | 'nudge' | 'quest';
+  summary: string;
+  createdAt: string;
+}
+
+export interface FocusSession {
+  id: string;
+  title: string;
+  mode: 'pomodoro' | 'deep' | 'custom';
+  durationMin: number;
+  linkedTodoId?: string;
+  linkedHabitId?: string;
+  pillar: LifePillar;
+  dateKey: string;
+  xpEarned: number;
+  completedAt: string;
 }
 
 export interface SquadMember {
@@ -218,6 +326,8 @@ export interface TodoItem {
   notes?: string;
   /** Optional calendar month key (YYYY-MM) for monthly/weekly task isolation */
   monthKey?: string;
+  /** Optional linked goal id */
+  goalId?: string;
 }
 
 export interface ZeqonState {
@@ -227,6 +337,8 @@ export interface ZeqonState {
   benchmarks: SelfGapBenchmark[];
   todos: TodoItem[];
   friends: SquadMember[];
+  calibrations?: DailyCalibration[];
+  focusSessions?: FocusSession[];
   baseXp: number;
   baseMonthlyXp: number;
   baseWeeklyXp: number;

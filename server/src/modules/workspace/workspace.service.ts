@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { serverCache } from '../../lib/cache';
-import { getPool, query } from '../../lib/db';
+import { ensureSchema, getPool, query } from '../../lib/db';
 import type { workspaceSchema } from './workspace.schema';
 import {
   EPOCH_MONTH_KEY,
@@ -24,16 +24,23 @@ import { buildSquadFriends } from '../squad/squad.service';
 type WorkspacePayload = z.infer<typeof workspaceSchema>['state'];
 
 export async function loadWorkspace(uid: string) {
+  await ensureSchema();
   const [
     uRes,
     setRes,
     habRes,
     logRes,
     missRes,
+    floorRes,
+    shieldRes,
+    triggerRes,
+    urgeRes,
     woRes,
     goalRes,
     benchRes,
     todoRes,
+    calRes,
+    focusRes,
     squadData,
   ] = await Promise.all([
     query<{ display_name: string; handle: string }>(
@@ -62,6 +69,12 @@ export async function loadWorkspace(uid: string) {
       created_dt: string;
       month_key: string;
       lineage_id: string | null;
+      habit_type: string | null;
+      floor_version: string | null;
+      phase: string | null;
+      anchor_habit_id: string | null;
+      goal_id: string | null;
+      linked_workout_category: string | null;
     }>(
       `SELECT id, title, pillar, xp, target_days_per_week, cue,
               COALESCE(
@@ -69,7 +82,8 @@ export async function loadWorkspace(uid: string) {
                 TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
               ) AS created_dt,
               COALESCE(NULLIF(month_key, ''), $2) AS month_key,
-              lineage_id
+              lineage_id,
+              habit_type, floor_version, phase, anchor_habit_id, goal_id, linked_workout_category
        FROM habits WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
       [uid, EPOCH_MONTH_KEY]
     ),
@@ -82,6 +96,40 @@ export async function loadWorkspace(uid: string) {
       `SELECT habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
        FROM habit_misses WHERE user_id = $1 AND missed_date >= $2`,
       [uid, EPOCH_START_KEY]
+    ),
+    query<{ habit_id: string; dt: string }>(
+      `SELECT habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_floor_logs WHERE user_id = $1 AND completed_date >= $2`,
+      [uid, EPOCH_START_KEY]
+    ),
+    query<{ habit_id: string; dt: string }>(
+      `SELECT habit_id, TO_CHAR(shield_date, 'YYYY-MM-DD') AS dt
+       FROM habit_shield_logs WHERE user_id = $1 AND shield_date >= $2`,
+      [uid, EPOCH_START_KEY]
+    ),
+    query<{
+      id: string;
+      habit_id: string;
+      date_key: string;
+      mood: string;
+      cue_note: string | null;
+      created_at: string;
+    }>(
+      `SELECT id, habit_id, TO_CHAR(date_key, 'YYYY-MM-DD') AS date_key, mood, cue_note, created_at
+       FROM habit_triggers WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200`,
+      [uid]
+    ),
+    query<{
+      id: string;
+      habit_id: string;
+      duration_sec: number;
+      date_key: string;
+      xp_earned: number;
+      created_at: string;
+    }>(
+      `SELECT id, habit_id, duration_sec, TO_CHAR(date_key, 'YYYY-MM-DD') AS date_key, xp_earned, created_at
+       FROM urge_surfs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200`,
+      [uid]
     ),
     query<{
       id: string;
@@ -125,9 +173,10 @@ export async function loadWorkspace(uid: string) {
       target_value: number;
       action_step: string;
       month_key: string;
+      goal_id: string | null;
     }>(
       `SELECT id, pillar, metric, unit, current_value, target_value, action_step,
-              COALESCE(NULLIF(month_key, ''), $2) AS month_key
+              COALESCE(NULLIF(month_key, ''), $2) AS month_key, goal_id
        FROM benchmarks WHERE user_id = $1 ORDER BY created_at DESC`,
       [uid, EPOCH_MONTH_KEY]
     ),
@@ -142,6 +191,7 @@ export async function loadWorkspace(uid: string) {
       scheduled_time: string | null;
       notes: string | null;
       month_key: string | null;
+      goal_id: string | null;
     }>(
       `SELECT id, title, horizon, pillar, priority, done,
               COALESCE(
@@ -151,8 +201,42 @@ export async function loadWorkspace(uid: string) {
                   ELSE NULL
                 END
               ) AS due_date,
-              scheduled_time, notes, month_key
+              scheduled_time, notes, month_key, goal_id
        FROM todos WHERE user_id = $1 ORDER BY sort_order ASC, created_at DESC`,
+      [uid]
+    ),
+    query<{
+      date_key: string;
+      morning_intention: string | null;
+      non_negotiable_todo_id: string | null;
+      evening_energy: number | null;
+      evening_mood: number | null;
+      evening_reflection: string | null;
+      sleep_hours: number | null;
+      updated_at: string;
+    }>(
+      `SELECT TO_CHAR(date_key, 'YYYY-MM-DD') AS date_key,
+              morning_intention, non_negotiable_todo_id,
+              evening_energy, evening_mood, evening_reflection,
+              sleep_hours, updated_at
+       FROM daily_calibrations WHERE user_id = $1 ORDER BY date_key DESC LIMIT 60`,
+      [uid]
+    ),
+    query<{
+      id: string;
+      title: string;
+      mode: string;
+      duration_min: number;
+      linked_todo_id: string | null;
+      linked_habit_id: string | null;
+      pillar: string;
+      date_key: string;
+      xp_earned: number;
+      completed_at: string;
+    }>(
+      `SELECT id, title, mode, duration_min, linked_todo_id, linked_habit_id,
+              pillar, TO_CHAR(date_key, 'YYYY-MM-DD') AS date_key, xp_earned, completed_at
+       FROM focus_sessions WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 100`,
       [uid]
     ),
     buildSquadFriends(uid),
@@ -174,28 +258,94 @@ export async function loadWorkspace(uid: string) {
     missesByHabit.set(m.habit_id, arr);
   }
 
+  const floorsByHabit = new Map<string, string[]>();
+  for (const f of floorRes.rows) {
+    const arr = floorsByHabit.get(f.habit_id) ?? [];
+    arr.push(f.dt);
+    floorsByHabit.set(f.habit_id, arr);
+  }
+
+  const shieldsByHabit = new Map<string, string[]>();
+  for (const sh of shieldRes.rows) {
+    const arr = shieldsByHabit.get(sh.habit_id) ?? [];
+    arr.push(sh.dt);
+    shieldsByHabit.set(sh.habit_id, arr);
+  }
+
+  const triggersByHabit = new Map<
+    string,
+    Array<{
+      id: string;
+      habitId: string;
+      dateKey: string;
+      mood: string;
+      cueNote?: string;
+      createdAt: string;
+    }>
+  >();
+  for (const tr of triggerRes.rows) {
+    const arr = triggersByHabit.get(tr.habit_id) ?? [];
+    arr.push({
+      id: tr.id,
+      habitId: tr.habit_id,
+      dateKey: tr.date_key,
+      mood: tr.mood,
+      cueNote: tr.cue_note || undefined,
+      createdAt: tr.created_at,
+    });
+    triggersByHabit.set(tr.habit_id, arr);
+  }
+
+  const urgesByHabit = new Map<
+    string,
+    Array<{
+      id: string;
+      habitId: string;
+      durationSec: number;
+      dateKey: string;
+      xpEarned: number;
+      createdAt: string;
+    }>
+  >();
+  for (const u of urgeRes.rows) {
+    const arr = urgesByHabit.get(u.habit_id) ?? [];
+    arr.push({
+      id: u.id,
+      habitId: u.habit_id,
+      durationSec: u.duration_sec,
+      dateKey: u.date_key,
+      xpEarned: u.xp_earned,
+      createdAt: u.created_at,
+    });
+    urgesByHabit.set(u.habit_id, arr);
+  }
+
   const r7 = getRolling7Days();
   const tKey = toDateKey();
 
-  // Aggregate dates across shared lineage ids so streaks remain unbroken across Dec 31 -> Jan 1
+  // Aggregate protected dates across shared lineage ids so streaks remain unbroken across Dec 31 -> Jan 1
   const datesByLineage = new Map<string, Set<string>>();
   for (const h of habRes.rows) {
     const lin = h.lineage_id || h.id;
     const set = datesByLineage.get(lin) ?? new Set<string>();
     for (const dt of logsByHabit.get(h.id) ?? []) set.add(dt);
+    for (const dt of floorsByHabit.get(h.id) ?? []) set.add(dt);
+    for (const dt of shieldsByHabit.get(h.id) ?? []) set.add(dt);
     datesByLineage.set(lin, set);
   }
 
   const habits = habRes.rows.map((h) => {
     const dates = (logsByHabit.get(h.id) ?? []).sort();
-    const completedSet = new Set(dates);
+    const floorDates = (floorsByHabit.get(h.id) ?? []).sort();
+    const shieldDates = (shieldsByHabit.get(h.id) ?? []).sort();
+    const protectedSet = new Set([...dates, ...floorDates, ...shieldDates]);
     const missedDates = (missesByHabit.get(h.id) ?? [])
-      .filter((d) => !completedSet.has(d))
+      .filter((d) => !protectedSet.has(d))
       .sort();
     const monthKey =
       h.month_key && h.month_key >= EPOCH_MONTH_KEY ? h.month_key : EPOCH_MONTH_KEY;
     const lineageId = h.lineage_id || h.id;
-    const lineageDates = Array.from(datesByLineage.get(lineageId) ?? completedSet);
+    const lineageDates = Array.from(datesByLineage.get(lineageId) ?? protectedSet);
     const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
     return {
       id: h.id,
@@ -204,14 +354,33 @@ export async function loadWorkspace(uid: string) {
       xp: FIXED_HABIT_XP,
       targetDaysPerWeek: h.target_days_per_week,
       cue: h.cue || undefined,
+      habitType: h.habit_type === 'break' ? 'break' : 'build',
+      floorVersion: h.floor_version || undefined,
+      phase:
+        h.phase === 'morning' || h.phase === 'work' || h.phase === 'evening'
+          ? h.phase
+          : 'anytime',
+      anchorHabitId: h.anchor_habit_id || undefined,
+      goalId: h.goal_id || undefined,
+      linkedWorkoutCategory:
+        h.linked_workout_category === 'calisthenics' ||
+        h.linked_workout_category === 'yoga'
+          ? h.linked_workout_category
+          : undefined,
       completedDates: dates,
+      floorDates,
+      shieldDates,
       missedDates,
+      triggers: triggersByHabit.get(h.id) ?? [],
+      urgeSurfs: urgesByHabit.get(h.id) ?? [],
       createdAt,
       monthKey,
       lineageId,
       completedToday: dates.includes(tKey),
+      floorToday: floorDates.includes(tKey),
+      shieldToday: shieldDates.includes(tKey),
       missedToday: missedDates.includes(tKey),
-      history7d: r7.map((d) => dates.includes(d.key)),
+      history7d: r7.map((d) => protectedSet.has(d.key)),
       streak: computeStreakFromDates(lineageDates),
     };
   });
@@ -255,6 +424,7 @@ export async function loadWorkspace(uid: string) {
     target: b.target_value,
     actionStep: b.action_step,
     monthKey: b.month_key >= EPOCH_MONTH_KEY ? b.month_key : EPOCH_MONTH_KEY,
+    goalId: b.goal_id || undefined,
   }));
 
   const todos = todoRes.rows.map((t) => ({
@@ -268,6 +438,32 @@ export async function loadWorkspace(uid: string) {
     scheduledTime: t.scheduled_time || undefined,
     notes: t.notes || undefined,
     monthKey: t.month_key || undefined,
+    goalId: t.goal_id || undefined,
+  }));
+
+  const calibrations = calRes.rows.map((c) => ({
+    dateKey: c.date_key,
+    morningIntention: c.morning_intention || undefined,
+    nonNegotiableTodoId: c.non_negotiable_todo_id || undefined,
+    eveningEnergy: c.evening_energy ?? undefined,
+    eveningMood: c.evening_mood ?? undefined,
+    eveningReflection: c.evening_reflection || undefined,
+    sleepHours: c.sleep_hours ?? undefined,
+    updatedAt: c.updated_at,
+  }));
+
+  const focusSessions = focusRes.rows.map((f) => ({
+    id: f.id,
+    title: f.title,
+    mode:
+      f.mode === 'deep' || f.mode === 'custom' ? f.mode : 'pomodoro',
+    durationMin: f.duration_min,
+    linkedTodoId: f.linked_todo_id || undefined,
+    linkedHabitId: f.linked_habit_id || undefined,
+    pillar: f.pillar,
+    dateKey: f.date_key,
+    xpEarned: f.xp_earned,
+    completedAt: f.completed_at,
   }));
 
   return {
@@ -283,6 +479,8 @@ export async function loadWorkspace(uid: string) {
       goals,
       benchmarks,
       todos,
+      calibrations,
+      focusSessions,
       friends: squadData.friends,
       settings: {
         displayName: userRow?.display_name ?? '',
@@ -719,11 +917,17 @@ export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
   try {
     await client.query('BEGIN');
     for (const table of [
+      'habit_triggers',
+      'urge_surfs',
+      'habit_floor_logs',
+      'habit_shield_logs',
       'habit_misses',
       'habit_logs',
       'workouts',
       'goals',
       'benchmarks',
+      'daily_calibrations',
+      'focus_sessions',
     ] as const) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
     }
@@ -746,12 +950,18 @@ export async function clearUserWorkspace(uid: string): Promise<void> {
   try {
     await client.query('BEGIN');
     for (const table of [
+      'habit_triggers',
+      'urge_surfs',
+      'habit_floor_logs',
+      'habit_shield_logs',
       'habit_misses',
       'habit_logs',
       'workouts',
       'goals',
       'benchmarks',
       'todos',
+      'daily_calibrations',
+      'focus_sessions',
       'habits',
     ] as const) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);

@@ -133,6 +133,7 @@ export async function deletePillarEntity(
       'goals',
       'benchmarks',
       'todos',
+      'focus_sessions',
     ] as const) {
       await client.query(
         `UPDATE ${table} SET pillar = $3 WHERE user_id = $1 AND pillar = $2`,

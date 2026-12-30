@@ -3,7 +3,12 @@ import type { z } from 'zod';
 import { serverCache } from '../../lib/cache';
 import { ensureSchema, getPool, query } from '../../lib/db';
 import type { habitPatchSchema, habitSchema } from './habits.schema';
-import { EPOCH_START_KEY, FIXED_HABIT_XP } from '../../../../shared/constants';
+import {
+  EPOCH_START_KEY,
+  FIXED_HABIT_XP,
+  FIXED_URGE_SURF_XP,
+  MAX_STREAK_SHIELDS_PER_MONTH,
+} from '../../../../shared/constants';
 import {
   getMonthBounds,
   toDateKey,
@@ -50,11 +55,16 @@ export async function createHabitEntity(
   try {
     await client.query('BEGIN');
     const insertRes = await client.query<{ id: string }>(
-      `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
+      `INSERT INTO habits (
+         id, user_id, title, pillar, xp, target_days_per_week, cue,
+         sort_order, created_date, month_key, lineage_id,
+         habit_type, floor_version, phase, anchor_habit_id, goal_id, linked_workout_category
+       )
        VALUES (
          $1, $2, $3, $4, $5, $6, $7,
          COALESCE((SELECT MIN(sort_order) - 1 FROM habits WHERE user_id = $2 AND month_key = $9), 0),
-         $8, $9, $10
+         $8, $9, $10,
+         $11, $12, $13, $14, $15, $16
        )
        ON CONFLICT (id) DO NOTHING
        RETURNING id`,
@@ -69,6 +79,12 @@ export async function createHabitEntity(
         createdDate,
         monthKey,
         lineageId,
+        habit.habitType ?? 'build',
+        habit.floorVersion || null,
+        habit.phase ?? 'anytime',
+        habit.anchorHabitId || null,
+        habit.goalId || null,
+        habit.linkedWorkoutCategory || null,
       ]
     );
 
@@ -127,24 +143,36 @@ export async function patchHabitEntity(
     pillar: string;
     target_days_per_week: number;
     cue: string | null;
+    habit_type: string;
+    floor_version: string | null;
+    phase: string;
+    anchor_habit_id: string | null;
+    goal_id: string | null;
+    linked_workout_category: string | null;
   }>(
-    `SELECT title, pillar, target_days_per_week, cue
+    `SELECT title, pillar, target_days_per_week, cue,
+            habit_type, floor_version, phase, anchor_habit_id, goal_id, linked_workout_category
      FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1`,
     [id, uid]
   );
   const row = res.rows[0];
   if (!row) return { status: 404, error: 'Habit not found.' };
 
-  const nextCue =
-    patch.cue === undefined
-      ? row.cue
-      : patch.cue === null || patch.cue === ''
-        ? null
-        : patch.cue;
+  const normalizeOpt = (val: string | null | undefined, prev: string | null) =>
+    val === undefined ? prev : val === null || val === '' ? null : val;
 
   await query(
     `UPDATE habits
-     SET title = $3, pillar = $4, target_days_per_week = $5, cue = $6
+     SET title = $3,
+         pillar = $4,
+         target_days_per_week = $5,
+         cue = $6,
+         habit_type = $7,
+         floor_version = $8,
+         phase = $9,
+         anchor_habit_id = $10,
+         goal_id = $11,
+         linked_workout_category = $12
      WHERE id = $1 AND user_id = $2`,
     [
       id,
@@ -152,7 +180,13 @@ export async function patchHabitEntity(
       patch.title ?? row.title,
       patch.pillar ?? row.pillar,
       patch.targetDaysPerWeek ?? row.target_days_per_week,
-      nextCue,
+      normalizeOpt(patch.cue, row.cue),
+      patch.habitType ?? row.habit_type ?? 'build',
+      normalizeOpt(patch.floorVersion, row.floor_version),
+      patch.phase ?? row.phase ?? 'anytime',
+      normalizeOpt(patch.anchorHabitId, row.anchor_habit_id),
+      normalizeOpt(patch.goalId, row.goal_id),
+      normalizeOpt(patch.linkedWorkoutCategory, row.linked_workout_category),
     ]
   );
   serverCache.invalidatePrefix('leaderboard:');
@@ -168,9 +202,9 @@ export async function toggleHabitDateEntity(
   uid: string,
   habitId: string,
   dateKey: string,
-  mode: 'complete' | 'miss',
+  mode: 'complete' | 'miss' | 'floor' | 'shield',
   active: boolean
-): Promise<{ status: 200 } | { status: 400 | 404; error: string }> {
+): Promise<{ status: 200 } | { status: 400 | 404 | 409; error: string }> {
   await ensureSchema();
   const habRes = await query<{ created_dt: string; month_key: string }>(
     `SELECT COALESCE(
@@ -194,8 +228,8 @@ export async function toggleHabitDateEntity(
   if (dateKey < bounds.start || dateKey > bounds.end) {
     return { status: 400, error: 'Date does not belong to this habit month.' };
   }
-  if (mode === 'miss' && dateKey < floor) {
-    return { status: 400, error: 'Cannot mark misses prior to habit creation.' };
+  if ((mode === 'miss' || mode === 'shield') && dateKey < floor) {
+    return { status: 400, error: 'Cannot mark misses or shields prior to habit creation.' };
   }
 
   const client = await getPool().connect();
@@ -205,6 +239,14 @@ export async function toggleHabitDateEntity(
       if (active) {
         await client.query(
           'DELETE FROM habit_misses WHERE habit_id = $1 AND user_id = $2 AND missed_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          'DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          'DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3',
           [habitId, uid, dateKey]
         );
         await client.query(
@@ -218,9 +260,81 @@ export async function toggleHabitDateEntity(
           [habitId, uid, dateKey]
         );
       }
+    } else if (mode === 'floor') {
+      if (active) {
+        await client.query(
+          'DELETE FROM habit_misses WHERE habit_id = $1 AND user_id = $2 AND missed_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          'DELETE FROM habit_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          'DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          `INSERT INTO habit_floor_logs (habit_id, user_id, completed_date)
+           VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+          [habitId, uid, dateKey]
+        );
+      } else {
+        await client.query(
+          'DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3',
+          [habitId, uid, dateKey]
+        );
+      }
+    } else if (mode === 'shield') {
+      if (active) {
+        const usedRes = await client.query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt
+           FROM habit_shield_logs
+           WHERE user_id = $1
+             AND TO_CHAR(shield_date, 'YYYY-MM') = $2`,
+          [uid, row.month_key]
+        );
+        if ((usedRes.rows[0]?.cnt ?? 0) >= MAX_STREAK_SHIELDS_PER_MONTH) {
+          await client.query('ROLLBACK');
+          return {
+            status: 409,
+            error: `Monthly streak shield cap (${MAX_STREAK_SHIELDS_PER_MONTH}) reached.`,
+          };
+        }
+        await client.query(
+          'DELETE FROM habit_misses WHERE habit_id = $1 AND user_id = $2 AND missed_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          'DELETE FROM habit_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          'DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3',
+          [habitId, uid, dateKey]
+        );
+        await client.query(
+          `INSERT INTO habit_shield_logs (habit_id, user_id, shield_date)
+           VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+          [habitId, uid, dateKey]
+        );
+      } else {
+        await client.query(
+          'DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3',
+          [habitId, uid, dateKey]
+        );
+      }
     } else if (active) {
       await client.query(
         'DELETE FROM habit_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3',
+        [habitId, uid, dateKey]
+      );
+      await client.query(
+        'DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3',
+        [habitId, uid, dateKey]
+      );
+      await client.query(
+        'DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3',
         [habitId, uid, dateKey]
       );
       await client.query(
@@ -243,6 +357,71 @@ export async function toggleHabitDateEntity(
   } finally {
     client.release();
   }
+}
+
+export async function logHabitTriggerEntity(
+  uid: string,
+  habitId: string,
+  input: { id: string; dateKey: string; mood: string; cueNote?: string }
+): Promise<{ status: 201 | 200 } | { status: 400 | 404 | 409; error: string }> {
+  await ensureSchema();
+  const maxDate = tomorrowDateKey();
+  if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
+    return { status: 400, error: 'Date outside allowed logging range.' };
+  }
+  const hab = await query<{ ok: number }>(
+    'SELECT 1 AS ok FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1',
+    [habitId, uid]
+  );
+  if (hab.rows.length === 0) return { status: 404, error: 'Habit not found.' };
+  if (!(await assertIdOwnedOrAvailable('habit_triggers', input.id, uid))) {
+    return { status: 409, error: 'Resource identifier conflict.' };
+  }
+  const ins = await query(
+    `INSERT INTO habit_triggers (id, habit_id, user_id, date_key, mood, cue_note)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO NOTHING`,
+    [input.id, habitId, uid, input.dateKey, input.mood, input.cueNote || null]
+  );
+  return { status: (ins.rowCount ?? 0) > 0 ? 201 : 200 };
+}
+
+export async function logUrgeSurfEntity(
+  uid: string,
+  habitId: string,
+  input: { id: string; dateKey: string; durationSec: number }
+): Promise<{ status: 201 | 200; xpEarned: number } | { status: 400 | 404 | 409; error: string }> {
+  await ensureSchema();
+  const maxDate = tomorrowDateKey();
+  if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
+    return { status: 400, error: 'Date outside allowed logging range.' };
+  }
+  const hab = await query<{ ok: number }>(
+    'SELECT 1 AS ok FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1',
+    [habitId, uid]
+  );
+  if (hab.rows.length === 0) return { status: 404, error: 'Habit not found.' };
+  if (!(await assertIdOwnedOrAvailable('urge_surfs', input.id, uid))) {
+    return { status: 409, error: 'Resource identifier conflict.' };
+  }
+  const ins = await query(
+    `INSERT INTO urge_surfs (id, habit_id, user_id, duration_sec, date_key, xp_earned)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      input.id,
+      habitId,
+      uid,
+      input.durationSec,
+      input.dateKey,
+      FIXED_URGE_SURF_XP,
+    ]
+  );
+  serverCache.invalidatePrefix('leaderboard:');
+  return {
+    status: (ins.rowCount ?? 0) > 0 ? 201 : 200,
+    xpEarned: FIXED_URGE_SURF_XP,
+  };
 }
 
 export async function checkAllHabitsDateEntity(
@@ -271,6 +450,26 @@ export async function checkAllHabitsDateEntity(
          AND hm.user_id = $1
          AND h.user_id = $1
          AND hm.missed_date = $2
+         AND h.month_key = $3`,
+      [uid, dateKey, targetMonth]
+    );
+    await client.query(
+      `DELETE FROM habit_floor_logs hf
+       USING habits h
+       WHERE hf.habit_id = h.id
+         AND hf.user_id = $1
+         AND h.user_id = $1
+         AND hf.completed_date = $2
+         AND h.month_key = $3`,
+      [uid, dateKey, targetMonth]
+    );
+    await client.query(
+      `DELETE FROM habit_shield_logs hs
+       USING habits h
+       WHERE hs.habit_id = h.id
+         AND hs.user_id = $1
+         AND h.user_id = $1
+         AND hs.shield_date = $2
          AND h.month_key = $3`,
       [uid, dateKey, targetMonth]
     );
@@ -317,8 +516,13 @@ export async function copyHabitsMonthEntity(
     cue: string | null;
     sort_order: number;
     lineage_id: string | null;
+    habit_type: string;
+    floor_version: string | null;
+    phase: string;
+    linked_workout_category: string | null;
   }>(
-    `SELECT id, title, pillar, target_days_per_week, cue, sort_order, lineage_id
+    `SELECT id, title, pillar, target_days_per_week, cue, sort_order, lineage_id,
+            habit_type, floor_version, phase, linked_workout_category
      FROM habits
      WHERE user_id = $1 AND month_key = $2
      ORDER BY sort_order ASC, created_at DESC`,
@@ -342,8 +546,11 @@ export async function copyHabitsMonthEntity(
       const newId = idMap.get(src.id) || `hab-${crypto.randomUUID()}`;
       const lineageId = src.lineage_id || src.id;
       const inserted = await client.query(
-        `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        `INSERT INTO habits (
+           id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order,
+           created_date, month_key, lineage_id, habit_type, floor_version, phase, linked_workout_category
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT (id) DO NOTHING`,
         [
           newId,
@@ -357,6 +564,10 @@ export async function copyHabitsMonthEntity(
           clampedCreated,
           targetMonth,
           lineageId,
+          src.habit_type || 'build',
+          src.floor_version || null,
+          src.phase || 'anytime',
+          src.linked_workout_category || null,
         ]
       );
       copiedCount += inserted.rowCount ?? 0;

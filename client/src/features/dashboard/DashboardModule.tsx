@@ -6,6 +6,7 @@ import {
 import { getPublicProfilePath, navigateSpa } from '../../app/routes';
 import { LifePillar, ModuleId, TodoHorizon } from '../../types/zeqon';
 import { DistributionPieChart } from './DashboardCharts';
+import { CalibrationModal } from './CalibrationModal';
 import { OnboardingChecklist } from './OnboardingChecklist';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
@@ -42,6 +43,10 @@ export const DashboardModule: React.FC<{
   }, [refreshSquad]);
 
   const [pinnedPillar, setPinnedPillar] = useState<LifePillar | null>(null);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const [calibrationMode, setCalibrationMode] = useState<'morning' | 'evening'>(
+    () => (new Date().getHours() >= 17 ? 'evening' : 'morning')
+  );
   const [todoHorizon, setTodoHorizon] = useState<TodoHorizon>('daily');
   const [quickTodoTitle, setQuickTodoTitle] = useState('');
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -138,13 +143,31 @@ export const DashboardModule: React.FC<{
         title={`Good momentum, ${state.settings.displayName}.`}
         subtitle={`Track ${formatMonthKeyLabel(currentMonthKey)} non-negotiables and climb the squad ladder.`}
         actions={
-          <button
-            onClick={() => onNavigate('workouts')}
-            className="neu-action px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
-          >
-            <GlossIcon name="activity" size={15} />
-            Log Practice
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCalibrationMode(
+                  new Date().getHours() >= 17 ? 'evening' : 'morning'
+                );
+                setCalibrationOpen(true);
+              }}
+              className="neu-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-zeqon-accent flex items-center gap-1.5"
+            >
+              <GlossIcon
+                name={new Date().getHours() >= 17 ? 'moon' : 'sun'}
+                size={14}
+              />
+              {new Date().getHours() >= 17 ? 'Evening Shutdown' : 'Morning Check-in'}
+            </button>
+            <button
+              onClick={() => onNavigate('workouts')}
+              className="neu-action px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
+            >
+              <GlossIcon name="activity" size={15} />
+              Log Practice
+            </button>
+          </div>
         }
       />
 
@@ -684,6 +707,12 @@ export const DashboardModule: React.FC<{
           </button>
         </div>
       </div>
+
+      <CalibrationModal
+        open={calibrationOpen}
+        initialMode={calibrationMode}
+        onClose={() => setCalibrationOpen(false)}
+      />
     </div>
   );
 };

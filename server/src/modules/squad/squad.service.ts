@@ -308,3 +308,218 @@ export async function rotateSquadInviteCode(userId: string) {
   const squadData = await buildSquadFriends(userId);
   return { status: 200 as const, data: squadData };
 }
+
+function currentWeekStartKey(): string {
+  const now = new Date();
+  const day = now.getDay(); // 0=Sun
+  const diff = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
+  const y = monday.getFullYear();
+  const m = String(monday.getMonth() + 1).padStart(2, '0');
+  const d = String(monday.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export async function listSquadQuestsAndActivity(userId: string) {
+  const sqRes = await query<{ id: string }>(
+    `SELECT squad_id AS id FROM squad_members WHERE user_id = $1 LIMIT 1`,
+    [userId]
+  );
+  const squadId = sqRes.rows[0]?.id;
+  if (!squadId) return { quests: [], activity: [] };
+
+  const memberIdsRes = await query<{ user_id: string; display_name: string; handle: string }>(
+    `SELECT u.id AS user_id, u.display_name, u.handle
+     FROM squad_members sm
+     JOIN users u ON u.id = sm.user_id
+     WHERE sm.squad_id = $1`,
+    [squadId]
+  );
+  const memberIds = memberIdsRes.rows.map((r) => r.user_id);
+  const memberMap = new Map(memberIdsRes.rows.map((r) => [r.user_id, r]));
+  const weekStart = currentWeekStartKey();
+
+  const [questRes, woRes, habLogRes, nudgeRes] = await Promise.all([
+    query<{
+      id: string;
+      squad_id: string;
+      title: string;
+      metric_type: 'habit_rate' | 'workout_count' | 'xp_total' | 'active_days';
+      target_value: number;
+      week_start: string;
+      created_by: string | null;
+    }>(
+      `SELECT id, squad_id, title, metric_type, target_value,
+              TO_CHAR(week_start, 'YYYY-MM-DD') AS week_start, created_by
+       FROM squad_quests
+       WHERE squad_id = $1
+       ORDER BY created_at DESC
+       LIMIT 12`,
+      [squadId]
+    ),
+    query<{ id: string; user_id: string; title: string; dt: string; created_at: string }>(
+      `SELECT id, user_id, title, TO_CHAR(date_iso, 'YYYY-MM-DD') AS dt, created_at
+       FROM workouts
+       WHERE user_id = ANY($1::uuid[])
+       ORDER BY created_at DESC
+       LIMIT 12`,
+      [memberIds]
+    ),
+    query<{ user_id: string; dt: string; cnt: number }>(
+      `SELECT user_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt, COUNT(*)::int AS cnt
+       FROM habit_logs
+       WHERE user_id = ANY($1::uuid[]) AND completed_date >= $2::date
+       GROUP BY user_id, completed_date
+       ORDER BY completed_date DESC
+       LIMIT 12`,
+      [memberIds, weekStart]
+    ),
+    query<{ id: string; from_user_id: string; to_user_id: string; created_at: string }>(
+      `SELECT id, from_user_id, to_user_id, created_at
+       FROM squad_nudges
+       WHERE from_user_id = ANY($1::uuid[]) AND to_user_id = ANY($1::uuid[])
+       ORDER BY created_at DESC
+       LIMIT 8`,
+      [memberIds]
+    ),
+  ]);
+
+  const members = await buildMemberStatsForUsers(
+    memberIdsRes.rows.map((r) => ({
+      id: r.user_id,
+      display_name: r.display_name,
+      handle: r.handle,
+      avatar_key: null,
+    })),
+    userId,
+    () => ''
+  );
+
+  const avgHabitRate =
+    members.length > 0
+      ? Math.round(
+          members.reduce((s, m) => s + m.habitRatePct, 0) / members.length
+        )
+      : 0;
+  const totalWorkouts = members.reduce((s, m) => s + m.workoutsThisWeek, 0);
+  const totalWeeklyXp = members.reduce((s, m) => s + Math.max(0, m.weeklyXp), 0);
+  const activeDaysSet = new Set(habLogRes.rows.map((r) => `${r.user_id}:${r.dt}`));
+
+  const quests = questRes.rows.map((q) => {
+    let currentValue = 0;
+    if (q.metric_type === 'habit_rate') currentValue = avgHabitRate;
+    else if (q.metric_type === 'workout_count') currentValue = totalWorkouts;
+    else if (q.metric_type === 'xp_total') currentValue = totalWeeklyXp;
+    else if (q.metric_type === 'active_days') currentValue = activeDaysSet.size;
+    return {
+      id: q.id,
+      squadId: q.squad_id,
+      title: q.title,
+      metricType: q.metric_type,
+      targetValue: q.target_value,
+      currentValue,
+      weekStart: q.week_start,
+      createdBy: q.created_by,
+    };
+  });
+
+  const activity: Array<{
+    id: string;
+    userId: string;
+    userName: string;
+    handle: string;
+    kind: 'workout' | 'habit' | 'nudge' | 'quest';
+    summary: string;
+    createdAt: string;
+  }> = [];
+
+  for (const w of woRes.rows) {
+    const u = memberMap.get(w.user_id);
+    if (!u) continue;
+    activity.push({
+      id: `act-wo-${w.id}`,
+      userId: w.user_id,
+      userName: u.display_name,
+      handle: u.handle,
+      kind: 'workout',
+      summary: `Logged "${w.title}"`,
+      createdAt: w.created_at,
+    });
+  }
+  for (const h of habLogRes.rows.slice(0, 6)) {
+    const u = memberMap.get(h.user_id);
+    if (!u) continue;
+    activity.push({
+      id: `act-hab-${h.user_id}-${h.dt}`,
+      userId: h.user_id,
+      userName: u.display_name,
+      handle: u.handle,
+      kind: 'habit',
+      summary: `Checked ${h.cnt} ${h.cnt === 1 ? 'habit' : 'habits'} on ${h.dt}`,
+      createdAt: `${h.dt}T12:00:00.000Z`,
+    });
+  }
+  for (const n of nudgeRes.rows) {
+    const from = memberMap.get(n.from_user_id);
+    const to = memberMap.get(n.to_user_id);
+    if (!from || !to) continue;
+    activity.push({
+      id: `act-ndg-${n.id}`,
+      userId: n.from_user_id,
+      userName: from.display_name,
+      handle: from.handle,
+      kind: 'nudge',
+      summary: `Nudged ${to.display_name}`,
+      createdAt: n.created_at,
+    });
+  }
+
+  activity.sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  return { quests, activity: activity.slice(0, 12) };
+}
+
+export async function createSquadQuest(
+  userId: string,
+  input: {
+    id: string;
+    title: string;
+    metricType: 'habit_rate' | 'workout_count' | 'xp_total' | 'active_days';
+    targetValue: number;
+  }
+) {
+  const sqRes = await query<{ squad_id: string }>(
+    `SELECT squad_id FROM squad_members WHERE user_id = $1 LIMIT 1`,
+    [userId]
+  );
+  const squadId = sqRes.rows[0]?.squad_id;
+  if (!squadId) {
+    return { status: 400 as const, error: 'Join or create a squad first.' };
+  }
+  const weekStart = currentWeekStartKey();
+  const existing = await query<{ squad_id: string }>(
+    `SELECT squad_id FROM squad_quests WHERE id = $1 LIMIT 1`,
+    [input.id]
+  );
+  if (existing.rows[0] && existing.rows[0].squad_id !== squadId) {
+    return { status: 409 as const, error: 'Resource identifier conflict.' };
+  }
+  await query(
+    `INSERT INTO squad_quests (id, squad_id, title, metric_type, target_value, week_start, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6::date, $7)
+     ON CONFLICT (id) DO NOTHING`,
+    [input.id, squadId, input.title, input.metricType, input.targetValue, weekStart, userId]
+  );
+  return { status: 201 as const, data: await listSquadQuestsAndActivity(userId) };
+}
+
+export async function deleteSquadQuest(userId: string, questId: string) {
+  await query(
+    `DELETE FROM squad_quests sq
+     USING squad_members sm
+     WHERE sq.id = $1 AND sq.squad_id = sm.squad_id AND sm.user_id = $2`,
+    [questId, userId]
+  );
+}

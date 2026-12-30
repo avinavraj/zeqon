@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { safeText } from '../../lib/validationHelpers';
+import { safeIdSchema, safeText } from '../../lib/validationHelpers';
 
 export const joinSquadSchema = z.object({
   inviteCode: z
@@ -15,4 +15,11 @@ export const createSquadSchema = z.object({
 
 export const nudgeSchema = z.object({
   toUserId: z.string().uuid('Invalid recipient identifier.'),
+});
+
+export const createQuestSchema = z.object({
+  id: safeIdSchema,
+  title: safeText(2, 80),
+  metricType: z.enum(['habit_rate', 'workout_count', 'xp_total', 'active_days']),
+  targetValue: z.coerce.number().int().min(1).max(100000),
 });

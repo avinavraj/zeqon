@@ -2,9 +2,12 @@ import React, { useMemo, useState } from 'react';
 import {
   EPOCH_MONTH_KEY,
   FIXED_GOAL_XP,
+  FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
   FIXED_MILESTONE_XP,
+  FIXED_URGE_SURF_XP,
+  getFixedFocusXp,
 } from '../../../../shared/constants';
 import {
   formatMonthKeyLabel,
@@ -82,14 +85,51 @@ export const MonthlyRecapCard: React.FC = () => {
           dayXp[dayIdx] += FIXED_HABIT_XP;
         }
       }
+      const floorDates = (h.floorDates ?? []).filter(
+        (dt) => dt >= start && dt <= end
+      );
+      for (const dt of floorDates) {
+        habitChecks += 1;
+        habitXp += FIXED_HABIT_FLOOR_XP;
+        activeDates.add(dt);
+        const dayIdx = Number(dt.slice(8, 10)) - 1;
+        if (dayIdx >= 0 && dayIdx < daysInMonth) {
+          dayXp[dayIdx] += FIXED_HABIT_FLOOR_XP;
+        }
+      }
+      for (const u of h.urgeSurfs ?? []) {
+        if (u.dateKey >= start && u.dateKey <= end) {
+          habitXp += FIXED_URGE_SURF_XP;
+          activeDates.add(u.dateKey);
+          const dayIdx = Number(u.dateKey.slice(8, 10)) - 1;
+          if (dayIdx >= 0 && dayIdx < daysInMonth) {
+            dayXp[dayIdx] += FIXED_URGE_SURF_XP;
+          }
+        }
+      }
       const misses = getHabitEffectiveMissDates({
         completedDates: h.completedDates ?? [],
         missedDates: h.missedDates ?? [],
+        floorDates: h.floorDates ?? [],
+        shieldDates: h.shieldDates ?? [],
         createdAt: h.createdAt,
         monthKey: selectedMonth,
         todayKey,
       });
       habitXp -= misses.length * FIXED_HABIT_MISS_XP;
+    }
+
+    let focusXp = 0;
+    for (const f of state.focusSessions ?? []) {
+      if (f.dateKey >= start && f.dateKey <= end) {
+        const fx = getFixedFocusXp(f.durationMin);
+        focusXp += fx;
+        activeDates.add(f.dateKey);
+        const dayIdx = Number(f.dateKey.slice(8, 10)) - 1;
+        if (dayIdx >= 0 && dayIdx < daysInMonth) {
+          dayXp[dayIdx] += fx;
+        }
+      }
     }
 
     let workoutXp = 0;
@@ -110,7 +150,7 @@ export const MonthlyRecapCard: React.FC = () => {
       goalXp += doneMs * FIXED_MILESTONE_XP + (g.status === 'completed' ? FIXED_GOAL_XP : 0);
     }
 
-    const monthlyXp = habitXp + workoutXp + goalXp;
+    const monthlyXp = habitXp + workoutXp + goalXp + focusXp;
     const maxDayXp = Math.max(1, ...dayXp);
     const elapsedDays =
       selectedMonth === currentMonthKey
@@ -135,7 +175,7 @@ export const MonthlyRecapCard: React.FC = () => {
       dayXp,
       maxDayXp,
     };
-  }, [state.habits, state.workouts, state.goals, selectedMonth, currentMonthKey, todayKey]);
+  }, [state.habits, state.workouts, state.goals, state.focusSessions, selectedMonth, currentMonthKey, todayKey]);
 
   const handleCopyText = async () => {
     const shareUrl =

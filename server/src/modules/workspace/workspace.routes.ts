@@ -1,6 +1,14 @@
 import { Router, type Request, type Response } from 'express';
 import { workspaceSchema } from './workspace.schema';
+import { validIdParam } from '../../lib/validationHelpers';
 import { createRateLimiter, requireAuth } from '../../middleware/security';
+import {
+  createUserBackup,
+  ensureFreshDailyBackup,
+  getUserBackupById,
+  listUserBackups,
+  restoreUserBackup,
+} from './backups.service';
 import {
   clearUserWorkspace,
   loadWorkspace,
@@ -43,12 +51,92 @@ workspaceRouter.get('/', workspaceReadLimiter, async (req: Request, res: Respons
     if (!data.state.settings.handle) {
       data.state.settings.handle = req.user!.handle;
     }
+    // Keep every active user backed up at least once every 24h (non-blocking)
+    void ensureFreshDailyBackup(uid).catch(() => {});
     res.json(data);
   } catch (err) {
     console.error('Load workspace error:', err);
     res.status(500).json({ error: 'Failed to load workspace.' });
   }
 });
+
+workspaceRouter.get(
+  '/backups',
+  workspaceReadLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      const backups = await listUserBackups(req.user!.id);
+      res.json({ backups });
+    } catch (err) {
+      console.error('List backups error:', err);
+      res.status(500).json({ error: 'Failed to load backup snapshots.' });
+    }
+  }
+);
+
+workspaceRouter.post(
+  '/backups',
+  workspaceWriteLimiter,
+  async (req: Request, res: Response) => {
+    try {
+      const created = await createUserBackup(req.user!.id, 'manual');
+      if (!created) {
+        res.status(400).json({ error: 'Nothing to back up yet.' });
+        return;
+      }
+      res.status(201).json({ ok: true, backup: created.backup });
+    } catch (err) {
+      console.error('Create backup error:', err);
+      res.status(500).json({ error: 'Failed to create backup snapshot.' });
+    }
+  }
+);
+
+workspaceRouter.get(
+  '/backups/:id',
+  workspaceReadLimiter,
+  async (req: Request, res: Response) => {
+    const id = validIdParam(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid backup identifier.' });
+      return;
+    }
+    try {
+      const found = await getUserBackupById(req.user!.id, id);
+      if (!found) {
+        res.status(404).json({ error: 'Backup snapshot not found.' });
+        return;
+      }
+      res.json(found);
+    } catch (err) {
+      console.error('Get backup error:', err);
+      res.status(500).json({ error: 'Failed to download backup snapshot.' });
+    }
+  }
+);
+
+workspaceRouter.post(
+  '/backups/:id/restore',
+  workspaceDestructiveLimiter,
+  async (req: Request, res: Response) => {
+    const id = validIdParam(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Invalid backup identifier.' });
+      return;
+    }
+    try {
+      const result = await restoreUserBackup(req.user!.id, id);
+      if ('error' in result) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json({ ok: true, restoredAt: result.restoredAt });
+    } catch (err) {
+      console.error('Restore backup error:', err);
+      res.status(500).json({ error: 'Failed to restore backup snapshot.' });
+    }
+  }
+);
 
 /**
  * @deprecated Full-state workspace overwrite endpoint has no active client callers.
@@ -101,6 +189,7 @@ workspaceRouter.post(
   workspaceDestructiveLimiter,
   async (req: Request, res: Response) => {
     try {
+      await createUserBackup(req.user!.id, 'pre-reset', { skipIfEmpty: true });
       await resetUserProgressKeepHabits(req.user!.id);
       res.json({ ok: true });
     } catch (err) {
@@ -115,6 +204,7 @@ workspaceRouter.post(
   workspaceDestructiveLimiter,
   async (req: Request, res: Response) => {
     try {
+      await createUserBackup(req.user!.id, 'pre-clear', { skipIfEmpty: true });
       await clearUserWorkspace(req.user!.id);
       res.json({ ok: true });
     } catch (err) {
@@ -154,6 +244,8 @@ workspaceRouter.post(
           });
           return;
         }
+      } else {
+        await createUserBackup(req.user!.id, 'pre-demo', { skipIfEmpty: true });
       }
       const result = await saveWorkspace(
         req.user!.id,

@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
+  FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
-import { Habit, LifePillar } from '../../types/zeqon';
+import { Habit, HabitType, LifePillar, RoutinePhase } from '../../types/zeqon';
+import { UrgeSurfModal } from './UrgeSurfModal';
 import {
   formatMonthKeyLabel,
   getCalendarMonthDays,
@@ -26,11 +28,15 @@ import { HabitRow } from './HabitRow';
 const EMPTY_DATE_SET: ReadonlySet<string> = new Set();
 
 export const HabitsModule: React.FC = () => {
-  const { state, pillarList } = useZeqonData();
+  const { state, pillarList, streakShields } = useZeqonData();
   const {
     toggleHabitDate,
     toggleHabitMissDate,
     toggleHabitMissToday,
+    toggleHabitFloorDate,
+    toggleHabitShieldDate,
+    logHabitTrigger,
+    logUrgeSurf,
     checkAllHabitsToday,
     copyHabitsFromMonth,
     addHabit,
@@ -45,6 +51,9 @@ export const HabitsModule: React.FC = () => {
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [filter, setFilter] = useState<LifePillar | 'all'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | HabitType>('all');
+  const [phaseFilter, setPhaseFilter] = useState<'all' | RoutinePhase>('all');
+  const [surfHabit, setSurfHabit] = useState<Habit | null>(null);
   const [query, setQuery] = useState('');
   const [draggedHabitId, setDraggedHabitId] = useState<string | null>(null);
   const [dragOverHabitId, setDragOverHabitId] = useState<string | null>(null);
@@ -93,6 +102,12 @@ export const HabitsModule: React.FC = () => {
     () => pillarList[0]?.id ?? 'physical'
   );
   const [newCue, setNewCue] = useState('');
+  const [newType, setNewType] = useState<HabitType>('build');
+  const [newFloor, setNewFloor] = useState('');
+  const [newPhase, setNewPhase] = useState<RoutinePhase>('anytime');
+  const [newAnchorId, setNewAnchorId] = useState('');
+  const [newGoalId, setNewGoalId] = useState('');
+  const [newWorkoutCat, setNewWorkoutCat] = useState<'' | 'calisthenics' | 'yoga'>('');
 
   // Inline row edit state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -128,17 +143,33 @@ export const HabitsModule: React.FC = () => {
     setEditingId(null);
   };
 
+  const monthGoals = useMemo(
+    () =>
+      state.goals.filter(
+        (g) => (g.monthKey || EPOCH_MONTH_KEY) === selectedMonth
+      ),
+    [state.goals, selectedMonth]
+  );
+
+  const habitTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of monthHabits) map.set(h.id, h.title);
+    return map;
+  }, [monthHabits]);
+
   const visibleHabits = useMemo(() => {
     const q = query.trim().toLowerCase();
     return monthHabits.filter((h) => {
       const pillarOk = filter === 'all' || h.pillar === filter;
+      const typeOk = typeFilter === 'all' || (h.habitType || 'build') === typeFilter;
+      const phaseOk = phaseFilter === 'all' || (h.phase || 'anytime') === phaseFilter;
       const queryOk =
         !q ||
         h.title.toLowerCase().includes(q) ||
         (h.cue?.toLowerCase().includes(q) ?? false);
-      return pillarOk && queryOk;
+      return pillarOk && typeOk && phaseOk && queryOk;
     });
-  }, [monthHabits, filter, query]);
+  }, [monthHabits, filter, typeFilter, phaseFilter, query]);
 
   const visibleIds = useMemo(
     () => visibleHabits.map((h) => h.id),
@@ -153,6 +184,8 @@ export const HabitsModule: React.FC = () => {
       string,
       {
         dateSet: Set<string>;
+        floorSet: Set<string>;
+        shieldSet: Set<string>;
         effectiveMissSet: Set<string>;
         weekRatePct: number;
         monthRatePct: number;
@@ -160,23 +193,31 @@ export const HabitsModule: React.FC = () => {
     >();
     for (const h of monthHabits) {
       const dates = h.completedDates ?? [];
+      const floors = h.floorDates ?? [];
+      const shields = h.shieldDates ?? [];
       const dateSet = new Set(dates);
+      const floorSet = new Set(floors);
+      const shieldSet = new Set(shields);
       const effectiveMissSet = new Set(
         getHabitEffectiveMissDates({
           completedDates: dates,
           missedDates: h.missedDates,
+          floorDates: floors,
+          shieldDates: shields,
           createdAt: h.createdAt,
           monthKey: h.monthKey || monthKey,
           todayKey,
         })
       );
       let monthHits = 0;
-      for (const dt of dates) {
+      for (const dt of new Set([...dates, ...floors])) {
         if (dt.startsWith(monthKey)) monthHits += 1;
       }
       const weekHits = h.history7d.filter(Boolean).length;
       map.set(h.id, {
         dateSet,
+        floorSet,
+        shieldSet,
         effectiveMissSet,
         weekRatePct: Math.round((weekHits / rollingWindowDays) * 100),
         monthRatePct: Math.min(
@@ -210,7 +251,11 @@ export const HabitsModule: React.FC = () => {
   const monthlyRatePct = useMemo(() => {
     if (monthHabits.length === 0) return 0;
     const total = monthHabits.reduce((sum, h) => {
-      const hits = (h.completedDates ?? []).filter((d) =>
+      const protectedDays = new Set([
+        ...(h.completedDates ?? []),
+        ...(h.floorDates ?? []),
+      ]);
+      const hits = Array.from(protectedDays).filter((d) =>
         d.startsWith(monthKey)
       ).length;
       return sum + Math.min(1, hits / elapsedMonthDays);
@@ -220,12 +265,16 @@ export const HabitsModule: React.FC = () => {
 
   const monthCheckIns = useMemo(
     () =>
-      monthHabits.reduce(
-        (sum, h) =>
+      monthHabits.reduce((sum, h) => {
+        const protectedDays = new Set([
+          ...(h.completedDates ?? []),
+          ...(h.floorDates ?? []),
+        ]);
+        return (
           sum +
-          (h.completedDates ?? []).filter((d) => d.startsWith(monthKey)).length,
-        0
-      ),
+          Array.from(protectedDays).filter((d) => d.startsWith(monthKey)).length
+        );
+      }, 0),
     [monthHabits, monthKey]
   );
 
@@ -236,16 +285,24 @@ export const HabitsModule: React.FC = () => {
     if (prevHabits.length === 0) return null;
     const prevDays = getCalendarMonthDays(prevMonthKey);
     const prevElapsed = Math.max(1, prevDays.filter((d) => !d.isFuture).length);
-    const checks = prevHabits.reduce(
-      (sum, h) =>
+    const checks = prevHabits.reduce((sum, h) => {
+      const protectedDays = new Set([
+        ...(h.completedDates ?? []),
+        ...(h.floorDates ?? []),
+      ]);
+      return (
         sum +
-        (h.completedDates ?? []).filter((d) => d.startsWith(prevMonthKey))
-          .length,
-      0
-    );
+        Array.from(protectedDays).filter((d) => d.startsWith(prevMonthKey))
+          .length
+      );
+    }, 0);
     const ratePct = Math.round(
       (prevHabits.reduce((sum, h) => {
-        const hits = (h.completedDates ?? []).filter((d) =>
+        const protectedDays = new Set([
+          ...(h.completedDates ?? []),
+          ...(h.floorDates ?? []),
+        ]);
+        const hits = Array.from(protectedDays).filter((d) =>
           d.startsWith(prevMonthKey)
         ).length;
         return sum + Math.min(1, hits / prevElapsed);
@@ -265,16 +322,26 @@ export const HabitsModule: React.FC = () => {
     () =>
       monthHabits.reduce((sum, h) => {
         const dates = h.completedDates ?? [];
+        const floors = h.floorDates ?? [];
+        const shields = h.shieldDates ?? [];
         const misses = getHabitEffectiveMissDates({
           completedDates: dates,
           missedDates: h.missedDates,
+          floorDates: floors,
+          shieldDates: shields,
           createdAt: h.createdAt,
           monthKey: h.monthKey || monthKey,
           todayKey,
         });
         const mHits = dates.filter((d) => d.startsWith(monthKey)).length;
+        const mFloors = floors.filter((d) => d.startsWith(monthKey)).length;
         const mMisses = misses.filter((d) => d.startsWith(monthKey)).length;
-        return sum + mHits * h.xp - mMisses * FIXED_HABIT_MISS_XP;
+        return (
+          sum +
+          mHits * h.xp +
+          mFloors * FIXED_HABIT_FLOOR_XP -
+          mMisses * FIXED_HABIT_MISS_XP
+        );
       }, 0),
     [monthHabits, monthKey, todayKey]
   );
@@ -282,7 +349,8 @@ export const HabitsModule: React.FC = () => {
   const todayXp =
     monthHabits
       .filter((h) => h.completedToday)
-      .reduce((sum, h) => sum + h.xp, 0) -
+      .reduce((sum, h) => sum + h.xp, 0) +
+    monthHabits.filter((h) => h.floorToday).length * FIXED_HABIT_FLOOR_XP -
     missedTodayCount * FIXED_HABIT_MISS_XP;
 
   const handleQuickAdd = (e: React.FormEvent) => {
@@ -293,10 +361,20 @@ export const HabitsModule: React.FC = () => {
       pillar: effectiveNewPillar,
       targetDaysPerWeek: 6,
       cue: newCue.trim() || undefined,
+      habitType: newType,
+      floorVersion: newFloor.trim() || undefined,
+      phase: newPhase,
+      anchorHabitId: newAnchorId || undefined,
+      goalId: newGoalId || undefined,
+      linkedWorkoutCategory: newWorkoutCat || undefined,
       monthKey: selectedMonth,
     });
     setNewTitle('');
     setNewCue('');
+    setNewFloor('');
+    setNewAnchorId('');
+    setNewGoalId('');
+    setNewWorkoutCat('');
   };
 
   return (
@@ -506,6 +584,37 @@ export const HabitsModule: React.FC = () => {
                 {p.label}
               </button>
             ))}
+            <span className="h-4 w-px bg-black/10 dark:bg-white/10 mx-1 hidden sm:inline-block" />
+            {(['all', 'build', 'break'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTypeFilter(t)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize ${
+                  typeFilter === t ? 'neu-action' : 'neu-btn text-zeqon-muted'
+                }`}
+              >
+                {t === 'all' ? 'All Loops' : t}
+              </button>
+            ))}
+            {(['all', 'morning', 'work', 'evening'] as const).map((ph) => (
+              <button
+                key={ph}
+                type="button"
+                onClick={() => setPhaseFilter(ph)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize ${
+                  phaseFilter === ph ? 'neu-card text-zeqon-accent' : 'neu-btn text-zeqon-muted'
+                }`}
+              >
+                {ph === 'all' ? 'All Phases' : ph === 'work' ? 'Deep Work' : ph}
+              </button>
+            ))}
+            <span
+              className="neu-inset rounded-xl px-2.5 py-1 text-[11px] font-semibold text-sky-400 tabular-nums"
+              title="Earned 1 per 7-day streak (max 2/month)"
+            >
+              Shields: {streakShields.available}/{streakShields.earned}
+            </span>
           </div>
 
           {monthHabits.length > 0 && prevMonthSummary && (
@@ -603,7 +712,15 @@ export const HabitsModule: React.FC = () => {
                     effectiveViewMode={effectiveViewMode}
                     days={effectiveViewMode === 'week' ? rolling7 : monthDays}
                     dateSet={rowMeta?.dateSet ?? EMPTY_DATE_SET}
+                    floorSet={rowMeta?.floorSet ?? EMPTY_DATE_SET}
+                    shieldSet={rowMeta?.shieldSet ?? EMPTY_DATE_SET}
                     effectiveMissSet={rowMeta?.effectiveMissSet ?? EMPTY_DATE_SET}
+                    anchorTitle={
+                      habit.anchorHabitId
+                        ? habitTitleById.get(habit.anchorHabitId)
+                        : undefined
+                    }
+                    shieldsAvailable={streakShields.available}
                     ratePct={
                       effectiveViewMode === 'week'
                         ? rowMeta?.weekRatePct ?? 0
@@ -624,6 +741,9 @@ export const HabitsModule: React.FC = () => {
                     onSaveEdit={saveEdit}
                     onCancelEdit={() => setEditingId(null)}
                     onToggleDate={toggleHabitDate}
+                    onToggleFloorToday={(id) => toggleHabitFloorDate(id, todayKey)}
+                    onToggleShieldToday={(id) => toggleHabitShieldDate(id, todayKey)}
+                    onOpenUrgeSurf={setSurfHabit}
                     onToggleMissDate={toggleHabitMissDate}
                     onToggleMissToday={toggleHabitMissToday}
                     onMove={moveHabit}
@@ -671,13 +791,34 @@ export const HabitsModule: React.FC = () => {
           newTitle={newTitle}
           newCue={newCue}
           newPillar={effectiveNewPillar}
+          newType={newType}
+          newFloor={newFloor}
+          newPhase={newPhase}
+          newAnchorId={newAnchorId}
+          newGoalId={newGoalId}
+          newWorkoutCat={newWorkoutCat}
           pillarList={pillarList}
+          anchorOptions={monthHabits}
+          goalOptions={monthGoals}
           onTitleChange={setNewTitle}
           onCueChange={setNewCue}
           onPillarChange={setNewPillar}
+          onTypeChange={setNewType}
+          onFloorChange={setNewFloor}
+          onPhaseChange={setNewPhase}
+          onAnchorChange={setNewAnchorId}
+          onGoalChange={setNewGoalId}
+          onWorkoutCatChange={setNewWorkoutCat}
           onSubmit={handleQuickAdd}
         />
       </div>
+
+      <UrgeSurfModal
+        habit={surfHabit}
+        onClose={() => setSurfHabit(null)}
+        onCompleteSurf={(habitId, durationSec) => logUrgeSurf(habitId, durationSec)}
+        onLogTrigger={(habitId, mood, cueNote) => logHabitTrigger(habitId, mood, cueNote)}
+      />
     </div>
   );
 };
