@@ -75,6 +75,8 @@ export const WorkoutProgressPanel: React.FC<{
           </div>
           {movementNames.length > 0 && (
             <select
+              id="progression-movement"
+              name="progressionMovement"
               aria-label="Select movement for progression chart"
               value={selectedMovement}
               onChange={(e) => setSelectedMovement(e.target.value)}

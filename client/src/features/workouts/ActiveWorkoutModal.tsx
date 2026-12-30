@@ -942,6 +942,20 @@ export const ActiveWorkoutModal: React.FC<{
                               >
                                 Save
                               </button>
+                              {pref.cue && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setExercisePref(ex.name, { cue: '' });
+                                    setCueDraft('');
+                                    setPrefsVersion((v) => v + 1);
+                                    setEditingCueKey(null);
+                                  }}
+                                  className="min-h-[32px] px-2 rounded-lg text-[10.5px] font-semibold text-zeqon-warm hover:underline"
+                                >
+                                  Clear
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setEditingCueKey(null)}
