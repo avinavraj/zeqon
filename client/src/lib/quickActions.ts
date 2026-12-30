@@ -1,6 +1,7 @@
 export type ZeqonQuickAction =
   | { type: 'workout:live' }
   | { type: 'workout:yoga-flow' }
+  | { type: 'workout:yoga-trees' }
   | { type: 'workout:skill-trees' }
   | { type: 'workout:library' }
   | { type: 'focus:start'; minutes: number; title?: string };

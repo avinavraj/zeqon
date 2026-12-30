@@ -103,7 +103,7 @@ export const SkillTreesDrawer: React.FC<{
     for (const t of SKILL_TRACKS) {
       for (const n of t.nodes) {
         if (tierFilter !== 'all' && n.tier !== tierFilter) continue;
-        const hay = `${n.name} ${n.cue ?? ''} ${(n.aliases ?? []).join(' ')} ${t.title}`.toLowerCase();
+        const hay = `${n.name} ${n.cue ?? ''} ${(n.aliases ?? []).join(' ')}`.toLowerCase();
         if (hay.includes(q)) {
           matches.push({ node: n, trackLabel: t.shortLabel });
         }

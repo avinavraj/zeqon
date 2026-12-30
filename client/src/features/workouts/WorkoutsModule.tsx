@@ -30,6 +30,7 @@ import { WorkoutSummaryShareModal } from './WorkoutSummaryShareModal';
 import { WeeklyMuscleBalance } from './WeeklyMuscleBalance';
 import { WeeklyPlanCard } from './WeeklyPlanCard';
 import { YogaFlowModal } from './YogaFlowModal';
+import { YogaTreesDrawer } from './YogaTreesDrawer';
 import { buildWorkoutStreakCalendar } from './workoutUtils';
 import { subscribeQuickAction } from '../../lib/quickActions';
 
@@ -137,6 +138,7 @@ export const WorkoutsModule: React.FC = () => {
   const [browseLibraryOpen, setBrowseLibraryOpen] = useState(false);
   const [browseLibraryQuery, setBrowseLibraryQuery] = useState('');
   const [skillTreesOpen, setSkillTreesOpen] = useState(false);
+  const [yogaTreesOpen, setYogaTreesOpen] = useState(false);
   const [yogaFlowOpen, setYogaFlowOpen] = useState(false);
   const [shareWorkout, setShareWorkout] = useState<WorkoutSession | null>(null);
   const [resumeDraftInfo, setResumeDraftInfo] = useState<{
@@ -153,6 +155,8 @@ export const WorkoutsModule: React.FC = () => {
           setActiveWorkoutOpen(true);
         } else if (action.type === 'workout:yoga-flow') {
           setYogaFlowOpen(true);
+        } else if (action.type === 'workout:yoga-trees') {
+          setYogaTreesOpen(true);
         } else if (action.type === 'workout:skill-trees') {
           setSkillTreesOpen(true);
         } else if (action.type === 'workout:library') {
@@ -483,13 +487,22 @@ export const WorkoutsModule: React.FC = () => {
                 </button>
               )}
               {practiceMode !== 'calisthenics' && (
-                <button
-                  type="button"
-                  onClick={() => setYogaFlowOpen(true)}
-                  className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
-                >
-                  Yoga Flow
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setYogaTreesOpen(true)}
+                    className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
+                  >
+                    Asana Trees
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setYogaFlowOpen(true)}
+                    className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
+                  >
+                    Yoga Flow
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -821,9 +834,27 @@ export const WorkoutsModule: React.FC = () => {
         }}
       />
 
+      <YogaTreesDrawer
+        open={yogaTreesOpen}
+        workouts={state.workouts}
+        onClose={() => setYogaTreesOpen(false)}
+        onInspectPose={(q) => {
+          setYogaTreesOpen(false);
+          setBrowseLibraryQuery(q);
+          setBrowseLibraryOpen(true);
+        }}
+        onLogPose={(name, unit) => {
+          setYogaTreesOpen(false);
+          setActiveWorkoutTemplate(null);
+          setSeedExercise({ name, unit: unit === 'min' ? 'sec' : unit });
+          setActiveWorkoutOpen(true);
+        }}
+      />
+
       <YogaFlowModal
         open={yogaFlowOpen}
         defaultPillar={resolveDefaultPillar('yoga')}
+        weekStreak={weekStreak}
         onClose={() => setYogaFlowOpen(false)}
         onInspectPose={(q) => {
           setBrowseLibraryQuery(q);
@@ -835,6 +866,7 @@ export const WorkoutsModule: React.FC = () => {
       <ExerciseLibraryDrawer
         open={browseLibraryOpen}
         initialQuery={browseLibraryQuery}
+        initialScope={practiceMode === 'yoga' ? 'all' : 'calisthenics'}
         mode="pick"
         onClose={() => setBrowseLibraryOpen(false)}
         onSelectExercise={handleAddFromBrowseLibrary}

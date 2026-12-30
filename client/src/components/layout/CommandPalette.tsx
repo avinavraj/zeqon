@@ -105,6 +105,7 @@ export const CommandPalette: React.FC<{
       action:
         | { type: 'workout:live' }
         | { type: 'workout:yoga-flow' }
+        | { type: 'workout:yoga-trees' }
         | { type: 'workout:skill-trees' }
         | { type: 'workout:library' }
     ) => {
@@ -123,14 +124,24 @@ export const CommandPalette: React.FC<{
       run: () => runWorkoutAction({ type: 'workout:live' }),
     });
     if (practiceMode !== 'calisthenics') {
-      list.push({
-        id: 'act-yoga-flow',
-        group: 'Actions',
-        label: 'Start Guided Yoga / Mobility Flow',
-        hint: 'Flow Timer',
-        icon: 'clock',
-        run: () => runWorkoutAction({ type: 'workout:yoga-flow' }),
-      });
+      list.push(
+        {
+          id: 'act-yoga-trees',
+          group: 'Actions',
+          label: 'Open Yoga Asana & Breath Trees',
+          hint: 'Asanas',
+          icon: 'compass',
+          run: () => runWorkoutAction({ type: 'workout:yoga-trees' }),
+        },
+        {
+          id: 'act-yoga-flow',
+          group: 'Actions',
+          label: 'Start Guided Yoga / Mobility Flow',
+          hint: 'Flow Studio',
+          icon: 'clock',
+          run: () => runWorkoutAction({ type: 'workout:yoga-flow' }),
+        }
+      );
     }
     if (practiceMode !== 'yoga') {
       list.push({
