@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import type { WorkoutSession } from '../../types/zeqon';
 
@@ -109,12 +110,17 @@ function renderCardToCanvas(
     ctx.textAlign = 'left';
   }
 
-  // Title (truncate cleanly)
+  // Title (auto-fit font size so full title fits cleanly)
   ctx.fillStyle = '#f4f6f8';
-  ctx.font = `600 68px ${fontSans}`;
   const rawTitle = workout.title || 'Workout Session';
-  const titleText = rawTitle.length > 22 ? `${rawTitle.slice(0, 21)}…` : rawTitle;
-  ctx.fillText(titleText, 112, 250);
+  let titleFontPx = 64;
+  ctx.font = `600 ${titleFontPx}px ${fontSans}`;
+  const maxTitleW = W - 224;
+  while (titleFontPx > 38 && ctx.measureText(rawTitle).width > maxTitleW) {
+    titleFontPx -= 4;
+    ctx.font = `600 ${titleFontPx}px ${fontSans}`;
+  }
+  ctx.fillText(rawTitle, 112, 248, maxTitleW);
 
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.font = `500 28px ${fontSans}`;
@@ -196,7 +202,15 @@ function renderCardToCanvas(
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.58)';
     ctx.font = `600 26px ${fontSans}`;
-    ctx.fillText(`${ex.sets}×${ex.amount} ${ex.unit}`, W - 138, y + 41);
+    let rightLabel = `${ex.sets}×${ex.amount} ${ex.unit}`;
+    if (ex.setEntries && ex.setEntries.length > 0 && ex.setEntries.length <= 4) {
+      const vals = ex.setEntries.map((s) => s.value);
+      const allSame = vals.every((v) => v === vals[0]);
+      if (!allSame) {
+        rightLabel = `${vals.join(' / ')} ${ex.unit}`;
+      }
+    }
+    ctx.fillText(rightLabel, W - 138, y + 41);
     ctx.textAlign = 'left';
   });
 
@@ -280,8 +294,8 @@ export const WorkoutSummaryShareModal: React.FC<{
     }, 'image/png');
   };
 
-  return (
-    <div className="fixed inset-0 h-[100dvh] z-[70] flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 h-[100dvh] z-[130] flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-black/65 animate-fade-in"
         onClick={onClose}
@@ -333,6 +347,7 @@ export const WorkoutSummaryShareModal: React.FC<{
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

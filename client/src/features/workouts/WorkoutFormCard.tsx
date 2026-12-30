@@ -356,7 +356,7 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
             id="workout-duration"
             name="durationMin"
             type="number"
-            min={5}
+            min={1}
             max={240}
             value={durationMin}
             onChange={(e) => onDurationChange(Number(e.target.value))}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getFixedWorkoutXp } from '../../../../shared/constants';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
@@ -31,10 +32,10 @@ interface LiveExercise {
 }
 
 const SUPERSET_BORDER: Record<string, string> = {
-  A: 'border-l-2 border-l-zeqon-accent/70',
-  B: 'border-l-2 border-l-amber-400/70',
-  C: 'border-l-2 border-l-sky-400/70',
-  D: 'border-l-2 border-l-purple-400/70',
+  A: 'border-l-[3px] border-l-zeqon-accent',
+  B: 'border-l-[3px] border-l-amber-400',
+  C: 'border-l-[3px] border-l-sky-400',
+  D: 'border-l-[3px] border-l-purple-400',
 };
 
 function cycleSupersetGroup(current?: string): string | undefined {
@@ -473,10 +474,11 @@ export const ActiveWorkoutModal: React.FC<{
     );
   };
 
-  const handleDiscard = () => {
+  const handleDiscard = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
     if (exercises.length > 0 && !confirmDiscard) {
       setConfirmDiscard(true);
-      window.setTimeout(() => setConfirmDiscard(false), 3000);
+      window.setTimeout(() => setConfirmDiscard(false), 3500);
       return;
     }
     clearDraftStorage();
@@ -521,7 +523,7 @@ export const ActiveWorkoutModal: React.FC<{
           amount: peak,
           unit: ex.unit,
           supersetGroup: ex.supersetGroup,
-          setEntries: ex.sets.map((s) => ({
+          setEntries: pool.map((s) => ({
             value: Math.max(0, Math.min(2000, Math.round(Number(s.value) || 0))),
             weightKg:
               typeof s.weightKg === 'number' && s.weightKg > 0
@@ -576,9 +578,9 @@ export const ActiveWorkoutModal: React.FC<{
     onClose();
   };
 
-  return (
+  return createPortal(
     <>
-      <div className="fixed inset-0 h-[100dvh] z-50 bg-zeqon-base flex flex-col animate-fade-in">
+      <div className="fixed inset-0 h-[100dvh] z-[110] bg-zeqon-base flex flex-col animate-fade-in">
         {/* Top Live Bar (notch safe) */}
         <div
           className="px-4 sm:px-6 pb-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 flex-shrink-0"
@@ -594,7 +596,7 @@ export const ActiveWorkoutModal: React.FC<{
                   : 'text-zeqon-muted hover:text-zeqon-warm'
               }`}
             >
-              {confirmDiscard ? 'Tap to Discard' : 'Discard'}
+              {confirmDiscard ? 'Confirm?' : 'Discard'}
             </button>
             <div className="h-4 w-px bg-black/10 dark:bg-white/10" />
             <span className="text-sm font-semibold tabular-nums text-zeqon-ink">
@@ -759,16 +761,9 @@ export const ActiveWorkoutModal: React.FC<{
                             }}
                             className="text-left group min-w-0 flex-1"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <h3 className="text-sm sm:text-[15px] font-semibold text-zeqon-ink group-hover:text-zeqon-accent transition-colors truncate">
-                                {ex.name}
-                              </h3>
-                              {ex.supersetGroup && (
-                                <span className="px-1.5 py-0.5 rounded bg-black/[0.06] dark:bg-white/[0.08] text-[9.5px] font-semibold text-zeqon-muted flex-shrink-0">
-                                  SS {ex.supersetGroup}
-                                </span>
-                              )}
-                            </div>
+                            <h3 className="text-sm sm:text-[15px] font-semibold text-zeqon-ink group-hover:text-zeqon-accent transition-colors truncate">
+                              {ex.name}
+                            </h3>
                             <p className="text-[10.5px] text-zeqon-subtle mt-0.5 tabular-nums">
                               {last ? `Prev: ${last.summary} · ` : ''}
                               Tap for form guide
@@ -1237,6 +1232,7 @@ export const ActiveWorkoutModal: React.FC<{
             />
           );
         })()}
-    </>
+    </>,
+    document.body
   );
 };

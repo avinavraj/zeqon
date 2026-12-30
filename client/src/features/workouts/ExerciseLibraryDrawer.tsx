@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import {
   formatSlugLabel,
@@ -121,6 +122,7 @@ export const ExerciseLibraryDrawer: React.FC<{
   const [difficultyFilter, setDifficultyFilter] = useState('all');
   const [selected, setSelected] = useState<RepDbExercise | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const loadedRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -133,22 +135,25 @@ export const ExerciseLibraryDrawer: React.FC<{
   }, [open, initialQuery, initialScope]);
 
   useEffect(() => {
-    if (!open || exercises.length > 0) return;
-    let active = true;
+    if (!open || loadedRef.current) return;
+    let cancelled = false;
     setLoading(true);
     loadRepDbExercises()
       .then((res) => {
-        if (!active) return;
+        if (cancelled) return;
+        loadedRef.current = true;
         setExercises(res.exercises);
         setSource(res.source);
+        setLoading(false);
       })
-      .finally(() => {
-        if (active) setLoading(false);
+      .catch(() => {
+        if (cancelled) return;
+        setLoading(false);
       });
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, [open, exercises.length]);
+  }, [open]);
 
   const bodyParts = useMemo(() => {
     const set = new Set<string>();
@@ -181,9 +186,13 @@ export const ExerciseLibraryDrawer: React.FC<{
 
   useEffect(() => {
     if (!open) return;
-    if (query.trim() && filtered.length > 0 && !selected) {
-      setSelected(filtered[0]);
-      if (mode === 'browse') setMobileDetailOpen(true);
+    if (query.trim() && filtered.length > 0) {
+      const stillVisible =
+        selected && filtered.some((ex) => ex.id === selected.id);
+      if (!stillVisible) {
+        setSelected(filtered[0]);
+        if (mode === 'browse') setMobileDetailOpen(true);
+      }
     }
   }, [open, query, filtered, selected, mode]);
 
@@ -229,8 +238,8 @@ export const ExerciseLibraryDrawer: React.FC<{
     });
   };
 
-  return (
-    <div className="fixed inset-0 h-[100dvh] z-[60] flex justify-end">
+  return createPortal(
+    <div className="fixed inset-0 h-[100dvh] z-[120] flex justify-end">
       <div
         className="fixed inset-0 bg-black/50 animate-fade-in"
         onClick={onClose}
@@ -288,7 +297,7 @@ export const ExerciseLibraryDrawer: React.FC<{
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search pull-up, dip, handstand..."
+                placeholder="Search exercises..."
                 className="flex-1 bg-transparent text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
               />
               {query && (
@@ -597,6 +606,7 @@ export const ExerciseLibraryDrawer: React.FC<{
           </a>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import type { WorkoutSession } from '../../types/zeqon';
 
@@ -131,8 +132,8 @@ export const SkillTreesDrawer: React.FC<{
 
   const unlockedCount = track.nodes.filter((n) => Boolean(getNodeBest(n))).length;
 
-  return (
-    <div className="fixed inset-0 h-[100dvh] z-[58] flex justify-end">
+  return createPortal(
+    <div className="fixed inset-0 h-[100dvh] z-[115] flex justify-end">
       <div
         className="fixed inset-0 bg-black/50 animate-fade-in"
         onClick={onClose}
@@ -260,6 +261,7 @@ export const SkillTreesDrawer: React.FC<{
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
