@@ -47,6 +47,7 @@ export async function buildSquadFriends(currentUserId: string) {
      FROM squads s
      JOIN squad_members sm ON sm.squad_id = s.id
      WHERE sm.user_id = $1
+     ORDER BY sm.joined_at ASC
      LIMIT 1`,
     [currentUserId]
   );
@@ -91,6 +92,8 @@ export async function joinSquadByInvite(userId: string, inviteCode: string) {
   let alreadyJoined = false;
   try {
     await client.query('BEGIN');
+    // Serialize membership changes per user so concurrent joins can't create multi-squad rows
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
     // Read target + current squad IDs first, then lock all affected squads in sorted ID order
     const targetLookup = await client.query<{
       id: string;
@@ -254,16 +257,17 @@ export async function rotateSquadInviteCode(userId: string) {
       `SELECT squad_id, role
        FROM squad_members
        WHERE user_id = $1
-       LIMIT 1`,
+       LIMIT 1
+       FOR UPDATE`,
       [userId]
     );
     const membership = memRes.rows[0];
     if (!membership) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       return { status: 404 as const, error: 'You are not currently in a squad.' };
     }
     if (membership.role !== 'owner') {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       return {
         status: 403 as const,
         error: 'Only the squad owner can rotate the invite code.',
@@ -273,24 +277,23 @@ export async function rotateSquadInviteCode(userId: string) {
     let rotated = false;
     for (let attempt = 0; attempt < 5; attempt++) {
       const nextCode = crypto.randomBytes(6).toString('hex').toUpperCase();
-      try {
-        const upd = await client.query(
-          `UPDATE squads SET invite_code = $1 WHERE id = $2`,
-          [nextCode, membership.squad_id]
-        );
-        if ((upd.rowCount ?? 0) > 0) {
-          rotated = true;
-          break;
-        }
-      } catch (err) {
-        const pgErr = err as { code?: string };
-        if (pgErr?.code === '23505') continue;
-        throw err;
+      // Single atomic update avoids aborting the Postgres transaction (25P02) on collision
+      const upd = await client.query(
+        `UPDATE squads
+         SET invite_code = $1
+         WHERE id = $2
+           AND NOT EXISTS (SELECT 1 FROM squads WHERE invite_code = $1)
+         RETURNING id`,
+        [nextCode, membership.squad_id]
+      );
+      if ((upd.rowCount ?? 0) > 0) {
+        rotated = true;
+        break;
       }
     }
 
     if (!rotated) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       return {
         status: 500 as const,
         error: 'Could not generate a unique invite code.',
@@ -371,7 +374,7 @@ export async function listSquadQuestsAndActivity(userId: string) {
        WHERE user_id = ANY($1::uuid[]) AND completed_date >= $2::date
        GROUP BY user_id, completed_date
        ORDER BY completed_date DESC
-       LIMIT 12`,
+       LIMIT 60`,
       [memberIds, weekStart]
     ),
     query<{ id: string; from_user_id: string; to_user_id: string; created_at: string }>(
@@ -506,20 +509,45 @@ export async function createSquadQuest(
   if (existing.rows[0] && existing.rows[0].squad_id !== squadId) {
     return { status: 409 as const, error: 'Resource identifier conflict.' };
   }
-  await query(
+  const ins = await query<{ id: string }>(
     `INSERT INTO squad_quests (id, squad_id, title, metric_type, target_value, week_start, created_by)
      VALUES ($1, $2, $3, $4, $5, $6::date, $7)
-     ON CONFLICT (id) DO NOTHING`,
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [input.id, squadId, input.title, input.metricType, input.targetValue, weekStart, userId]
   );
+  if ((ins.rowCount ?? 0) === 0) {
+    const ownerCheck = await query<{ squad_id: string }>(
+      `SELECT squad_id FROM squad_quests WHERE id = $1 LIMIT 1`,
+      [input.id]
+    );
+    if (ownerCheck.rows[0]?.squad_id !== squadId) {
+      return { status: 409 as const, error: 'Resource identifier conflict.' };
+    }
+  }
   return { status: 201 as const, data: await listSquadQuestsAndActivity(userId) };
 }
 
-export async function deleteSquadQuest(userId: string, questId: string) {
-  await query(
-    `DELETE FROM squad_quests sq
-     USING squad_members sm
-     WHERE sq.id = $1 AND sq.squad_id = sm.squad_id AND sm.user_id = $2`,
-    [questId, userId]
+export async function deleteSquadQuest(
+  userId: string,
+  questId: string
+): Promise<{ status: 200 } | { status: 403 | 404; error: string }> {
+  const existing = await query<{ squad_id: string; created_by: string | null }>(
+    `SELECT squad_id, created_by FROM squad_quests WHERE id = $1 LIMIT 1`,
+    [questId]
   );
+  const quest = existing.rows[0];
+  if (!quest) {
+    return { status: 404, error: 'Quest not found.' };
+  }
+  const mem = await query<{ role: string }>(
+    `SELECT role FROM squad_members WHERE squad_id = $1 AND user_id = $2 LIMIT 1`,
+    [quest.squad_id, userId]
+  );
+  const member = mem.rows[0];
+  if (!member || (quest.created_by !== userId && member.role !== 'owner')) {
+    return { status: 403, error: 'Only the quest creator or squad owner can delete this quest.' };
+  }
+  await query('DELETE FROM squad_quests WHERE id = $1', [questId]);
+  return { status: 200 };
 }

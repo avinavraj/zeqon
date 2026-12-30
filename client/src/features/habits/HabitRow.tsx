@@ -1,4 +1,5 @@
 import React, { memo } from 'react';
+import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
@@ -234,6 +235,8 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
           const floored = !checked && floorSet.has(d.key);
           const shielded = !checked && !floored && shieldSet.has(d.key);
           const missed = !checked && !floored && !shielded && effectiveMissSet.has(d.key);
+          const habitMonth = habit.monthKey || EPOCH_MONTH_KEY;
+          const outOfMonth = d.key.slice(0, 7) !== habitMonth;
           return (
             <td
               key={d.key}
@@ -243,26 +246,31 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
             >
               <button
                 type="button"
+                disabled={outOfMonth}
                 onClick={() => onToggleDate(habit.id, d.key)}
                 onContextMenu={(e) => {
+                  if (outOfMonth) return;
                   e.preventDefault();
                   onToggleMissDate(habit.id, d.key);
                 }}
                 title={
-                  floored
-                    ? `Floor rep (+${FIXED_HABIT_FLOOR_XP} XP, streak protected)`
-                    : shielded
-                      ? 'Streak Shield active (0 penalty)'
-                      : missed
-                        ? `Missed (−${FIXED_HABIT_MISS_XP} XP) • Click to check off`
-                        : checked
-                          ? `Checked (+${FIXED_HABIT_XP} XP)`
-                          : d.isToday
-                            ? `Click to check (+${FIXED_HABIT_XP} XP) • Right-click to mark missed (−${FIXED_HABIT_MISS_XP} XP)`
-                            : d.key
+                  outOfMonth
+                    ? `Outside ${habitMonth} — switch month to edit`
+                    : floored
+                      ? `Floor rep (+${FIXED_HABIT_FLOOR_XP} XP, streak protected)`
+                      : shielded
+                        ? 'Streak Shield active (0 penalty)'
+                        : missed
+                          ? `Missed (−${FIXED_HABIT_MISS_XP} XP) • Click to check off`
+                          : checked
+                            ? `Checked (+${FIXED_HABIT_XP} XP)`
+                            : d.isToday
+                              ? `Click to check (+${FIXED_HABIT_XP} XP) • Right-click to mark missed (−${FIXED_HABIT_MISS_XP} XP)`
+                              : d.key
                 }
-                aria-label={`${habit.title} — ${d.key}`}
-                className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${
+                aria-label={`${habit.title} — ${d.key}${outOfMonth ? ' (different month)' : ''}`}
+                aria-pressed={checked || floored}
+                className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${outOfMonth ? 'opacity-25 cursor-not-allowed' : ''} ${
                   checked
                     ? d.isToday
                       ? 'habit-checked-today'
@@ -429,6 +437,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
               <button
                 type="button"
                 onClick={() => onToggleShieldToday(habit.id)}
+                aria-label={`Apply streak shield to ${habit.title}`}
                 className={`px-1.5 py-1 rounded-lg text-[10px] font-semibold transition-opacity duration-100 ${
                   habit.shieldToday
                     ? 'text-sky-400 bg-sky-400/15'
@@ -478,6 +487,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
             <button
               type="button"
               onClick={() => onStartEdit(habit)}
+              aria-label={`Edit ${habit.title}`}
               className="p-1.5 rounded-lg text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-zeqon-accent transition-opacity duration-100"
               title="Edit habit"
             >
@@ -486,6 +496,7 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
             <button
               type="button"
               onClick={() => onDelete(habit.id)}
+              aria-label={`Delete ${habit.title}`}
               className="p-1.5 rounded-lg text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-zeqon-warm transition-opacity duration-100"
               title="Delete row"
             >

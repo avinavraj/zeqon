@@ -520,8 +520,9 @@ export async function loadWorkspace(uid: string) {
 export async function saveWorkspace(
   uid: string,
   fallbackUser: { displayName: string; handle: string },
-  state: WorkspacePayload
-): Promise<{ status: 200; syncedAt: string } | { status: 403; error: string }> {
+  state: WorkspacePayload,
+  opts?: { clearExtraTables?: boolean }
+): Promise<{ status: 200; syncedAt: string } | { status: 403 | 409; error: string }> {
   const client = await getPool().connect();
 
   try {
@@ -545,19 +546,25 @@ export async function saveWorkspace(
         [ids, uid]
       );
       if (foreign.rows.length > 0) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         return { status: 403, error: 'Forbidden resource identifier.' };
       }
     }
 
     const s = state.settings;
     if (s?.displayName || s?.handle) {
+      const normalizedHandle = s.handle
+        ? (() => {
+            const cleaned = s.handle.trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_]/g, '').slice(0, 32);
+            return cleaned ? `@${cleaned}` : fallbackUser.handle;
+          })()
+        : fallbackUser.handle;
       try {
         await client.query(
           'UPDATE users SET display_name = $1, handle = $2 WHERE id = $3',
           [
             s.displayName || fallbackUser.displayName,
-            s.handle || fallbackUser.handle,
+            normalizedHandle,
             uid,
           ]
         );
@@ -565,7 +572,7 @@ export async function saveWorkspace(
         const pgErr = err as { code?: string };
         if (pgErr?.code === '23505') {
           await client.query('ROLLBACK').catch(() => {});
-          return { status: 403, error: 'Handle is already in use.' };
+          return { status: 409, error: 'Handle is already in use.' };
         }
         throw err;
       }
@@ -585,8 +592,9 @@ export async function saveWorkspace(
       await client.query(
         `INSERT INTO user_settings (
            user_id, theme, daily_xp_target, primary_practice,
-           active_pillars, pillar_configs, nudge_notifications, compact_sidebar, updated_at
-         ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,NOW())
+           active_pillars, pillar_configs, nudge_notifications, compact_sidebar,
+           timezone, bio, social_links, updated_at
+         ) VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11::jsonb,NOW())
          ON CONFLICT (user_id) DO UPDATE SET
            theme = EXCLUDED.theme,
            daily_xp_target = EXCLUDED.daily_xp_target,
@@ -595,6 +603,9 @@ export async function saveWorkspace(
            pillar_configs = EXCLUDED.pillar_configs,
            nudge_notifications = EXCLUDED.nudge_notifications,
            compact_sidebar = EXCLUDED.compact_sidebar,
+           timezone = COALESCE(EXCLUDED.timezone, user_settings.timezone),
+           bio = COALESCE(EXCLUDED.bio, user_settings.bio),
+           social_links = CASE WHEN EXCLUDED.social_links = '[]'::jsonb THEN user_settings.social_links ELSE EXCLUDED.social_links END,
            updated_at = NOW()`,
         [
           uid,
@@ -605,6 +616,9 @@ export async function saveWorkspace(
           JSON.stringify(s.pillarConfigs),
           s.nudgeNotifications,
           s.compactSidebar,
+          s.timezone ?? null,
+          s.bio ?? null,
+          JSON.stringify(s.socialLinks ?? []),
         ]
       );
     }
@@ -643,6 +657,15 @@ export async function saveWorkspace(
     ] as const) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
     }
+    if (opts?.clearExtraTables) {
+      for (const table of [
+        'workout_templates',
+        'daily_calibrations',
+        'focus_sessions',
+      ] as const) {
+        await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
+      }
+    }
     // Preserve any pre-epoch historical workouts outside the active editable window
     await client.query(
       `DELETE FROM workouts WHERE user_id = $1 AND date_iso >= $2 AND date_iso <= $3`,
@@ -671,8 +694,14 @@ export async function saveWorkspace(
       });
 
       await client.query(
-        `INSERT INTO habits (id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order, created_date, month_key, lineage_id)
-         SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order, t.created_date, t.month_key, t.lineage_id
+        `INSERT INTO habits (
+           id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order,
+           created_date, month_key, lineage_id,
+           habit_type, floor_version, phase, anchor_habit_id, goal_id, linked_workout_category
+         )
+         SELECT t.id, $2, t.title, t.pillar, t.xp, t.target_days, t.cue, t.sort_order,
+                t.created_date, t.month_key, t.lineage_id,
+                t.habit_type, t.floor_version, t.phase, t.anchor_habit_id, t.goal_id, t.linked_workout_category
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -683,8 +712,18 @@ export async function saveWorkspace(
            $8::int[],
            $9::date[],
            $10::text[],
-           $11::text[]
-         ) AS t(id, title, pillar, xp, target_days, cue, sort_order, created_date, month_key, lineage_id)`,
+           $11::text[],
+           $12::text[],
+           $13::text[],
+           $14::text[],
+           $15::text[],
+           $16::text[],
+           $17::text[]
+         ) AS t(
+           id, title, pillar, xp, target_days, cue, sort_order,
+           created_date, month_key, lineage_id,
+           habit_type, floor_version, phase, anchor_habit_id, goal_id, linked_workout_category
+         )`,
         [
           state.habits.map((h) => h.id),
           uid,
@@ -697,6 +736,16 @@ export async function saveWorkspace(
           habitCreatedDates,
           habitMonthKeys,
           habitLineageIds,
+          state.habits.map((h) => (h.habitType === 'break' ? 'break' : 'build')),
+          state.habits.map((h) => h.floorVersion || null),
+          state.habits.map((h) =>
+            h.phase === 'morning' || h.phase === 'work' || h.phase === 'evening'
+              ? h.phase
+              : 'anytime'
+          ),
+          state.habits.map((h) => h.anchorHabitId || null),
+          state.habits.map((h) => h.goalId || null),
+          state.habits.map((h) => h.linkedWorkoutCategory || null),
         ]
       );
 
@@ -828,8 +877,8 @@ export async function saveWorkspace(
     if (state.benchmarks.length > 0) {
       const currentMonth = toMonthKey();
       await client.query(
-        `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
-         SELECT t.id, $2, t.pillar, t.metric, t.unit, t.current_value, t.target_value, t.action_step, t.month_key
+        `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key, goal_id)
+         SELECT t.id, $2, t.pillar, t.metric, t.unit, t.current_value, t.target_value, t.action_step, t.month_key, t.goal_id
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -838,8 +887,9 @@ export async function saveWorkspace(
            $6::double precision[],
            $7::double precision[],
            $8::text[],
-           $9::text[]
-         ) AS t(id, pillar, metric, unit, current_value, target_value, action_step, month_key)`,
+           $9::text[],
+           $10::text[]
+         ) AS t(id, pillar, metric, unit, current_value, target_value, action_step, month_key, goal_id)`,
         [
           state.benchmarks.map((b) => b.id),
           uid,
@@ -852,6 +902,7 @@ export async function saveWorkspace(
           state.benchmarks.map((b) =>
             b.monthKey && b.monthKey >= EPOCH_MONTH_KEY ? b.monthKey : currentMonth
           ),
+          state.benchmarks.map((b) => b.goalId || null),
         ]
       );
     }
@@ -859,8 +910,8 @@ export async function saveWorkspace(
     if (state.todos.length > 0) {
       const currentMonth = toMonthKey();
       await client.query(
-        `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)
-         SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.scheduled_time, t.notes, t.month_key, t.sort_order
+        `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, goal_id, sort_order)
+         SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.scheduled_time, t.notes, t.month_key, t.goal_id, t.sort_order
          FROM UNNEST(
            $1::text[],
            $3::text[],
@@ -872,8 +923,9 @@ export async function saveWorkspace(
            $9::text[],
            $10::text[],
            $11::text[],
-           $12::int[]
-         ) AS t(id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)`,
+           $12::text[],
+           $13::int[]
+         ) AS t(id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, goal_id, sort_order)`,
         [
           state.todos.map((t) => t.id),
           uid,
@@ -886,15 +938,12 @@ export async function saveWorkspace(
           state.todos.map((t) => t.scheduledTime || null),
           state.todos.map((t) => t.notes || null),
           state.todos.map((t) => {
-            if (t.monthKey) return t.monthKey;
-            if (t.dueDate && (t.horizon === 'daily' || t.horizon === 'weekly' || t.horizon === 'monthly')) {
-              return monthKeyFromDate(t.dueDate);
-            }
-            if (t.horizon === 'daily' || t.horizon === 'weekly' || t.horizon === 'monthly') {
-              return currentMonth;
-            }
-            return null;
+            if (t.horizon === 'yearly' || t.horizon === 'lifetime') return null;
+            const raw =
+              t.monthKey || (t.dueDate ? monthKeyFromDate(t.dueDate) : currentMonth);
+            return raw < EPOCH_MONTH_KEY ? EPOCH_MONTH_KEY : raw;
           }),
+          state.todos.map((t) => t.goalId || null),
           state.todos.map((_, idx) => idx),
         ]
       );
@@ -904,7 +953,7 @@ export async function saveWorkspace(
     serverCache.invalidatePrefix('leaderboard:');
     return { status: 200, syncedAt: new Date().toISOString() };
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();
@@ -916,6 +965,7 @@ export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
   const today = toDateKey();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
     for (const table of [
       'habit_triggers',
       'urge_surfs',
@@ -931,14 +981,21 @@ export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
     ] as const) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
     }
+    // Clamp created_date inside each habit's own month_key so past-month habits stay valid
     await client.query(
-      'UPDATE habits SET created_date = $1 WHERE user_id = $2',
+      `UPDATE habits
+       SET created_date = LEAST(
+         $1::date,
+         (DATE_TRUNC('month', TO_DATE(COALESCE(NULLIF(month_key, ''), TO_CHAR($1::date, 'YYYY-MM')) || '-01', 'YYYY-MM-DD'))
+           + INTERVAL '1 month' - INTERVAL '1 day')::date
+       )
+       WHERE user_id = $2`,
       [today, uid]
     );
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();

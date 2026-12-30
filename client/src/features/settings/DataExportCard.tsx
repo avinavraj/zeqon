@@ -32,7 +32,11 @@ const REASON_LABELS: Record<string, string> = {
 };
 
 function escapeCsvCell(value: unknown): string {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // Neutralize spreadsheet formula injection (Excel / Google Sheets / LibreOffice)
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
@@ -48,7 +52,7 @@ function triggerDownload(filename: string, content: string, mime: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const DataExportCard: React.FC = () => {

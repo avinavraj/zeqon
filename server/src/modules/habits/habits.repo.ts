@@ -380,20 +380,33 @@ export async function logHabitTriggerEntity(
   if (!(await assertIdOwnedOrAvailable('habit_triggers', input.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
-  const ins = await query(
+  const ins = await query<{ id: string }>(
     `INSERT INTO habit_triggers (id, habit_id, user_id, date_key, mood, cue_note)
      VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (id) DO NOTHING`,
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [input.id, habitId, uid, input.dateKey, input.mood, input.cueNote || null]
   );
-  return { status: (ins.rowCount ?? 0) > 0 ? 201 : 200 };
+  if ((ins.rowCount ?? 0) === 0) {
+    const owner = await query<{ user_id: string }>(
+      'SELECT user_id FROM habit_triggers WHERE id = $1 LIMIT 1',
+      [input.id]
+    );
+    if (owner.rows[0]?.user_id !== uid) {
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
+    return { status: 200 };
+  }
+  return { status: 201 };
 }
+
+const MAX_URGE_SURFS_PER_DAY = 10;
 
 export async function logUrgeSurfEntity(
   uid: string,
   habitId: string,
   input: { id: string; dateKey: string; durationSec: number }
-): Promise<{ status: 201 | 200; xpEarned: number } | { status: 400 | 404 | 409; error: string }> {
+): Promise<{ status: 201 | 200; xpEarned: number } | { status: 400 | 404 | 409 | 429; error: string }> {
   await ensureSchema();
   const maxDate = tomorrowDateKey();
   if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
@@ -407,10 +420,18 @@ export async function logUrgeSurfEntity(
   if (!(await assertIdOwnedOrAvailable('urge_surfs', input.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
-  const ins = await query(
+  const dayCount = await query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM urge_surfs WHERE user_id = $1 AND date_key = $2`,
+    [uid, input.dateKey]
+  );
+  if ((dayCount.rows[0]?.cnt ?? 0) >= MAX_URGE_SURFS_PER_DAY) {
+    return { status: 429, error: 'Daily urge surf logging limit reached.' };
+  }
+  const ins = await query<{ id: string }>(
     `INSERT INTO urge_surfs (id, habit_id, user_id, duration_sec, date_key, xp_earned)
      VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (id) DO NOTHING`,
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
     [
       input.id,
       habitId,
@@ -420,9 +441,19 @@ export async function logUrgeSurfEntity(
       FIXED_URGE_SURF_XP,
     ]
   );
+  if ((ins.rowCount ?? 0) === 0) {
+    const owner = await query<{ user_id: string }>(
+      'SELECT user_id FROM urge_surfs WHERE id = $1 LIMIT 1',
+      [input.id]
+    );
+    if (owner.rows[0]?.user_id !== uid) {
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
+    return { status: 200, xpEarned: FIXED_URGE_SURF_XP };
+  }
   serverCache.invalidatePrefix('leaderboard:');
   return {
-    status: (ins.rowCount ?? 0) > 0 ? 201 : 200,
+    status: 201,
     xpEarned: FIXED_URGE_SURF_XP,
   };
 }

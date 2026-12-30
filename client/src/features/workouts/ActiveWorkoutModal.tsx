@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getFixedWorkoutXp } from '../../../../shared/constants';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type {
   ExerciseEntry,
   ExerciseSetEntry,
@@ -95,7 +96,7 @@ function clearDraftStorage() {
 export const ActiveWorkoutModal: React.FC<{
   open: boolean;
   initialTemplate?: WorkoutTemplate | null;
-  seedExercise?: { name: string; unit: 'reps' | 'sec' } | null;
+  seedExercise?: { name: string; unit: 'reps' | 'sec'; category?: WorkoutSession['category'] } | null;
   allWorkouts: WorkoutSession[];
   pillarList: PillarMeta[];
   defaultPillar: LifePillar;
@@ -171,15 +172,31 @@ export const ActiveWorkoutModal: React.FC<{
     return () => window.clearInterval(id);
   }, [holdTimerKey, holdTimerStartedAt]);
 
-  const stopAndLogHold = (exIdx: number, exKey: string) => {
+  const prevOpenRef = useRef(false);
+  const discardTimerRef = useRef<number | null>(null);
+  const hydratedRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const allWorkoutsRef = useRef(allWorkouts);
+  allWorkoutsRef.current = allWorkouts;
+  useDialogA11y(open && !libraryOpen && !sharePreviewOpen, onClose, dialogRef);
+
+  useEffect(() => {
+    return () => {
+      if (discardTimerRef.current !== null) {
+        window.clearTimeout(discardTimerRef.current);
+      }
+    };
+  }, []);
+
+  const stopAndLogHold = (exKey: string) => {
     if (holdTimerKey !== exKey) return;
     const seconds = Math.max(1, Math.floor((Date.now() - holdTimerStartedAt) / 1000));
     setHoldTimerKey(null);
     setHoldElapsedSec(0);
     setRestSignal((n) => n + 1);
     setExercises((prev) =>
-      prev.map((ex, i) => {
-        if (i !== exIdx) return ex;
+      prev.map((ex) => {
+        if (ex.key !== exKey) return ex;
         const firstOpen = ex.sets.findIndex((s) => !s.completed);
         const targetIdx = firstOpen >= 0 ? firstOpen : ex.sets.length - 1;
         return {
@@ -191,6 +208,13 @@ export const ActiveWorkoutModal: React.FC<{
       })
     );
   };
+
+  useEffect(() => {
+    if (phase !== 'active' && holdTimerKey !== null) {
+      setHoldTimerKey(null);
+      setHoldElapsedSec(0);
+    }
+  }, [phase, holdTimerKey]);
 
   const bestScoreMap = useMemo(() => {
     const map = new Map<string, { score: number; weighted: boolean }>();
@@ -223,9 +247,19 @@ export const ActiveWorkoutModal: React.FC<{
     return map;
   }, [allWorkouts]);
 
-  // Hydrate from template or resume crash-safe local draft
+  // Hydrate from template or resume crash-safe local draft ONLY on false -> true transition
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      prevOpenRef.current = false;
+      hydratedRef.current = false;
+      if (discardTimerRef.current !== null) {
+        window.clearTimeout(discardTimerRef.current);
+        discardTimerRef.current = null;
+      }
+      return;
+    }
+    if (prevOpenRef.current) return;
+    prevOpenRef.current = true;
     setPhase('active');
     setRestSignal(0);
     setSupersetHint(null);
@@ -268,15 +302,17 @@ export const ActiveWorkoutModal: React.FC<{
                 })),
         }))
       );
+      hydratedRef.current = true;
       return;
     }
 
     if (seedExercise) {
       const now = Date.now();
+      const seedCat = seedExercise.category ?? defaultCat;
       const last = getLastExercisePerformance(
         seedExercise.name,
         seedExercise.unit,
-        allWorkouts
+        allWorkoutsRef.current
       );
       const defaultVal =
         last?.peakValue || (seedExercise.unit === 'sec' ? 30 : 8);
@@ -284,9 +320,9 @@ export const ActiveWorkoutModal: React.FC<{
       setElapsedSec(0);
       setNotes('');
       setTitle(`${seedExercise.name} Session`);
-      setCategory('calisthenics');
+      setCategory(seedCat);
       setPillar(defaultPillar);
-      setIntensity('high');
+      setIntensity(seedCat === 'yoga' ? 'moderate' : 'high');
       setShowRpe(false);
       setExercises([
         {
@@ -300,6 +336,7 @@ export const ActiveWorkoutModal: React.FC<{
           ],
         },
       ]);
+      hydratedRef.current = true;
       return;
     }
 
@@ -308,14 +345,26 @@ export const ActiveWorkoutModal: React.FC<{
       if (raw) {
         const draft = JSON.parse(raw) as Partial<SavedDraft>;
         const validExercises = Array.isArray(draft?.exercises)
-          ? draft.exercises.filter(
-              (ex): ex is LiveExercise =>
-                Boolean(ex) &&
-                typeof ex.key === 'string' &&
-                typeof ex.name === 'string' &&
-                (ex.unit === 'reps' || ex.unit === 'sec' || ex.unit === 'min') &&
-                Array.isArray(ex.sets)
-            )
+          ? draft.exercises
+              .filter(
+                (ex): ex is LiveExercise =>
+                  Boolean(ex) &&
+                  typeof ex.key === 'string' &&
+                  typeof ex.name === 'string' &&
+                  (ex.unit === 'reps' || ex.unit === 'sec' || ex.unit === 'min') &&
+                  Array.isArray(ex.sets)
+              )
+              .map((ex) => ({
+                ...ex,
+                sets: ex.sets.filter(
+                  (s) =>
+                    Boolean(s) &&
+                    typeof s.value === 'number' &&
+                    Number.isFinite(s.value) &&
+                    typeof s.completed === 'boolean'
+                ),
+              }))
+              .filter((ex) => ex.sets.length > 0)
           : [];
         if (
           draft &&
@@ -324,14 +373,17 @@ export const ActiveWorkoutModal: React.FC<{
           Date.now() - draft.startedAt < 12 * 60 * 60 * 1000 &&
           validExercises.length > 0
         ) {
+          const draftCat = draft.category === 'yoga' ? 'yoga' : 'calisthenics';
+          const fallbackTitle = draftCat === 'yoga' ? 'Yoga Session' : 'Calisthenics Session';
           setStartedAt(draft.startedAt);
           setElapsedSec(Math.max(0, Math.floor((Date.now() - draft.startedAt) / 1000)));
-          setTitle(typeof draft.title === 'string' && draft.title ? draft.title : 'Calisthenics Session');
-          setCategory(draft.category === 'yoga' ? 'yoga' : 'calisthenics');
+          setTitle(typeof draft.title === 'string' && draft.title ? draft.title : fallbackTitle);
+          setCategory(draftCat);
           setPillar(typeof draft.pillar === 'string' && draft.pillar ? draft.pillar : defaultPillar);
           setIntensity(draft.intensity === 'moderate' || draft.intensity === 'high' || draft.intensity === 'max' ? draft.intensity : 'high');
           setNotes(typeof draft.notes === 'string' ? draft.notes : '');
           setExercises(validExercises);
+          hydratedRef.current = true;
           return;
         }
       }
@@ -348,11 +400,16 @@ export const ActiveWorkoutModal: React.FC<{
     setIntensity('high');
     setExercises([]);
     setShowRpe(false);
+    hydratedRef.current = true;
   }, [open, initialTemplate, seedExercise, defaultPillar, defaultCat, defaultSessionTitle]);
 
-  // Persist active draft so switching mobile apps never loses sets
+  // Persist active draft so switching mobile apps never loses sets; clear if user removes all movements
   useEffect(() => {
-    if (!open || exercises.length === 0) return;
+    if (!open || !hydratedRef.current) return;
+    if (exercises.length === 0) {
+      clearDraftStorage();
+      return;
+    }
     try {
       const draft: SavedDraft = {
         startedAt,
@@ -444,19 +501,18 @@ export const ActiveWorkoutModal: React.FC<{
     setIdx: number,
     patch: Partial<ExerciseSetEntry>
   ) => {
-    if (patch.completed === true) {
+    if (patch.completed === false) {
+      setSupersetHint(null);
+    } else if (patch.completed === true) {
       const currentEx = exercises[exIdx];
       const group = currentEx?.supersetGroup;
-      const hasNextInGroup =
-        Boolean(group) &&
-        exercises.slice(exIdx + 1).some((e) => e.supersetGroup === group);
-      if (hasNextInGroup && group) {
-        const nextEx = exercises
-          .slice(exIdx + 1)
-          .find((e) => e.supersetGroup === group);
-        setSupersetHint(
-          `SS ${group} → ${nextEx ? nextEx.name : 'next movement'}`
-        );
+      const nextUnfinished = group
+        ? exercises
+            .slice(exIdx + 1)
+            .find((e) => e.supersetGroup === group && e.sets.some((s) => !s.completed))
+        : undefined;
+      if (nextUnfinished && group) {
+        setSupersetHint(`SS ${group} → ${nextUnfinished.name}`);
       } else {
         setSupersetHint(null);
         const pref = currentEx ? getExercisePref(currentEx.name) : {};
@@ -555,8 +611,18 @@ export const ActiveWorkoutModal: React.FC<{
     e.stopPropagation();
     if (exercises.length > 0 && !confirmDiscard) {
       setConfirmDiscard(true);
-      window.setTimeout(() => setConfirmDiscard(false), 3500);
+      if (discardTimerRef.current !== null) {
+        window.clearTimeout(discardTimerRef.current);
+      }
+      discardTimerRef.current = window.setTimeout(() => {
+        setConfirmDiscard(false);
+        discardTimerRef.current = null;
+      }, 3500);
       return;
+    }
+    if (discardTimerRef.current !== null) {
+      window.clearTimeout(discardTimerRef.current);
+      discardTimerRef.current = null;
     }
     clearDraftStorage();
     onClose();
@@ -630,7 +696,7 @@ export const ActiveWorkoutModal: React.FC<{
       livePrIds,
       draftSession: {
         id: 'preview',
-        title: title.trim() || 'Calisthenics Session',
+        title: title.trim() || (category === 'yoga' ? 'Yoga Session' : 'Calisthenics Session'),
         category,
         pillar,
         dateISO: toDateKey(),
@@ -648,7 +714,7 @@ export const ActiveWorkoutModal: React.FC<{
     clearDraftStorage();
     onComplete(
       {
-        title: title.trim() || 'Calisthenics Session',
+        title: title.trim() || (category === 'yoga' ? 'Yoga Session' : 'Calisthenics Session'),
         category,
         pillar,
         dateISO: toDateKey(),
@@ -664,7 +730,13 @@ export const ActiveWorkoutModal: React.FC<{
 
   return createPortal(
     <>
-      <div className="fixed inset-0 h-[100dvh] z-[110] bg-zeqon-base flex flex-col animate-fade-in">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={category === 'yoga' ? 'Live yoga session' : 'Live workout session'}
+        className="fixed inset-0 h-[100dvh] z-[110] bg-zeqon-base flex flex-col animate-fade-in"
+      >
         {/* Top Live Bar (notch safe) */}
         <div
           className="px-4 sm:px-6 pb-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 flex-shrink-0"
@@ -1055,7 +1127,7 @@ export const ActiveWorkoutModal: React.FC<{
                             {holdTimerKey === ex.key ? (
                               <button
                                 type="button"
-                                onClick={() => stopAndLogHold(exIdx, ex.key)}
+                                onClick={() => stopAndLogHold(ex.key)}
                                 className="min-h-[30px] px-3 rounded-lg bg-[#f97316] text-[#111316] text-[11px] font-bold"
                               >
                                 Stop &amp; Log

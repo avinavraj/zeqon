@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FIXED_URGE_SURF_XP } from '../../../../shared/constants';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type { Habit } from '../../types/zeqon';
 
 const TRIGGER_MOODS = ['stressed', 'bored', 'tired', 'anxious', 'social', 'habitual'];
@@ -18,6 +19,9 @@ export const UrgeSurfModal: React.FC<{
   const [finished, setFinished] = useState(false);
   const [mood, setMood] = useState('stressed');
   const [cueNote, setCueNote] = useState('');
+  const completedRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(Boolean(habit), onClose, dialogRef);
 
   useEffect(() => {
     if (habit) {
@@ -27,6 +31,7 @@ export const UrgeSurfModal: React.FC<{
       setFinished(false);
       setTab('surf');
       setCueNote('');
+      completedRef.current = false;
     }
   }, [habit]);
 
@@ -36,16 +41,22 @@ export const UrgeSurfModal: React.FC<{
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(timer);
-          setRunning(false);
-          setFinished(true);
-          onCompleteSurf(habit.id, durationSec);
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [running, habit, durationSec, onCompleteSurf]);
+  }, [running, habit]);
+
+  // Fire completion side effect once outside state updater (StrictMode safe!)
+  useEffect(() => {
+    if (!running || !habit || secondsLeft !== 0 || completedRef.current) return;
+    completedRef.current = true;
+    setRunning(false);
+    setFinished(true);
+    onCompleteSurf(habit.id, durationSec);
+  }, [running, habit, secondsLeft, durationSec, onCompleteSurf]);
 
   if (!habit) return null;
 
@@ -67,7 +78,13 @@ export const UrgeSurfModal: React.FC<{
         className="fixed inset-0 bg-black/50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-md liquid-glass-strong rounded-2xl p-5 space-y-4 animate-enter">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Loop breaker for ${habit.title}`}
+        className="relative z-10 w-full max-w-md liquid-glass-strong rounded-2xl p-5 space-y-4 animate-enter"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-zeqon-accent">

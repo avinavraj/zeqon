@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toDateKey, toMonthKey } from '../../../../shared/dateUtils';
 import {
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 export const CalibrationModal: React.FC<{
   open: boolean;
@@ -48,9 +49,17 @@ export const CalibrationModal: React.FC<{
   const [energy, setEnergy] = useState(3);
   const [mood, setMood] = useState(3);
   const [reflection, setReflection] = useState('');
+  const prevOpenRef = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useDialogA11y(open, onClose, formRef);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      prevOpenRef.current = false;
+      return;
+    }
+    if (prevOpenRef.current) return;
+    prevOpenRef.current = true;
     setMode(initialMode);
     setIntention(existing?.morningIntention ?? '');
     setNonNegId(existing?.nonNegotiableTodoId ?? '');
@@ -89,6 +98,10 @@ export const CalibrationModal: React.FC<{
         onClick={onClose}
       />
       <form
+        ref={formRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Daily calibration"
         onSubmit={handleSave}
         className="relative z-10 w-full max-w-lg liquid-glass-strong rounded-2xl p-5 space-y-4 animate-enter"
       >

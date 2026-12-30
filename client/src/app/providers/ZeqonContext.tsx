@@ -24,6 +24,7 @@ import {
 } from '../../../../shared/dateUtils';
 import { getDeviceTheme, getInitialState } from '../../lib/seedData';
 import {
+  clearLocalUserData,
   useAccountActions,
   type AuthMode,
   type AuthThemeMode,
@@ -476,12 +477,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             ? Number((err as { status: number }).status)
             : 0;
         if (status === 401 || status === 403) {
-          try {
-            localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-            localStorage.removeItem(SETTINGS_STORAGE_KEY);
-          } catch {
-            // ignore storage restrictions
-          }
+          clearLocalUserData();
         }
         setState(getInitialState());
         setAuthUser(null);

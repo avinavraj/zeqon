@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { requireAuth } from '../../middleware/security';
 import {
   createFocusSessionEntity,
   listFocusSessionsEntity,
@@ -6,6 +7,7 @@ import {
 import { focusCreateSchema } from './focus.schema';
 
 export const focusRouter = Router();
+focusRouter.use(requireAuth);
 
 focusRouter.get('/', async (req: Request, res: Response) => {
   try {

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { copyMonthSchema, validIdParam } from '../../lib/validationHelpers';
+import { requireAuth } from '../../middleware/security';
 import {
   copyBenchmarksMonthEntity,
   createBenchmarkEntity,
@@ -9,6 +10,7 @@ import {
 import { benchmarkPatchSchema, benchmarkSchema } from './benchmarks.schema';
 
 export const benchmarksRouter = Router();
+benchmarksRouter.use(requireAuth);
 
 benchmarksRouter.post('/', async (req: Request, res: Response) => {
   const parsed = benchmarkSchema.safeParse(req.body);

@@ -134,6 +134,7 @@ export const WorkoutsModule: React.FC = () => {
   const [seedExercise, setSeedExercise] = useState<{
     name: string;
     unit: 'reps' | 'sec';
+    category?: WorkoutSession['category'];
   } | null>(null);
   const [browseLibraryOpen, setBrowseLibraryOpen] = useState(false);
   const [browseLibraryQuery, setBrowseLibraryQuery] = useState('');
@@ -271,6 +272,10 @@ export const WorkoutsModule: React.FC = () => {
     if (selectedDateFilter === dateKey) {
       setSelectedDateFilter(null);
     } else {
+      const mk = dateKey.slice(0, 7);
+      if (mk && mk !== selectedMonth) {
+        setSelectedMonth(mk);
+      }
       setSelectedDateFilter(dateKey);
       setDateISO(dateKey);
     }
@@ -315,13 +320,17 @@ export const WorkoutsModule: React.FC = () => {
       name: cleanName.slice(0, 80),
       category,
       pillar,
-      durationMin: Number(durationMin) || 35,
+      durationMin: Math.max(1, Math.min(240, Math.round(Number(durationMin) || 35))),
       intensity,
       exercises: valid,
       notes: notes.trim() || undefined,
     };
     setTemplates((prev) => [tpl, ...prev]);
-    await entitiesApi.createWorkoutTemplate(tpl).catch(() => {});
+    try {
+      await entitiesApi.createWorkoutTemplate(tpl);
+    } catch {
+      setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+    }
   };
 
   const handleSaveTemplateFromSession = async (wo: WorkoutSession) => {
@@ -336,7 +345,11 @@ export const WorkoutsModule: React.FC = () => {
       notes: wo.notes,
     };
     setTemplates((prev) => [tpl, ...prev]);
-    await entitiesApi.createWorkoutTemplate(tpl).catch(() => {});
+    try {
+      await entitiesApi.createWorkoutTemplate(tpl);
+    } catch {
+      setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+    }
   };
 
   const handleLoadTemplate = (tpl: WorkoutTemplate) => {
@@ -358,8 +371,13 @@ export const WorkoutsModule: React.FC = () => {
   };
 
   const handleDeleteTemplate = async (id: string) => {
+    const prevSnapshot = templates;
     setTemplates((prev) => prev.filter((t) => t.id !== id));
-    await entitiesApi.deleteWorkoutTemplate(id).catch(() => {});
+    try {
+      await entitiesApi.deleteWorkoutTemplate(id);
+    } catch {
+      setTemplates(prevSnapshot);
+    }
   };
 
   const handleCompleteLiveWorkout = (
@@ -407,7 +425,7 @@ export const WorkoutsModule: React.FC = () => {
       category,
       pillar: pillars[pillar] ? pillar : resolveDefaultPillar(category),
       dateISO: /^\d{4}-\d{2}-\d{2}$/.test(dateISO) ? dateISO : toDateKey(),
-      durationMin: Number(durationMin) || 35,
+      durationMin: Math.max(1, Math.min(240, Math.round(Number(durationMin) || 35))),
       intensity,
       exercises: validExercises,
       notes: notes.trim() || undefined,
@@ -430,8 +448,13 @@ export const WorkoutsModule: React.FC = () => {
   }, [practiceMode, resolveDefaultPillar]);
 
   const monthWorkouts = useMemo(
-    () => state.workouts.filter((w) => w.dateISO.startsWith(selectedMonth)),
-    [state.workouts, selectedMonth]
+    () =>
+      state.workouts.filter(
+        (w) =>
+          w.dateISO.startsWith(selectedMonth) &&
+          (practiceMode === 'both' || w.category === practiceMode)
+      ),
+    [state.workouts, selectedMonth, practiceMode]
   );
 
   const visibleWorkouts = useMemo(() => {
@@ -829,7 +852,7 @@ export const WorkoutsModule: React.FC = () => {
         onLogSkill={(name, unit) => {
           setSkillTreesOpen(false);
           setActiveWorkoutTemplate(null);
-          setSeedExercise({ name, unit });
+          setSeedExercise({ name, unit, category: 'calisthenics' });
           setActiveWorkoutOpen(true);
         }}
       />
@@ -846,7 +869,7 @@ export const WorkoutsModule: React.FC = () => {
         onLogPose={(name, unit) => {
           setYogaTreesOpen(false);
           setActiveWorkoutTemplate(null);
-          setSeedExercise({ name, unit: unit === 'min' ? 'sec' : unit });
+          setSeedExercise({ name, unit: unit === 'min' ? 'sec' : unit, category: 'yoga' });
           setActiveWorkoutOpen(true);
         }}
       />

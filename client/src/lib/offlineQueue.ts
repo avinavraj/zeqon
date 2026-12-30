@@ -122,7 +122,7 @@ export async function listOfflineMutations(): Promise<QueuedMutation[]> {
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
         const rows = (req.result as QueuedMutation[]) ?? [];
-        rows.sort((a, b) => a.createdAt - b.createdAt);
+        rows.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
         resolve(rows);
       };
       req.onerror = () => resolve([]);
@@ -165,14 +165,18 @@ export async function clearOfflineMutations(): Promise<void> {
 async function runFlush(
   replay: (item: QueuedMutation) => Promise<void>
 ): Promise<{ flushed: number; remaining: number }> {
+  const flushUserId = activeOfflineUserId;
   const items = await listOfflineMutations();
   let flushed = 0;
   for (const item of items) {
-    // Drop foreign-user or untagged mutations if another account is signed in
+    // Stop immediately if the user signed out or switched accounts mid-flush
+    if (activeOfflineUserId !== flushUserId) {
+      break;
+    }
+    // Drop foreign-user AND untagged mutations if another account is signed in
     if (
       activeOfflineUserId &&
-      item.userId &&
-      item.userId !== activeOfflineUserId
+      (!item.userId || item.userId !== activeOfflineUserId)
     ) {
       await removeOfflineMutation(item.id);
       continue;

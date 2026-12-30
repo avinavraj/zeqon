@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { requireAuth } from '../../middleware/security';
 import {
   listCalibrationsEntity,
   upsertCalibrationEntity,
@@ -6,6 +7,7 @@ import {
 import { calibrationUpsertSchema } from './calibration.schema';
 
 export const calibrationRouter = Router();
+calibrationRouter.use(requireAuth);
 
 calibrationRouter.get('/', async (req: Request, res: Response) => {
   try {

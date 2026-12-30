@@ -106,18 +106,15 @@ export async function patchTodoEntity(
       : patch.notes === null || patch.notes === ''
         ? null
         : patch.notes;
-  const nextMonthKey =
-    patch.monthKey === undefined
-      ? nextDue &&
-        (nextHorizon === 'daily' ||
-          nextHorizon === 'weekly' ||
-          nextHorizon === 'monthly')
+  const isUnscoped = nextHorizon === 'yearly' || nextHorizon === 'lifetime';
+  const nextMonthKey = isUnscoped
+    ? null
+    : patch.monthKey === undefined
+      ? nextDue
         ? resolveMonthKey(row.month_key, nextDue)
-        : nextHorizon === 'yearly' || nextHorizon === 'lifetime'
-          ? null
-          : row.month_key
+        : row.month_key
       : patch.monthKey === null || patch.monthKey === ''
-        ? null
+        ? resolveMonthKey(null, nextDue)
         : resolveMonthKey(patch.monthKey, nextDue);
 
   const nextGoalId =
@@ -182,11 +179,12 @@ export async function carryForwardTodoEntities(
   fromDate: string,
   toDate: string
 ): Promise<number> {
+  const nextMonthKey = resolveMonthKey(null, toDate);
   const res = await query(
     `UPDATE todos
-     SET horizon = 'daily', due_date = $3
+     SET horizon = 'daily', due_date = $3, month_key = $4
      WHERE user_id = $1 AND done = FALSE AND due_date = $2`,
-    [uid, fromDate, toDate]
+    [uid, fromDate, toDate, nextMonthKey]
   );
   return res.rowCount ?? 0;
 }

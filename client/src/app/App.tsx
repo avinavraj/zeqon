@@ -67,7 +67,11 @@ const ToastBanner: React.FC = () => {
   const { toastMessage, dismissToast } = useZeqonStatus();
   if (!toastMessage) return null;
   return (
-    <div className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm animate-enter">
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-5 right-5 z-50 liquid-glass-strong rounded-2xl px-4 py-3 flex items-center gap-3 max-w-sm animate-enter"
+    >
       <span className="w-7 h-7 rounded-xl neu-inset text-zeqon-accent flex items-center justify-center flex-shrink-0">
         <GlossIcon name="sparkles" size={16} />
       </span>
@@ -120,6 +124,9 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
         !e.shiftKey &&
         e.key.toLowerCase() === 'k'
       ) {
+        // Don't open CommandPalette invisibly behind fullscreen workout/yoga/library modals
+        const openModals = document.querySelectorAll('[aria-modal="true"]:not([data-command-palette="true"])');
+        if (openModals.length > 0) return;
         e.preventDefault();
         setPaletteOpen((v) => !v);
       }

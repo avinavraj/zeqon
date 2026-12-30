@@ -3,6 +3,7 @@ import {
   EPOCH_START_KEY,
   FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
+  FIXED_MILESTONE_XP,
   FIXED_URGE_SURF_XP,
   getFixedFocusXp,
 } from '../../../shared/constants';
@@ -227,14 +228,14 @@ export function deriveZeqonMetrics(opts: {
     .filter((g) => g.status === 'completed')
     .reduce((acc, g) => acc + g.xpReward, 0);
   const milestoneXp = state.goals.reduce(
-    (acc, g) => acc + g.milestones.filter((m) => m.done).length * 25,
+    (acc, g) => acc + g.milestones.filter((m) => m.done).length * FIXED_MILESTONE_XP,
     0
   );
   const monthlyGoalXp = currentGoals.reduce(
     (acc, g) =>
       acc +
       (g.status === 'completed' ? g.xpReward : 0) +
-      g.milestones.filter((m) => m.done).length * 25,
+      g.milestones.filter((m) => m.done).length * FIXED_MILESTONE_XP,
     0
   );
 
@@ -513,11 +514,11 @@ export function deriveZeqonMetrics(opts: {
       goals: state.goals,
       benchmarks: state.benchmarks,
       userStreak,
-      userXp: userTotalXp,
+      userXp: baseUserXp,
       todayXp: todayXpEarned,
       dailyXpTarget: state.settings.dailyXpTarget,
       detectedGapCount: detectedGaps.length,
-      squadRank: currentUserRank,
+      squadRank: effectiveSquadRank,
       pillarCount: pillarList.length,
     });
     return { def, ...res };

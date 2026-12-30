@@ -23,6 +23,10 @@ export function useWakeLock(active: boolean) {
   const [enabled, setEnabled] = useState(true);
   const [locked, setLocked] = useState(false);
   const sentinelRef = useRef<WakeLockSentinelLike | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
 
   const releaseLock = useCallback(async () => {
     const s = sentinelRef.current;
@@ -45,6 +49,10 @@ export function useWakeLock(active: boolean) {
       const sentinel = await (
         navigator as NavigatorWithWakeLock
       ).wakeLock!.request('screen');
+      if (!activeRef.current || !enabledRef.current) {
+        await sentinel.release().catch(() => {});
+        return;
+      }
       sentinelRef.current = sentinel;
       setLocked(true);
       sentinel.addEventListener('release', () => {

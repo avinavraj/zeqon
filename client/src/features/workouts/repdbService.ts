@@ -38,7 +38,14 @@ let inflightPromise: Promise<RepDbExercise[]> | null = null;
 export function resolveRepDbImageUrl(relPath?: string): string | null {
   if (!relPath || typeof relPath !== 'string') return null;
   const trimmed = relPath.trim();
-  if (!trimmed || trimmed.includes('\\') || trimmed.includes('..') || trimmed.includes('?') || trimmed.includes('#')) {
+  if (
+    !trimmed ||
+    trimmed.includes('\\') ||
+    trimmed.includes('..') ||
+    trimmed.includes('?') ||
+    trimmed.includes('#') ||
+    /%2e|%2f|%5c/i.test(trimmed)
+  ) {
     return null;
   }
   if (/^https?:\/\//i.test(trimmed)) {
@@ -145,11 +152,20 @@ function buildOfflineFallback(): RepDbExercise[] {
   }));
 }
 
+function isValidStringArray(v: unknown): boolean {
+  return v === undefined || (Array.isArray(v) && v.every((m) => typeof m === 'string'));
+}
+
 function isValidRepDbExercise(x: unknown): x is RepDbExercise {
   if (!x || typeof x !== 'object') return false;
   const r = x as Record<string, unknown>;
   if (typeof r.id !== 'string' || typeof r.name_en !== 'string') return false;
-  if (r.primary_muscles !== undefined && (!Array.isArray(r.primary_muscles) || r.primary_muscles.some((m) => typeof m !== 'string'))) {
+  if (
+    !isValidStringArray(r.primary_muscles) ||
+    !isValidStringArray(r.secondary_muscles) ||
+    !isValidStringArray(r.instructions_en) ||
+    !isValidStringArray(r.tips_en)
+  ) {
     return false;
   }
   return true;
@@ -160,13 +176,15 @@ function readCachedExercises(): RepDbExercise[] | null {
     const raw = localStorage.getItem(REPDB_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { savedAt?: unknown; exercises?: unknown };
+    const now = Date.now();
     if (
       !parsed ||
       typeof parsed.savedAt !== 'number' ||
       !Number.isFinite(parsed.savedAt) ||
+      parsed.savedAt > now ||
       !Array.isArray(parsed.exercises) ||
       parsed.exercises.length === 0 ||
-      Date.now() - parsed.savedAt > REPDB_CACHE_TTL_MS
+      now - parsed.savedAt > REPDB_CACHE_TTL_MS
     ) {
       return null;
     }
@@ -197,12 +215,13 @@ export async function loadRepDbExercises(): Promise<{
     })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as { exercises?: RepDbExercise[] } | RepDbExercise[];
-        const list = Array.isArray(data)
+        const data = (await res.json()) as { exercises?: unknown } | unknown[];
+        const rawList = Array.isArray(data)
           ? data
-          : Array.isArray(data.exercises)
-            ? data.exercises
+          : Array.isArray((data as { exercises?: unknown })?.exercises)
+            ? ((data as { exercises: unknown[] }).exercises)
             : [];
+        const list = rawList.filter(isValidRepDbExercise);
         if (list.length === 0) throw new Error('Empty dataset');
         memoryCache = list;
         try {

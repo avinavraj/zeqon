@@ -210,7 +210,11 @@ squadRouter.delete(
       return;
     }
     try {
-      await deleteSquadQuest(req.user!.id, id);
+      const result = await deleteSquadQuest(req.user!.id, id);
+      if (result.status !== 200) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
       res.json({ ok: true });
     } catch (err) {
       console.error('Delete squad quest error:', err);
@@ -264,28 +268,26 @@ squadRouter.post(
         return;
       }
 
-      const recentRes = await query<{ recent: boolean }>(
-        `SELECT EXISTS (
-           SELECT 1 FROM squad_nudges
-           WHERE from_user_id = $1
-             AND to_user_id = $2
-             AND created_at > NOW() - INTERVAL '1 minute'
-         ) AS recent`,
+      // Atomic cooldown check + insert under per-pair advisory lock inside a single statement
+      const result = await query<{ id: string; txid: string }>(
+        `INSERT INTO squad_nudges (from_user_id, to_user_id)
+         SELECT $1, $2
+         WHERE pg_try_advisory_xact_lock(hashtextextended('nudge:' || $1::text || ':' || $2::text, 0))
+           AND NOT EXISTS (
+             SELECT 1 FROM squad_nudges
+             WHERE from_user_id = $1
+               AND to_user_id = $2
+               AND created_at > NOW() - INTERVAL '1 minute'
+           )
+         RETURNING id, pg_current_xact_id()::text AS txid`,
         [uid, toUserId]
       );
-      if (recentRes.rows[0]?.recent) {
+      if ((result.rowCount ?? 0) === 0) {
         res.status(429).json({
           error: 'Please wait a moment before nudging this teammate again.',
         });
         return;
       }
-
-      const result = await query<{ id: string; txid: string }>(
-        `INSERT INTO squad_nudges (from_user_id, to_user_id)
-         VALUES ($1, $2)
-         RETURNING id, pg_current_xact_id()::text AS txid`,
-        [uid, toUserId]
-      );
       res.json({
         ok: true,
         id: result.rows[0]?.id,

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import {
   formatSlugLabel,
   getExerciseFrames,
@@ -242,13 +243,22 @@ export const ExerciseLibraryDrawer: React.FC<{
     });
   };
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
+
   return createPortal(
     <div className="fixed inset-0 h-[100dvh] z-[120] flex justify-end">
       <div
         className="fixed inset-0 bg-black/50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full md:max-w-3xl lg:max-w-4xl h-full bg-zeqon-base border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col animate-enter">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Exercise library"
+        className="relative z-10 w-full md:max-w-3xl lg:max-w-4xl h-full bg-zeqon-base border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col animate-enter"
+      >
         {/* Header (safe-area aware) */}
         <div
           className="px-4 sm:px-5 pb-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-3 flex-shrink-0"
@@ -415,17 +425,19 @@ export const ExerciseLibraryDrawer: React.FC<{
               filtered.slice(0, 120).map((ex) => {
                 const isActive = selected?.id === ex.id;
                 return (
-                  <button
+                  <div
                     key={ex.id}
-                    type="button"
-                    onClick={() => selectItem(ex)}
-                    className={`w-full min-h-[52px] text-left px-3 py-2.5 rounded-xl transition-colors flex items-center justify-between gap-2 ${
+                    className={`w-full min-h-[52px] px-3 py-2 rounded-xl transition-colors flex items-center justify-between gap-2 ${
                       isActive
                         ? 'bg-black/[0.07] dark:bg-white/[0.09] text-zeqon-ink'
                         : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zeqon-muted'
                     }`}
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => selectItem(ex)}
+                      className="flex-1 min-w-0 text-left py-0.5"
+                    >
                       <p className="text-[13px] font-medium text-zeqon-ink truncate">
                         {ex.name_en}
                       </p>
@@ -438,19 +450,18 @@ export const ExerciseLibraryDrawer: React.FC<{
                           'Bodyweight'}
                         {ex.equipment ? ` · ${formatSlugLabel(ex.equipment)}` : ''}
                       </p>
-                    </div>
+                    </button>
                     {onSelectExercise && mode === 'pick' && (
-                      <span
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectExercise(ex);
-                        }}
+                      <button
+                        type="button"
+                        onClick={() => onSelectExercise(ex)}
+                        aria-label={`Add ${ex.name_en}`}
                         className="min-h-[32px] px-2.5 rounded-lg neu-btn text-[11px] font-semibold text-zeqon-accent flex items-center flex-shrink-0"
                       >
                         + Add
-                      </span>
+                      </button>
                     )}
-                  </button>
+                  </div>
                 );
               })
             )}

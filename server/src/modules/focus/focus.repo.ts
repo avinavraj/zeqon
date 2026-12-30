@@ -8,12 +8,14 @@ import type { focusCreateSchema } from './focus.schema';
 
 export type FocusCreateInput = z.infer<typeof focusCreateSchema>;
 
+const MAX_FOCUS_MIN_PER_DAY = 600;
+
 export async function createFocusSessionEntity(
   uid: string,
   input: FocusCreateInput
 ): Promise<
   | { status: 200 | 201; xpEarned: number }
-  | { status: 400 | 409; error: string }
+  | { status: 400 | 409 | 429; error: string }
 > {
   await ensureSchema();
   const maxDate = tomorrowDateKey();
@@ -28,6 +30,17 @@ export async function createFocusSessionEntity(
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const dayMin = await client.query<{ total_min: number }>(
+      `SELECT COALESCE(SUM(duration_min), 0)::int AS total_min
+       FROM focus_sessions WHERE user_id = $1 AND date_key = $2::date`,
+      [uid, input.dateKey]
+    );
+    if ((dayMin.rows[0]?.total_min ?? 0) + input.durationMin > MAX_FOCUS_MIN_PER_DAY) {
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 429, error: 'Daily focus session limit reached.' };
+    }
+
     const ins = await client.query<{ id: string }>(
       `INSERT INTO focus_sessions (
          id, user_id, title, mode, duration_min, linked_todo_id, linked_habit_id,
@@ -54,12 +67,12 @@ export async function createFocusSessionEntity(
         'SELECT user_id FROM focus_sessions WHERE id = $1 LIMIT 1',
         [input.id]
       );
-      if (ownerRes.rows[0] && ownerRes.rows[0].user_id !== uid) {
-        await client.query('ROLLBACK').catch(() => {});
-        return { status: 409, error: 'Resource identifier conflict.' };
+      if (ownerRes.rows[0]?.user_id === uid) {
+        await client.query('COMMIT');
+        return { status: 200 as const, xpEarned };
       }
-      await client.query('COMMIT');
-      return { status: 200 as const, xpEarned };
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 409, error: 'Resource identifier conflict.' };
     }
 
     if (input.markLinkedComplete) {
@@ -70,24 +83,34 @@ export async function createFocusSessionEntity(
         );
       }
       if (input.linkedHabitId) {
-        await client.query(
-          `DELETE FROM habit_misses WHERE habit_id = $1 AND user_id = $2 AND missed_date = $3`,
-          [input.linkedHabitId, uid, input.dateKey]
+        const focusMonth = input.dateKey.slice(0, 7);
+        const validHab = await client.query<{ id: string }>(
+          `SELECT id FROM habits
+           WHERE id = $1 AND user_id = $2 AND month_key = $3
+             AND (created_date IS NULL OR $4::date >= created_date)
+           LIMIT 1`,
+          [input.linkedHabitId, uid, focusMonth, input.dateKey]
         );
-        await client.query(
-          `DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3`,
-          [input.linkedHabitId, uid, input.dateKey]
-        );
-        await client.query(
-          `DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3`,
-          [input.linkedHabitId, uid, input.dateKey]
-        );
-        await client.query(
-          `INSERT INTO habit_logs (habit_id, user_id, completed_date)
-           SELECT id, $2, $3::date FROM habits WHERE id = $1 AND user_id = $2
-           ON CONFLICT DO NOTHING`,
-          [input.linkedHabitId, uid, input.dateKey]
-        );
+        if (validHab.rows.length > 0) {
+          await client.query(
+            `DELETE FROM habit_misses WHERE habit_id = $1 AND user_id = $2 AND missed_date = $3::date`,
+            [input.linkedHabitId, uid, input.dateKey]
+          );
+          await client.query(
+            `DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3::date`,
+            [input.linkedHabitId, uid, input.dateKey]
+          );
+          await client.query(
+            `DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3::date`,
+            [input.linkedHabitId, uid, input.dateKey]
+          );
+          await client.query(
+            `INSERT INTO habit_logs (habit_id, user_id, completed_date)
+             VALUES ($1, $2, $3::date)
+             ON CONFLICT DO NOTHING`,
+            [input.linkedHabitId, uid, input.dateKey]
+          );
+        }
       }
     }
 

@@ -17,6 +17,7 @@ import {
   computeStreakFromDates,
   dateFromKey,
   getHabitEffectiveMissDates,
+  getMonthBounds,
   getRolling7Days,
   toDateKeyInTimeZone,
   toMonthKeyInTimeZone,
@@ -328,8 +329,7 @@ export async function buildMemberStatsForUsers(
       );
       const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, tKey);
       const monthKey = h.month_key || EPOCH_MONTH_KEY;
-      const monthStart = `${monthKey}-01`;
-      const monthEnd = `${monthKey}-31`;
+      const { start: monthStart, end: monthEnd } = getMonthBounds(monthKey);
       const lineageId = h.lineage_id || h.id;
       const lineageDates = Array.from(datesByLineage.get(lineageId) ?? completed);
       const effectiveMisses = getHabitEffectiveMissDates({

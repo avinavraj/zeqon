@@ -2,6 +2,7 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import { toMonthKey } from '../../../../shared/dateUtils';
 import { useZeqon } from '../../app/providers/ZeqonContext';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { GlossIconName } from '../icons/glosslineData';
@@ -253,6 +254,9 @@ export const CommandPalette: React.FC<{
     }
   };
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4"
@@ -262,7 +266,14 @@ export const CommandPalette: React.FC<{
         className="fixed inset-0 bg-black/45 animate-fade-in"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-lg liquid-glass-strong rounded-2xl overflow-hidden animate-enter">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+        data-command-palette="true"
+        className="relative z-10 w-full max-w-lg liquid-glass-strong rounded-2xl overflow-hidden animate-enter"
+      >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
           <GlossIcon name="search" size={16} className="text-zeqon-subtle" />
           <input

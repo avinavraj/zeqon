@@ -115,10 +115,13 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       .map((p) => p[0]?.toUpperCase() ?? '')
       .join('')
       .slice(0, 2) || 'ZQ';
-  const joinedLabel = new Date(profile.joinedAt).toLocaleDateString(undefined, {
-    month: 'short',
-    year: 'numeric',
-  });
+  const joinedDate = new Date(profile.joinedAt);
+  const joinedLabel = Number.isNaN(joinedDate.getTime())
+    ? 'Recently'
+    : joinedDate.toLocaleDateString(undefined, {
+        month: 'short',
+        year: 'numeric',
+      });
 
   return (
     <div className="space-y-4">

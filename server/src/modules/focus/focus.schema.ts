@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
-  ISO_DATE_REGEX,
   SAFE_ID_REGEX,
+  isoDateSchema,
   safeIdSchema,
   safeText,
 } from '../../lib/validationHelpers';
@@ -14,6 +14,6 @@ export const focusCreateSchema = z.object({
   linkedTodoId: z.string().regex(SAFE_ID_REGEX).optional(),
   linkedHabitId: z.string().regex(SAFE_ID_REGEX).optional(),
   pillar: z.string().regex(SAFE_ID_REGEX).default('productivity'),
-  dateKey: z.string().regex(ISO_DATE_REGEX),
+  dateKey: isoDateSchema,
   markLinkedComplete: z.boolean().optional(),
 });

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import {
-  ISO_DATE_REGEX,
   MONTH_KEY_REGEX,
   SAFE_ID_REGEX,
   isoDateSchema,
@@ -44,25 +43,25 @@ export const habitPatchSchema = z.object({
 });
 
 export const habitToggleDateSchema = z.object({
-  dateKey: z.string().regex(ISO_DATE_REGEX),
+  dateKey: isoDateSchema,
   mode: z.enum(['complete', 'miss', 'floor', 'shield']),
   active: z.boolean(),
 });
 
 export const habitTriggerSchema = z.object({
   id: safeIdSchema,
-  dateKey: z.string().regex(ISO_DATE_REGEX),
+  dateKey: isoDateSchema,
   mood: safeText(1, 40),
   cueNote: safeText(0, 200).optional(),
 });
 
 export const habitUrgeSurfSchema = z.object({
   id: safeIdSchema,
-  dateKey: z.string().regex(ISO_DATE_REGEX),
+  dateKey: isoDateSchema,
   durationSec: z.coerce.number().int().min(30).max(1800).default(60),
 });
 
 export const habitCheckAllSchema = z.object({
-  dateKey: z.string().regex(ISO_DATE_REGEX),
+  dateKey: isoDateSchema,
   monthKey: z.string().regex(MONTH_KEY_REGEX).optional(),
 });

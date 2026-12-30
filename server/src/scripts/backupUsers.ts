@@ -2,6 +2,7 @@ import '../lib/env';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getPool } from '../lib/db';
+import { logEvent } from '../lib/logger';
 import { backupAllUsers, BACKUP_SCHEMA_VERSION } from '../modules/workspace/backups.service';
 
 async function main() {
@@ -10,9 +11,10 @@ async function main() {
   const outPath = path.join(outDir, `zeqon-all-users-${timestamp}.json`);
 
   try {
-    const result = await backupAllUsers('cli-bulk');
+    // Write CLI dump without inserting DB user_backups rows (avoids evicting user restore points)
+    const result = await backupAllUsers('cli-bulk', { persistInDb: false });
 
-    fs.mkdirSync(outDir, { recursive: true });
+    fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
     fs.writeFileSync(
       outPath,
       JSON.stringify(
@@ -27,7 +29,7 @@ async function main() {
         null,
         2
       ),
-      'utf8'
+      { encoding: 'utf8', mode: 0o600 }
     );
 
     console.log(
@@ -44,6 +46,8 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Bulk backup failed:', err);
+  logEvent('error', 'cli_bulk_backup_failed', {
+    message: err instanceof Error ? err.message : String(err),
+  });
   process.exit(1);
 });

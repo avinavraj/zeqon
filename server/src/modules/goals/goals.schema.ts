@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
-  ISO_DATE_REGEX,
   MONTH_KEY_REGEX,
   SAFE_ID_REGEX,
+  isoDateSchema,
   safeText,
 } from '../../lib/validationHelpers';
 
@@ -23,7 +23,7 @@ export const goalSchema = z.object({
   id: z.string().regex(SAFE_ID_REGEX),
   title: safeText(1, 100),
   pillar: z.string().regex(SAFE_ID_REGEX),
-  targetDate: z.string().regex(ISO_DATE_REGEX),
+  targetDate: isoDateSchema,
   xpReward: z.coerce.number().int().min(0).max(1000).optional(),
   milestones: z.array(milestoneSchema).max(30).default([]),
   status: z.enum(['active', 'completed']).default('active'),
@@ -33,6 +33,6 @@ export const goalSchema = z.object({
 export const goalPatchSchema = z.object({
   title: safeText(1, 100).optional(),
   pillar: z.string().regex(SAFE_ID_REGEX).optional(),
-  targetDate: z.string().regex(ISO_DATE_REGEX).optional(),
+  targetDate: isoDateSchema.optional(),
   milestones: z.array(milestoneSchema).max(30).optional(),
 });

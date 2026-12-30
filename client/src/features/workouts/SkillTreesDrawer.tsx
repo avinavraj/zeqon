@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type { WorkoutSession } from '../../types/zeqon';
 import {
   SKILL_TRACKS,
@@ -129,13 +130,22 @@ export const SkillTreesDrawer: React.FC<{
   }).length;
   const trackLogged = track.nodes.filter((n) => Boolean(getNodeBest(n))).length;
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
+
   return createPortal(
     <div className="fixed inset-0 h-[100dvh] z-[115] flex justify-end">
       <div
         className="fixed inset-0 bg-black/50 animate-fade-in"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full md:max-w-xl h-full bg-zeqon-base border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col animate-enter">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Calisthenics skill trees"
+        className="relative z-10 w-full md:max-w-xl h-full bg-zeqon-base border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col animate-enter"
+      >
         {/* Header */}
         <div
           className="px-4 sm:px-5 pb-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-3 flex-shrink-0"

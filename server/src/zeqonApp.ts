@@ -31,10 +31,12 @@ app.disable('x-powered-by');
 const trustProxyHops =
   process.env.TRUST_PROXY_HOPS !== undefined
     ? Number(process.env.TRUST_PROXY_HOPS)
-    : 1;
+    : process.env.VERCEL
+      ? 1
+      : 0;
 app.set(
   'trust proxy',
-  Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1
+  Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 0
 );
 app.use(requestTelemetry);
 app.use(securityHeaders);
@@ -58,7 +60,9 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '4mb' }));
+// Tighter global body limit; allow up to 4mb only on avatar upload endpoint
+app.use('/api/storage/avatar', express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '512kb' }));
 
 const apiGlobalLimiter = createRateLimiter({
   windowMs: 60 * 1000,
@@ -128,6 +132,10 @@ app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Re
   }
   if (err?.type === 'entity.too.large') {
     res.status(413).json({ error: 'Payload exceeds allowed size limit.' });
+    return;
+  }
+  if (err?.type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Malformed JSON body.' });
     return;
   }
   logEvent('error', 'unhandled_error', {

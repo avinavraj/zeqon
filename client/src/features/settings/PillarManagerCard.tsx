@@ -92,11 +92,14 @@ export const PillarManagerCard: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <label
+                    htmlFor={`pillar-color-${p.id}`}
                     title={`Pick color for ${p.label}`}
                     className="relative w-6 h-6 rounded-lg overflow-hidden cursor-pointer flex-shrink-0 block"
                     style={{ backgroundColor: p.color }}
                   >
                     <input
+                      id={`pillar-color-${p.id}`}
+                      name={`pillarColor-${p.id}`}
                       type="color"
                       value={p.color}
                       aria-label={`Pick color for ${p.label}`}
@@ -107,6 +110,8 @@ export const PillarManagerCard: React.FC = () => {
                     />
                   </label>
                   <input
+                    id={`pillar-label-${p.id}`}
+                    name={`pillarLabel-${p.id}`}
                     type="text"
                     value={p.label}
                     onChange={(e) =>
@@ -131,6 +136,7 @@ export const PillarManagerCard: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => deletePillar(p.id)}
+                      aria-label={`Delete ${p.label} pillar`}
                       className="p-1 rounded-lg text-zeqon-subtle hover:text-zeqon-warm transition-colors"
                       title={`Delete ${p.label} pillar`}
                     >
@@ -142,6 +148,8 @@ export const PillarManagerCard: React.FC = () => {
 
               <div className="flex items-center justify-between gap-2">
                 <input
+                  id={`pillar-tag-${p.id}`}
+                  name={`pillarTag-${p.id}`}
                   type="text"
                   maxLength={5}
                   value={p.shortLabel}
@@ -181,11 +189,14 @@ export const PillarManagerCard: React.FC = () => {
         className="neu-inset rounded-xl p-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2 pt-2.5"
       >
         <label
+          htmlFor="new-pillar-color"
           title="Pick new pillar color"
           className="relative w-7 h-7 rounded-lg overflow-hidden cursor-pointer flex-shrink-0 block"
           style={{ backgroundColor: newPillarColor }}
         >
           <input
+            id="new-pillar-color"
+            name="newPillarColor"
             type="color"
             value={newPillarColor}
             aria-label="Pick new pillar color"
@@ -194,15 +205,21 @@ export const PillarManagerCard: React.FC = () => {
           />
         </label>
         <input
+          id="new-pillar-name"
+          name="newPillarName"
           type="text"
+          aria-label="New pillar name"
           value={newPillarName}
           onChange={(e) => setNewPillarName(e.target.value)}
           placeholder="New pillar name (e.g. Creativity)"
           className="flex-1 min-w-[150px] bg-transparent text-xs text-zeqon-ink outline-none px-1.5"
         />
         <input
+          id="new-pillar-tag"
+          name="newPillarTag"
           type="text"
           maxLength={5}
+          aria-label="New pillar short tag"
           value={newPillarTag}
           onChange={(e) => setNewPillarTag(e.target.value.toUpperCase())}
           placeholder="TAG"

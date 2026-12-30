@@ -789,20 +789,20 @@ export function getRankTitle(xp: number): {
   nextLevelXp: number;
   levelProgressPct: number;
 } {
-  const safeXp = Math.max(0, xp);
+  const safeXp = Number.isFinite(xp) ? Math.max(0, xp) : 0;
   const level = Math.floor(safeXp / 400) + 1;
   const currentFloor = (level - 1) * 400;
   const nextLevelXp = level * 400;
   const levelProgressPct = Math.round(((safeXp - currentFloor) / 400) * 100);
 
   let tier = 'Initiate';
-  if (xp >= 15000) tier = 'Legend';
-  else if (xp >= 11500) tier = 'Apex Sovereign';
-  else if (xp >= 8500) tier = 'Apex';
-  else if (xp >= 6000) tier = 'Vanguard Prime';
-  else if (xp >= 4000) tier = 'Vanguard';
-  else if (xp >= 2400) tier = 'Kinetic';
-  else if (xp >= 1200) tier = 'Momentum';
+  if (safeXp >= 15000) tier = 'Legend';
+  else if (safeXp >= 11500) tier = 'Apex Sovereign';
+  else if (safeXp >= 8500) tier = 'Apex';
+  else if (safeXp >= 6000) tier = 'Vanguard Prime';
+  else if (safeXp >= 4000) tier = 'Vanguard';
+  else if (safeXp >= 2400) tier = 'Kinetic';
+  else if (safeXp >= 1200) tier = 'Momentum';
 
   return { tier, level, nextLevelXp, levelProgressPct };
 }
@@ -842,7 +842,7 @@ export function computePillarScores(opts: {
       pBench.length > 0
         ? pBench.reduce(
             (sum, b) =>
-              sum + Math.min(100, (b.current / Math.max(b.target, 1)) * 100),
+              sum + Math.min(100, (Math.max(0, b.current) / Math.max(b.target, 1)) * 100),
             0
           ) / pBench.length
         : habitConsistency;
@@ -982,11 +982,15 @@ export function detectSelfGaps(opts: {
     }
   }
 
-  const mostRecentWorkout = opts.workouts[0];
+  const mostRecentWorkout = opts.workouts.reduce<WorkoutSession | null>(
+    (latest, w) => (!latest || w.dateISO > latest.dateISO ? w : latest),
+    null
+  );
   if (mostRecentWorkout) {
-    const daysSince = Math.floor(
-      (now - new Date(mostRecentWorkout.dateISO).getTime()) / 86400000
-    );
+    const workoutDateMs = new Date(`${mostRecentWorkout.dateISO}T00:00:00`).getTime();
+    const daysSince = Number.isFinite(workoutDateMs)
+      ? Math.floor((now - workoutDateMs) / 86400000)
+      : 0;
     if (daysSince >= 2) {
       detected.push({
         id: 'leak-wo-gap',

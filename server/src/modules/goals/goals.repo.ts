@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { serverCache } from '../../lib/cache';
-import { ensureSchema, query } from '../../lib/db';
+import { ensureSchema, getPool, query } from '../../lib/db';
 import type { goalPatchSchema, goalSchema } from './goals.schema';
 import { FIXED_GOAL_XP } from '../../../../shared/constants';
 import { assertIdOwnedOrAvailable, resolveMonthKey } from '../../lib/repoHelpers';
@@ -102,6 +102,19 @@ export async function patchGoalEntity(
 }
 
 export async function deleteGoalEntity(uid: string, id: string): Promise<void> {
-  await query('DELETE FROM goals WHERE id = $1 AND user_id = $2', [id, uid]);
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('UPDATE habits SET goal_id = NULL WHERE user_id = $1 AND goal_id = $2', [uid, id]);
+    await client.query('UPDATE todos SET goal_id = NULL WHERE user_id = $1 AND goal_id = $2', [uid, id]);
+    await client.query('UPDATE benchmarks SET goal_id = NULL WHERE user_id = $1 AND goal_id = $2', [uid, id]);
+    await client.query('DELETE FROM goals WHERE id = $1 AND user_id = $2', [id, uid]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
   serverCache.invalidatePrefix('leaderboard:');
 }

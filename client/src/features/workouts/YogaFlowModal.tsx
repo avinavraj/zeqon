@@ -4,6 +4,7 @@ import { getFixedWorkoutXp } from '../../../../shared/constants';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import type { LifePillar, WorkoutSession } from '../../types/zeqon';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { useWakeLock } from './useWakeLock';
 import { WorkoutSummaryShareModal } from './WorkoutSummaryShareModal';
 
@@ -251,14 +252,28 @@ function readCustomFlows(): FlowPreset[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (f): f is FlowPreset =>
-        Boolean(f) &&
-        typeof f.id === 'string' &&
-        typeof f.title === 'string' &&
-        Array.isArray(f.poses) &&
-        f.poses.length > 0
-    );
+    return parsed
+      .filter(
+        (f): f is FlowPreset =>
+          Boolean(f) &&
+          typeof f.id === 'string' &&
+          typeof f.title === 'string' &&
+          Array.isArray(f.poses) &&
+          f.poses.length > 0
+      )
+      .map((f) => ({
+        ...f,
+        poses: f.poses.filter(
+          (p) =>
+            Boolean(p) &&
+            typeof p.name === 'string' &&
+            p.name.trim().length > 0 &&
+            typeof p.seconds === 'number' &&
+            Number.isFinite(p.seconds) &&
+            p.seconds >= 10
+        ),
+      }))
+      .filter((f) => f.poses.length > 0);
   } catch {
     return [];
   }
@@ -298,6 +313,9 @@ export const YogaFlowModal: React.FC<{
   onComplete,
 }) => {
   const [phase, setPhase] = useState<'setup' | 'running' | 'done'>('setup');
+  const [finishedEarlySec, setFinishedEarlySec] = useState<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
   const [customFlows, setCustomFlows] = useState<FlowPreset[]>(() =>
     readCustomFlows()
   );
@@ -473,30 +491,35 @@ export const YogaFlowModal: React.FC<{
   const intensityTier: WorkoutSession['intensity'] =
     totalSec >= 1200 ? 'high' : 'moderate';
 
-  const buildSessionObject = (): Omit<WorkoutSession, 'id' | 'xpEarned'> => ({
-    title: flowTitle.trim() || 'Guided Yoga Flow',
-    category: 'yoga',
-    pillar: defaultPillar,
-    dateISO: toDateKey(),
-    durationMin: Math.max(
-      1,
-      Math.round(
-        (phase === 'done'
+  const buildSessionObject = (): Omit<WorkoutSession, 'id' | 'xpEarned'> => {
+    const activeSeconds =
+      finishedEarlySec !== null
+        ? finishedEarlySec
+        : phase === 'done'
           ? totalSec
-          : Math.max(60, (Date.now() - startedAt) / 1000)) / 60
-      )
-    ),
-    intensity: intensityTier,
-    exercises: poses.map((p, idx) => ({
-      id: `flow-${Date.now()}-${idx}`,
-      name: p.name,
-      sets: 1,
-      amount: p.seconds,
-      unit: 'sec',
-      setEntries: [{ value: p.seconds, completed: true }],
-    })),
-    notes: intention.trim() || undefined,
-  });
+          : Math.max(60, Math.round((Date.now() - startedAt) / 1000));
+    const loggedPoses =
+      finishedEarlySec !== null ? poses.slice(0, currentIdx + 1) : poses;
+    const actualIntensity: WorkoutSession['intensity'] =
+      activeSeconds >= 1200 ? 'high' : 'moderate';
+    return {
+      title: flowTitle.trim() || 'Guided Yoga Flow',
+      category: 'yoga',
+      pillar: defaultPillar,
+      dateISO: toDateKey(),
+      durationMin: Math.max(1, Math.round(activeSeconds / 60)),
+      intensity: actualIntensity,
+      exercises: loggedPoses.map((p, idx) => ({
+        id: `flow-${Date.now()}-${idx}`,
+        name: p.name,
+        sets: 1,
+        amount: p.seconds,
+        unit: 'sec',
+        setEntries: [{ value: p.seconds, completed: true }],
+      })),
+      notes: intention.trim() || undefined,
+    };
+  };
 
   const handleLoadPreset = (preset: FlowPreset) => {
     setFlowTitle(preset.title);
@@ -547,6 +570,7 @@ export const YogaFlowModal: React.FC<{
 
   const handleStartFlow = () => {
     if (poses.length === 0) return;
+    setFinishedEarlySec(null);
     setStartedAt(Date.now());
     setCurrentIdx(0);
     setBreathTick(0);
@@ -565,7 +589,13 @@ export const YogaFlowModal: React.FC<{
 
   return createPortal(
     <>
-      <div className="fixed inset-0 h-[100dvh] z-[115] bg-zeqon-base flex flex-col animate-fade-in">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Yoga flow studio"
+        className="fixed inset-0 h-[100dvh] z-[115] bg-zeqon-base flex flex-col animate-fade-in"
+      >
         {/* Header */}
         <div
           className="px-4 sm:px-6 pb-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 flex-shrink-0"
@@ -601,6 +631,9 @@ export const YogaFlowModal: React.FC<{
               type="button"
               onClick={() => {
                 endAtRef.current = null;
+                setFinishedEarlySec(
+                  Math.max(1, Math.round((Date.now() - startedAt) / 1000))
+                );
                 setRunning(false);
                 setPhase('done');
               }}

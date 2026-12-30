@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type { WorkoutSession } from '../../types/zeqon';
 
 function computeSummaryStats(workout: WorkoutSession) {
@@ -246,22 +247,44 @@ export const WorkoutSummaryShareModal: React.FC<{
   onClose: () => void;
 }> = ({ workout, prExerciseIds, weekStreak, onClose }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [canShareFile, setCanShareFile] = useState(false);
+  useDialogA11y(Boolean(workout), onClose, dialogRef);
 
   useEffect(() => {
     if (!workout || !canvasRef.current) return;
     renderCardToCanvas(canvasRef.current, workout, prExerciseIds, weekStreak);
-    setCanShareFile(
-      typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-    );
+    let shareable = false;
+    try {
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        typeof File === 'function'
+      ) {
+        const probe = new File([new Uint8Array([0])], 'probe.png', {
+          type: 'image/png',
+        });
+        shareable = navigator.canShare({ files: [probe] });
+      }
+    } catch {
+      shareable = false;
+    }
+    setCanShareFile(shareable);
   }, [workout, prExerciseIds, weekStreak]);
 
   if (!workout) return null;
 
-  const fileName = `zeqon-${workout.dateISO}-${workout.title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 24)}.png`;
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(workout.dateISO)
+    ? workout.dateISO
+    : 'session';
+  const slug =
+    workout.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24) || 'workout';
+  const fileName = `zeqon-${safeDate}-${slug}.png`;
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
@@ -269,16 +292,21 @@ export const WorkoutSummaryShareModal: React.FC<{
     const link = document.createElement('a');
     link.download = fileName;
     link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
     link.click();
+    link.remove();
   };
 
   const handleShare = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     canvas.toBlob(async (blob) => {
-      if (!blob) return;
-      const file = new File([blob], fileName, { type: 'image/png' });
+      if (!blob) {
+        handleDownload();
+        return;
+      }
       try {
+        const file = new File([blob], fileName, { type: 'image/png' });
         if (navigator.canShare?.({ files: [file] })) {
           await navigator.share({
             files: [file],
@@ -300,7 +328,13 @@ export const WorkoutSummaryShareModal: React.FC<{
         className="fixed inset-0 bg-black/65 animate-fade-in"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-md bg-zeqon-base border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-4 space-y-3 animate-enter">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Share workout summary card"
+        className="relative z-10 w-full max-w-md bg-zeqon-base border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-4 space-y-3 animate-enter"
+      >
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">

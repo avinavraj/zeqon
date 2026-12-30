@@ -142,7 +142,10 @@ export function createRateLimiter(options: {
     res: Response,
     next: NextFunction
   ): Promise<void> => {
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const rawIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const ip = rawIp.includes(':')
+      ? `${rawIp.split(':').slice(0, 4).join(':')}::/64`
+      : rawIp;
     const subject =
       options.keyBy === 'user' && req.user?.id ? `u:${req.user.id}` : `ip:${ip}`;
     const key = `${options.keyPrefix}:${subject}`;
@@ -195,7 +198,11 @@ export function createRateLimiter(options: {
           next();
           return;
         }
-      } catch {
+      } catch (err) {
+        logEvent('warn', 'rate_limit_db_fallback', {
+          prefix: options.keyPrefix,
+          message: err instanceof Error ? err.message : String(err),
+        });
         // Fall back to bounded process-local memory limiter if Postgres is momentarily unreachable
       }
     }

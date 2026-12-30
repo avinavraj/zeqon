@@ -42,7 +42,7 @@ const EXTRA_USER_STORAGE_KEYS = [
   'zeqon_state_v4',
 ] as const;
 
-function clearLocalUserData() {
+export function clearLocalUserData() {
   void clearOfflineMutations();
   setOfflineQueueUserId(null);
   try {
@@ -239,6 +239,8 @@ export function useAccountActions(deps: {
       goals: [],
       benchmarks: [],
       todos: [],
+      calibrations: [],
+      focusSessions: [],
       friends: cleanFriends,
       baseXp: 0,
       baseMonthlyXp: 0,
@@ -247,10 +249,14 @@ export function useAccountActions(deps: {
       nudgedFriendIds: [],
     };
     setState(nextState);
+    void clearOfflineMutations();
     try {
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       localStorage.removeItem(SETTINGS_STORAGE_KEY);
       localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
+      for (const k of EXTRA_USER_STORAGE_KEYS) {
+        localStorage.removeItem(k);
+      }
     } catch {
       // ignore storage restrictions
     }
@@ -266,15 +272,23 @@ export function useAccountActions(deps: {
         ...h,
         streak: 0,
         completedToday: false,
+        floorToday: false,
+        shieldToday: false,
         missedToday: false,
         completedDates: [],
+        floorDates: [],
+        shieldDates: [],
         missedDates: [],
+        triggers: [],
+        urgeSurfs: [],
         createdAt: todayKey,
         history7d: [false, false, false, false, false, false, false],
       })),
       workouts: [],
       goals: [],
       benchmarks: [],
+      calibrations: [],
+      focusSessions: [],
       baseXp: 0,
       baseMonthlyXp: 0,
       baseWeeklyXp: 0,
@@ -307,6 +321,7 @@ export function useAccountActions(deps: {
   };
 
   const loginAccount = async (payload: { email: string; password: string }) => {
+    queryClient.clear();
     const res = await authApi.login(payload);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
@@ -334,6 +349,7 @@ export function useAccountActions(deps: {
   }) => {
     const initialTheme: 'light' | 'dark' =
       authThemeMode === 'system' ? getDeviceTheme() : authThemeMode;
+    queryClient.clear();
     const res = await authApi.signup({ ...payload, theme: initialTheme });
     setAuthUser(res.user);
     setSquadInfo(res.squad);

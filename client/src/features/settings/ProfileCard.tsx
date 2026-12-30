@@ -49,17 +49,22 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
-            <label className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer">
+            <label
+              htmlFor="settings-avatar-upload"
+              className="neu-action px-3 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer focus-within:ring-2 focus-within:ring-zeqon-accent/50"
+            >
               {uploadingMedia
                 ? 'Uploading...'
                 : authUser.avatarUrl
                   ? 'Change Photo'
                   : 'Upload Photo'}
               <input
+                id="settings-avatar-upload"
+                name="avatarUpload"
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 disabled={uploadingMedia}
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
@@ -87,10 +92,15 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
-          <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+          <label
+            htmlFor="settings-display-name"
+            className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1"
+          >
             Display Name
           </label>
           <input
+            id="settings-display-name"
+            name="displayName"
             type="text"
             value={state.settings.displayName}
             onChange={(e) => updateSettings({ displayName: e.target.value })}
@@ -98,10 +108,15 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
           />
         </div>
         <div>
-          <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+          <label
+            htmlFor="settings-handle"
+            className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1"
+          >
             Handle
           </label>
           <input
+            id="settings-handle"
+            name="handle"
             type="text"
             value={state.settings.handle}
             onChange={(e) => updateSettings({ handle: e.target.value })}
@@ -109,10 +124,15 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
           />
         </div>
         <div>
-          <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+          <label
+            htmlFor="settings-daily-xp-target"
+            className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1"
+          >
             Daily XP Target
           </label>
           <input
+            id="settings-daily-xp-target"
+            name="dailyXpTarget"
             type="number"
             min={50}
             max={2000}

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { reorderIdsSchema, validIdParam } from '../../lib/validationHelpers';
+import { requireAuth } from '../../middleware/security';
 import {
   carryForwardTodoEntities,
   clearCompletedTodoEntities,
@@ -16,6 +17,7 @@ import {
 } from './todos.schema';
 
 export const todosRouter = Router();
+todosRouter.use(requireAuth);
 
 todosRouter.post('/', async (req: Request, res: Response) => {
   const parsed = todoSchema.safeParse(req.body);

@@ -560,10 +560,15 @@ export const LeaderboardModule: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(squadInfo.inviteCode);
-                      setCopiedInvite(true);
-                      setTimeout(() => setCopiedInvite(false), 1800);
+                    onClick={async () => {
+                      try {
+                        if (!navigator.clipboard?.writeText) return;
+                        await navigator.clipboard.writeText(squadInfo.inviteCode);
+                        setCopiedInvite(true);
+                        window.setTimeout(() => setCopiedInvite(false), 1800);
+                      } catch {
+                        // clipboard unavailable or denied
+                      }
                     }}
                     className="neu-btn px-2.5 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-ink"
                   >

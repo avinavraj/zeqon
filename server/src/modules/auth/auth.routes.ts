@@ -324,7 +324,14 @@ authRouter.post('/signup', signupLimiter, async (req: Request, res: Response) =>
       }
     }
 
-    revokeSessionByRawToken(prevCookieToken).catch(() => {});
+    if (prevCookieToken) {
+      await revokeSessionByRawToken(prevCookieToken).catch((err) => {
+        logEvent('warn', 'revoke_prev_session_failed', {
+          requestId: req.requestId,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      });
+    }
     setAuthCookies(req, res, rawToken, csrfToken);
 
     res.status(201).json({
@@ -421,10 +428,17 @@ authRouter.post('/login', loginLimiter, async (req: Request, res: Response) => {
     }
 
     if (user.failed_login_attempts > 0 || user.locked_until) {
-      await query(
-        'UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1 AND (locked_until IS NULL OR locked_until <= NOW())',
+      const unlockRes = await query<{ id: string }>(
+        `UPDATE users
+         SET failed_login_attempts = 0, locked_until = NULL
+         WHERE id = $1 AND (locked_until IS NULL OR locked_until <= NOW())
+         RETURNING id`,
         [user.id]
       );
+      if ((unlockRes.rowCount ?? 0) === 0) {
+        res.status(401).json({ error: 'Invalid email or password.' });
+        return;
+      }
     }
 
     const [squad, avatarUrl, session] = await Promise.all([
@@ -433,7 +447,14 @@ authRouter.post('/login', loginLimiter, async (req: Request, res: Response) => {
       createServerSession(user.id),
     ]);
 
-    revokeSessionByRawToken(prevCookieToken).catch(() => {});
+    if (prevCookieToken) {
+      await revokeSessionByRawToken(prevCookieToken).catch((err) => {
+        logEvent('warn', 'revoke_prev_session_failed', {
+          requestId: req.requestId,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      });
+    }
     setAuthCookies(req, res, session.rawToken, session.csrfToken);
 
     res.json({
@@ -489,8 +510,14 @@ authRouter.delete('/account', requireAuth, deleteAccountLimiter, async (req: Req
 
   try {
     const uid = req.user!.id;
-    const userRes = await query<{ password_hash: string; avatar_key: string | null }>(
-      'SELECT password_hash, avatar_key FROM users WHERE id = $1 LIMIT 1',
+    const userRes = await query<{
+      password_hash: string;
+      avatar_key: string | null;
+      failed_login_attempts: number;
+      locked_until: string | null;
+    }>(
+      `SELECT password_hash, avatar_key, failed_login_attempts, locked_until
+       FROM users WHERE id = $1 LIMIT 1`,
       [uid]
     );
     const user = userRes.rows[0];
@@ -499,8 +526,32 @@ authRouter.delete('/account', requireAuth, deleteAccountLimiter, async (req: Req
       return;
     }
 
+    const lockedUntilMs = user.locked_until
+      ? new Date(user.locked_until).getTime()
+      : 0;
+    if (lockedUntilMs > Date.now()) {
+      await verifyDummyPasswordAsync(parsed.data.password);
+      res.status(401).json({ error: 'Account is temporarily locked. Try again later.' });
+      return;
+    }
+
     const valid = await verifyPasswordAsync(parsed.data.password, user.password_hash);
     if (!valid) {
+      await query(
+        `UPDATE users
+         SET failed_login_attempts = CASE
+               WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
+               ELSE failed_login_attempts + 1
+             END,
+             locked_until = CASE
+               WHEN locked_until IS NOT NULL AND locked_until > NOW() THEN locked_until
+               WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END) >= $1
+                 THEN NOW() + make_interval(mins => $2::int)
+               ELSE NULL
+             END
+         WHERE id = $3`,
+        [MAX_FAILED_LOGINS, LOCKOUT_MINUTES, uid]
+      );
       res.status(401).json({ error: 'Incorrect password.' });
       return;
     }
@@ -659,6 +710,17 @@ authRouter.post(
 
     try {
       const tokenHash = hashOpaqueToken(parsed.data.token);
+      // Cheap validity check BEFORE expensive scrypt hashing (prevents CPU amplification)
+      const preCheck = await query<{ id: string }>(
+        `SELECT id FROM password_reset_tokens
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+         LIMIT 1`,
+        [tokenHash]
+      );
+      if (preCheck.rows.length === 0) {
+        res.status(400).json({ error: 'Reset token is invalid or expired.' });
+        return;
+      }
       // Hash asynchronously before opening the DB transaction / row lock
       const newHash = await hashPasswordAsync(parsed.data.newPassword);
       const client = await getPool().connect();

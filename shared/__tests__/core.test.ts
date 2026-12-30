@@ -290,3 +290,71 @@ test('getFixedFocusXp clamps cleanly across bounds', () => {
   assert.equal(getFixedFocusXp(50), 40);
   assert.equal(getFixedFocusXp(300), FIXED_FOCUS_MAX_XP);
 });
+
+test('getRankTitle handles NaN and negative XP safely', () => {
+  assert.deepEqual(getRankTitle(Number.NaN), {
+    tier: 'Initiate',
+    level: 1,
+    nextLevelXp: 400,
+    levelProgressPct: 0,
+  });
+  assert.equal(getRankTitle(-50).level, 1);
+  assert.equal(getRankTitle(-50).levelProgressPct, 0);
+});
+
+test('detectSelfGaps uses latest workout date regardless of sort order', () => {
+  const gaps = detectSelfGaps({
+    habits: [],
+    benchmarks: [],
+    workouts: [
+      {
+        id: 'w-old',
+        title: 'Old backfill',
+        category: 'calisthenics',
+        pillar: 'physical',
+        dateISO: '2026-12-21',
+        durationMin: 30,
+        intensity: 'moderate',
+        xpEarned: 60,
+        exercises: [],
+      },
+      {
+        id: 'w-new',
+        title: 'Today session',
+        category: 'calisthenics',
+        pillar: 'physical',
+        dateISO: '2026-12-29',
+        durationMin: 40,
+        intensity: 'high',
+        xpEarned: 80,
+        exercises: [],
+      },
+    ],
+    weekKeys: new Set(['2026-12-29']),
+    windowDays: 7,
+    nowMs: new Date('2026-12-29T12:00:00').getTime(),
+  });
+  assert.ok(!gaps.some((g) => g.id === 'leak-wo-gap'));
+});
+
+test('computePillarScores clamps negative benchmark values to 0', () => {
+  const scores = computePillarScores({
+    pillarIds: ['business'],
+    habits: [],
+    benchmarks: [
+      {
+        id: 'b1',
+        pillar: 'business',
+        metric: 'MRR',
+        unit: '$',
+        current: -500,
+        target: 1000,
+        actionStep: 'Ship',
+      },
+    ],
+    workouts: [],
+    weekKeys: new Set(['2026-12-29']),
+    windowDays: 7,
+  });
+  assert.equal(scores.business, 0);
+});

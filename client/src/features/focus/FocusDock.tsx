@@ -61,10 +61,11 @@ function parseYouTubeUrl(raw: string): ParsedYouTube | null {
   if (!trimmed) return null;
   let url: URL;
   try {
-    url = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
+    url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
   } catch {
     return null;
   }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
   const listId = url.searchParams.get('list');
@@ -190,7 +191,7 @@ function playCompleteChime(sessionTitle: string) {
   try {
     const ctx = getFocusAudioCtx();
     if (ctx) {
-      void ctx.resume();
+      void ctx.resume().catch(() => {});
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -275,6 +276,10 @@ export const FocusDock: React.FC<{
   const completedSignalRef = useRef(false);
   const lastBellMarkRef = useRef<number>(0);
   const originalTitleRef = useRef<string | null>(null);
+  const titleRef = useRef(title);
+  titleRef.current = title;
+  const pillarListRef = useRef(pillarList);
+  pillarListRef.current = pillarList;
   const todosRef = useRef(state.todos);
   todosRef.current = state.todos;
   const habitsRef = useRef(state.habits);
@@ -311,12 +316,14 @@ export const FocusDock: React.FC<{
     if (onBreak) {
       setOnBreak(false);
       setRunning(false);
+      lastBellMarkRef.current = 0;
       setSecondsLeft(durationMin * 60);
       playCompleteChime('Break complete — ready for next block.');
       return;
     }
 
     setRunning(false);
+    lastBellMarkRef.current = 0;
 
     const linkedTodoId = linkKey.startsWith('todo:')
       ? linkKey.slice(5)
@@ -331,7 +338,7 @@ export const FocusDock: React.FC<{
       ? habitsRef.current.find((h) => h.id === linkedHabitId)
       : undefined;
     const sessionTitle = (
-      title.trim() ||
+      titleRef.current.trim() ||
       todo?.title ||
       habit?.title ||
       'Deep Work Block'
@@ -345,7 +352,7 @@ export const FocusDock: React.FC<{
       linkedTodoId,
       linkedHabitId,
       pillar:
-        todo?.pillar || habit?.pillar || pillarList[0]?.id || 'productivity',
+        todo?.pillar || habit?.pillar || pillarListRef.current[0]?.id || 'productivity',
       dateKey: toDateKey(),
       markLinkedComplete:
         markComplete && Boolean(linkedTodoId || linkedHabitId),
@@ -367,9 +374,7 @@ export const FocusDock: React.FC<{
     markComplete,
     mode,
     onBreak,
-    pillarList,
     recordFocusSession,
-    title,
   ]);
 
   // Manage ambient Web Audio playback
@@ -490,7 +495,7 @@ export const FocusDock: React.FC<{
         originalTitleRef.current = null;
       }
     };
-  }, [running, formatted]);
+  }, [running, formatted, onBreak]);
 
   useEffect(() => {
     return () => {

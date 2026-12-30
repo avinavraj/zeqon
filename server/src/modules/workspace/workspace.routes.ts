@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { workspaceSchema } from './workspace.schema';
+import { logEvent } from '../../lib/logger';
 import { validIdParam } from '../../lib/validationHelpers';
 import { createRateLimiter, requireAuth } from '../../middleware/security';
 import {
@@ -15,6 +16,7 @@ import {
   resetUserProgressKeepHabits,
   saveWorkspace,
 } from './workspace.service';
+import { listWorkoutTemplatesEntity } from '../workouts/workouts.repo';
 
 export const workspaceRouter = Router();
 
@@ -41,6 +43,27 @@ const workspaceDestructiveLimiter = createRateLimiter({
   keyBy: 'user',
 });
 
+const backupCreateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'backup-create',
+  keyBy: 'user',
+});
+
+const backupDownloadLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  keyPrefix: 'backup-download',
+  keyBy: 'user',
+});
+
+function logRouteError(event: string, req: Request, err: unknown) {
+  logEvent('error', event, {
+    requestId: req.requestId,
+    message: err instanceof Error ? err.message : String(err),
+  });
+}
+
 workspaceRouter.get('/', workspaceReadLimiter, async (req: Request, res: Response) => {
   try {
     const uid = req.user!.id;
@@ -51,11 +74,13 @@ workspaceRouter.get('/', workspaceReadLimiter, async (req: Request, res: Respons
     if (!data.state.settings.handle) {
       data.state.settings.handle = req.user!.handle;
     }
-    // Keep every active user backed up at least once every 24h (non-blocking)
-    void ensureFreshDailyBackup(uid).catch(() => {});
+    // Keep every active user backed up at least once every 24h (non-blocking, lock-guarded)
+    void ensureFreshDailyBackup(uid).catch((err) => {
+      logRouteError('auto_daily_backup_failed', req, err);
+    });
     res.json(data);
   } catch (err) {
-    console.error('Load workspace error:', err);
+    logRouteError('load_workspace_failed', req, err);
     res.status(500).json({ error: 'Failed to load workspace.' });
   }
 });
@@ -68,7 +93,7 @@ workspaceRouter.get(
       const backups = await listUserBackups(req.user!.id);
       res.json({ backups });
     } catch (err) {
-      console.error('List backups error:', err);
+      logRouteError('list_backups_failed', req, err);
       res.status(500).json({ error: 'Failed to load backup snapshots.' });
     }
   }
@@ -76,7 +101,7 @@ workspaceRouter.get(
 
 workspaceRouter.post(
   '/backups',
-  workspaceWriteLimiter,
+  backupCreateLimiter,
   async (req: Request, res: Response) => {
     try {
       const created = await createUserBackup(req.user!.id, 'manual');
@@ -86,7 +111,7 @@ workspaceRouter.post(
       }
       res.status(201).json({ ok: true, backup: created.backup });
     } catch (err) {
-      console.error('Create backup error:', err);
+      logRouteError('create_backup_failed', req, err);
       res.status(500).json({ error: 'Failed to create backup snapshot.' });
     }
   }
@@ -94,7 +119,7 @@ workspaceRouter.post(
 
 workspaceRouter.get(
   '/backups/:id',
-  workspaceReadLimiter,
+  backupDownloadLimiter,
   async (req: Request, res: Response) => {
     const id = validIdParam(req.params.id);
     if (!id) {
@@ -108,9 +133,13 @@ workspaceRouter.get(
         return;
       }
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="zeqon-backup-${id}.json"`
+      );
       res.json(found);
     } catch (err) {
-      console.error('Get backup error:', err);
+      logRouteError('get_backup_failed', req, err);
       res.status(500).json({ error: 'Failed to download backup snapshot.' });
     }
   }
@@ -133,7 +162,7 @@ workspaceRouter.post(
       }
       res.json({ ok: true, restoredAt: result.restoredAt });
     } catch (err) {
-      console.error('Restore backup error:', err);
+      logRouteError('restore_backup_failed', req, err);
       res.status(500).json({ error: 'Failed to restore backup snapshot.' });
     }
   }
@@ -179,7 +208,7 @@ workspaceRouter.put(
       }
       res.json({ ok: true, syncedAt: result.syncedAt });
     } catch (err) {
-      console.error('Save workspace error:', err);
+      logRouteError('save_workspace_failed', req, err);
       res.status(500).json({ error: 'Failed to sync workspace.' });
     }
   }
@@ -194,7 +223,7 @@ workspaceRouter.post(
       await resetUserProgressKeepHabits(req.user!.id);
       res.json({ ok: true });
     } catch (err) {
-      console.error('Reset progress error:', err);
+      logRouteError('reset_progress_failed', req, err);
       res.status(500).json({ error: 'Failed to reset XP progress.' });
     }
   }
@@ -209,7 +238,7 @@ workspaceRouter.post(
       await clearUserWorkspace(req.user!.id);
       res.json({ ok: true });
     } catch (err) {
-      console.error('Clear workspace error:', err);
+      logRouteError('clear_workspace_failed', req, err);
       res.status(500).json({ error: 'Failed to clear workspace data.' });
     }
   }
@@ -232,20 +261,27 @@ workspaceRouter.post(
     );
 
     try {
-      if (!confirmOverwrite) {
-        const existing = await loadWorkspace(req.user!.id);
-        const hasData =
-          existing.state.habits.length > 0 ||
-          existing.state.workouts.length > 0 ||
-          existing.state.goals.length > 0 ||
-          existing.state.todos.length > 0;
-        if (hasData) {
-          res.status(409).json({
-            error: 'Workspace already contains data. Pass confirmOverwrite: true to replace it.',
-          });
-          return;
-        }
-      } else {
+      const [existing, existingTemplates] = await Promise.all([
+        loadWorkspace(req.user!.id),
+        listWorkoutTemplatesEntity(req.user!.id),
+      ]);
+      const hasData =
+        existing.state.habits.length > 0 ||
+        existing.state.workouts.length > 0 ||
+        existingTemplates.length > 0 ||
+        existing.state.goals.length > 0 ||
+        existing.state.benchmarks.length > 0 ||
+        existing.state.todos.length > 0 ||
+        (existing.state.calibrations?.length ?? 0) > 0 ||
+        (existing.state.focusSessions?.length ?? 0) > 0;
+
+      if (!confirmOverwrite && hasData) {
+        res.status(409).json({
+          error: 'Workspace already contains data. Pass confirmOverwrite: true to replace it.',
+        });
+        return;
+      }
+      if (hasData) {
         await createUserBackup(req.user!.id, 'pre-demo', { skipIfEmpty: true });
       }
       const result = await saveWorkspace(
@@ -254,7 +290,8 @@ workspaceRouter.post(
           displayName: req.user!.displayName,
           handle: req.user!.handle,
         },
-        parsed.data.state
+        parsed.data.state,
+        { clearExtraTables: true }
       );
       if (result.status !== 200) {
         res.status(result.status).json({ error: result.error });
@@ -262,7 +299,7 @@ workspaceRouter.post(
       }
       res.json({ ok: true, syncedAt: result.syncedAt });
     } catch (err) {
-      console.error('Load demo workspace error:', err);
+      logRouteError('load_demo_workspace_failed', req, err);
       res.status(500).json({ error: 'Failed to load demo workspace.' });
     }
   }

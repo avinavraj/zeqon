@@ -1,9 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import { validIdParam } from '../../lib/validationHelpers';
+import { requireAuth } from '../../middleware/security';
 import { createGoalEntity, deleteGoalEntity, patchGoalEntity } from './goals.repo';
 import { goalPatchSchema, goalSchema } from './goals.schema';
 
 export const goalsRouter = Router();
+goalsRouter.use(requireAuth);
 
 goalsRouter.post('/', async (req: Request, res: Response) => {
   const parsed = goalSchema.safeParse(req.body);
