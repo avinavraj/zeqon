@@ -121,7 +121,9 @@ export async function deletePillarEntity(
       input.fallbackPillar
     )
   ) {
-    throw new Error('Invalid fallback pillar.');
+    throw Object.assign(new Error('Invalid fallback pillar.'), {
+      statusCode: 400,
+    });
   }
   await ensureSchema();
   const client = await getPool().connect();
@@ -130,6 +132,7 @@ export async function deletePillarEntity(
     for (const table of [
       'habits',
       'workouts',
+      'workout_templates',
       'goals',
       'benchmarks',
       'todos',

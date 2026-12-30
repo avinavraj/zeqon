@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { EPOCH_START_KEY, getFixedFocusXp } from '../../../../shared/constants';
 import { tomorrowDateKey } from '../../../../shared/dateUtils';
 import { serverCache } from '../../lib/cache';
-import { ensureSchema, query } from '../../lib/db';
+import { ensureSchema, getPool, query } from '../../lib/db';
 import { assertIdOwnedOrAvailable } from '../../lib/repoHelpers';
 import type { focusCreateSchema } from './focus.schema';
 
@@ -25,61 +25,82 @@ export async function createFocusSessionEntity(
   }
 
   const xpEarned = getFixedFocusXp(input.durationMin);
-  const ins = await query<{ id: string }>(
-    `INSERT INTO focus_sessions (
-       id, user_id, title, mode, duration_min, linked_todo_id, linked_habit_id,
-       pillar, date_key, xp_earned
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     ON CONFLICT (id) DO NOTHING
-     RETURNING id`,
-    [
-      input.id,
-      uid,
-      input.title,
-      input.mode,
-      input.durationMin,
-      input.linkedTodoId || null,
-      input.linkedHabitId || null,
-      input.pillar,
-      input.dateKey,
-      xpEarned,
-    ]
-  );
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const ins = await client.query<{ id: string }>(
+      `INSERT INTO focus_sessions (
+         id, user_id, title, mode, duration_min, linked_todo_id, linked_habit_id,
+         pillar, date_key, xp_earned
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
+      [
+        input.id,
+        uid,
+        input.title,
+        input.mode,
+        input.durationMin,
+        input.linkedTodoId || null,
+        input.linkedHabitId || null,
+        input.pillar,
+        input.dateKey,
+        xpEarned,
+      ]
+    );
 
-  if (input.markLinkedComplete) {
-    if (input.linkedTodoId) {
-      await query(
-        'UPDATE todos SET done = TRUE WHERE id = $1 AND user_id = $2',
-        [input.linkedTodoId, uid]
+    if ((ins.rowCount ?? 0) === 0) {
+      const ownerRes = await client.query<{ user_id: string }>(
+        'SELECT user_id FROM focus_sessions WHERE id = $1 LIMIT 1',
+        [input.id]
       );
+      if (ownerRes.rows[0] && ownerRes.rows[0].user_id !== uid) {
+        await client.query('ROLLBACK').catch(() => {});
+        return { status: 409, error: 'Resource identifier conflict.' };
+      }
+      await client.query('COMMIT');
+      return { status: 200 as const, xpEarned };
     }
-    if (input.linkedHabitId) {
-      await query(
-        `DELETE FROM habit_misses WHERE habit_id = $1 AND user_id = $2 AND missed_date = $3`,
-        [input.linkedHabitId, uid, input.dateKey]
-      );
-      await query(
-        `DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3`,
-        [input.linkedHabitId, uid, input.dateKey]
-      );
-      await query(
-        `DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3`,
-        [input.linkedHabitId, uid, input.dateKey]
-      );
-      await query(
-        `INSERT INTO habit_logs (habit_id, user_id, completed_date)
-         SELECT id, $2, $3::date FROM habits WHERE id = $1 AND user_id = $2
-         ON CONFLICT DO NOTHING`,
-        [input.linkedHabitId, uid, input.dateKey]
-      );
+
+    if (input.markLinkedComplete) {
+      if (input.linkedTodoId) {
+        await client.query(
+          'UPDATE todos SET done = TRUE WHERE id = $1 AND user_id = $2',
+          [input.linkedTodoId, uid]
+        );
+      }
+      if (input.linkedHabitId) {
+        await client.query(
+          `DELETE FROM habit_misses WHERE habit_id = $1 AND user_id = $2 AND missed_date = $3`,
+          [input.linkedHabitId, uid, input.dateKey]
+        );
+        await client.query(
+          `DELETE FROM habit_floor_logs WHERE habit_id = $1 AND user_id = $2 AND completed_date = $3`,
+          [input.linkedHabitId, uid, input.dateKey]
+        );
+        await client.query(
+          `DELETE FROM habit_shield_logs WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3`,
+          [input.linkedHabitId, uid, input.dateKey]
+        );
+        await client.query(
+          `INSERT INTO habit_logs (habit_id, user_id, completed_date)
+           SELECT id, $2, $3::date FROM habits WHERE id = $1 AND user_id = $2
+           ON CONFLICT DO NOTHING`,
+          [input.linkedHabitId, uid, input.dateKey]
+        );
+      }
     }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
 
   serverCache.invalidatePrefix('leaderboard:');
-  return {
-    status: (ins.rowCount ?? 0) > 0 ? (201 as const) : (200 as const),
-    xpEarned,
-  };
+  return { status: 201 as const, xpEarned };
 }
 
 export async function listFocusSessionsEntity(uid: string) {

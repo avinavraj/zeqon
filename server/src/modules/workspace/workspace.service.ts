@@ -957,6 +957,7 @@ export async function clearUserWorkspace(uid: string): Promise<void> {
       'habit_misses',
       'habit_logs',
       'workouts',
+      'workout_templates',
       'goals',
       'benchmarks',
       'todos',
@@ -969,7 +970,7 @@ export async function clearUserWorkspace(uid: string): Promise<void> {
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();

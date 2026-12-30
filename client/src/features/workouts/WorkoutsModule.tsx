@@ -867,6 +867,7 @@ export const WorkoutsModule: React.FC = () => {
         open={browseLibraryOpen}
         initialQuery={browseLibraryQuery}
         initialScope={practiceMode === 'yoga' ? 'all' : 'calisthenics'}
+        practice={practiceMode}
         mode="pick"
         onClose={() => setBrowseLibraryOpen(false)}
         onSelectExercise={handleAddFromBrowseLibrary}

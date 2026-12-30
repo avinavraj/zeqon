@@ -102,6 +102,7 @@ export const ExerciseLibraryDrawer: React.FC<{
   open: boolean;
   initialQuery?: string;
   initialScope?: 'calisthenics' | 'all';
+  practice?: 'both' | 'calisthenics' | 'yoga';
   onClose: () => void;
   onSelectExercise?: (ex: RepDbExercise) => void;
   mode?: 'pick' | 'browse';
@@ -109,6 +110,7 @@ export const ExerciseLibraryDrawer: React.FC<{
   open,
   initialQuery = '',
   initialScope = 'calisthenics',
+  practice = 'both',
   onClose,
   onSelectExercise,
   mode = 'pick',
@@ -264,14 +266,16 @@ export const ExerciseLibraryDrawer: React.FC<{
             )}
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle truncate">
-                Exercise Library
+                {practice === 'yoga' ? 'Pose & Mobility Library' : 'Exercise Library'}
                 {exercises.length > 0 ? ` · ${filtered.length} shown` : ''}
               </p>
               <h2 className="text-base font-semibold text-zeqon-ink truncate">
                 {mobileDetailOpen && selected
                   ? selected.name_en
                   : mode === 'pick'
-                    ? 'Add Exercise'
+                    ? practice === 'yoga'
+                      ? 'Add Pose'
+                      : 'Add Exercise'
                     : 'Browse Tutorials'}
               </h2>
             </div>
@@ -316,27 +320,29 @@ export const ExerciseLibraryDrawer: React.FC<{
                 </button>
               )}
             </div>
-            <div className="neu-inset rounded-xl p-0.5 flex gap-0.5">
-              {(['calisthenics', 'all'] as const).map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => {
-                    setScope(opt);
-                    setMuscleFilter('all');
-                  }}
-                  className={`min-h-[34px] px-3 rounded-lg text-[11px] font-semibold capitalize ${
-                    scope === opt
-                      ? 'neu-card text-zeqon-ink'
-                      : 'text-zeqon-muted'
-                  }`}
-                >
-                  {opt === 'calisthenics'
-                    ? 'Calisthenics'
-                    : `All (${exercises.length || '700+'})`}
-                </button>
-              ))}
-            </div>
+            {practice !== 'yoga' && (
+              <div className="neu-inset rounded-xl p-0.5 flex gap-0.5">
+                {(['calisthenics', 'all'] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      setScope(opt);
+                      setMuscleFilter('all');
+                    }}
+                    className={`min-h-[34px] px-3 rounded-lg text-[11px] font-semibold capitalize ${
+                      scope === opt
+                        ? 'neu-card text-zeqon-ink'
+                        : 'text-zeqon-muted'
+                    }`}
+                  >
+                    {opt === 'calisthenics'
+                      ? 'Calisthenics'
+                      : `All (${exercises.length || '700+'})`}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">

@@ -260,7 +260,17 @@ export async function createWorkoutTemplateEntity(
       tpl.notes || null,
     ]
   );
-  return { status: (ins.rowCount ?? 0) > 0 ? 201 : 200 };
+  if ((ins.rowCount ?? 0) === 0) {
+    const ownerRes = await query<{ user_id: string }>(
+      'SELECT user_id FROM workout_templates WHERE id = $1 LIMIT 1',
+      [tpl.id]
+    );
+    if (ownerRes.rows[0] && ownerRes.rows[0].user_id !== uid) {
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
+    return { status: 200 };
+  }
+  return { status: 201 };
 }
 
 export async function deleteWorkoutTemplateEntity(

@@ -36,6 +36,11 @@ pillarsRouter.delete('/:id', async (req: Request, res: Response) => {
     await deletePillarEntity(req.user!.id, id, parsed.data);
     res.json({ ok: true });
   } catch (err) {
+    const status = (err as { statusCode?: number } | null)?.statusCode;
+    if (status === 400) {
+      res.status(400).json({ error: (err as Error).message });
+      return;
+    }
     console.error('Delete pillar error:', err);
     res.status(500).json({ error: 'Failed to remove pillar.' });
   }

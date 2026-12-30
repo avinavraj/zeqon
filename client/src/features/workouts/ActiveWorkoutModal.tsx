@@ -1446,6 +1446,8 @@ export const ActiveWorkoutModal: React.FC<{
       <ExerciseLibraryDrawer
         open={libraryOpen}
         initialQuery={libraryQuery}
+        initialScope={practice === 'yoga' ? 'all' : 'calisthenics'}
+        practice={practice}
         mode={libraryMode}
         onClose={() => setLibraryOpen(false)}
         onSelectExercise={

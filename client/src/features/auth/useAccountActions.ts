@@ -36,8 +36,10 @@ const EXTRA_USER_STORAGE_KEYS = [
   'zeqon_active_workout_draft_v1',
   'zeqon_weekly_plan_v1',
   'zeqon_exercise_prefs_v1',
+  'zeqon_custom_yoga_flows_v1',
   'zeqon_focus_youtube_v1',
   'zeqon_focus_yt_presets_v1',
+  'zeqon_state_v4',
 ] as const;
 
 function clearLocalUserData() {
