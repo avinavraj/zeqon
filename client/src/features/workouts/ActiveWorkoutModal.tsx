@@ -31,11 +31,11 @@ interface LiveExercise {
   supersetGroup?: string;
 }
 
-const SUPERSET_BORDER: Record<string, string> = {
-  A: 'border-l-[3px] border-l-zeqon-accent',
-  B: 'border-l-[3px] border-l-amber-400',
-  C: 'border-l-[3px] border-l-sky-400',
-  D: 'border-l-[3px] border-l-purple-400',
+const SUPERSET_BORDER_COLOR: Record<string, string> = {
+  A: 'rgba(94, 234, 212, 0.72)',
+  B: 'rgba(251, 191, 36, 0.72)',
+  C: 'rgba(56, 189, 248, 0.72)',
+  D: 'rgba(192, 132, 252, 0.72)',
 };
 
 function cycleSupersetGroup(current?: string): string | undefined {
@@ -492,8 +492,15 @@ export const ActiveWorkoutModal: React.FC<{
     livePrIds: string[];
   } => {
     const livePrIds: string[] = [];
-    const cleanExercises: ExerciseEntry[] = exercises
-      .filter((ex) => ex.sets.length > 0)
+    const workoutHasCheckedSets = exercises.some((ex) =>
+      ex.sets.some((s) => s.completed && s.value > 0)
+    );
+    const activeExercises = exercises.filter((ex) => {
+      if (ex.sets.length === 0) return false;
+      if (!workoutHasCheckedSets) return true;
+      return ex.sets.some((s) => s.completed && s.value > 0);
+    });
+    const cleanExercises: ExerciseEntry[] = activeExercises
       .map((ex, idx) => {
         const exId = `ex-${Date.now()}-${idx}`;
         const doneSets = ex.sets.filter((s) => s.completed && s.value > 0);
@@ -744,12 +751,17 @@ export const ActiveWorkoutModal: React.FC<{
                     return (
                       <div
                         key={ex.key}
-                        className={`neu-card rounded-2xl p-3.5 sm:p-4 space-y-2.5 ${
+                        className="neu-card rounded-2xl p-3.5 sm:p-4 space-y-2.5"
+                        style={
                           ex.supersetGroup
-                            ? SUPERSET_BORDER[ex.supersetGroup] ??
-                              'border-l-2 border-l-zeqon-accent/70'
-                            : ''
-                        }`}
+                            ? {
+                                borderLeft: `3px solid ${
+                                  SUPERSET_BORDER_COLOR[ex.supersetGroup] ??
+                                  SUPERSET_BORDER_COLOR.A
+                                }`,
+                              }
+                            : undefined
+                        }
                       >
                         <div className="flex items-start justify-between gap-2">
                           <button
