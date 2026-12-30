@@ -16,7 +16,27 @@ function readAllPrefs(): PrefsMap {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as PrefsMap) : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const clean: PrefsMap = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const entry = v as Record<string, unknown>;
+      const restSec =
+        typeof entry.restSec === 'number' &&
+        Number.isFinite(entry.restSec) &&
+        entry.restSec >= 10 &&
+        entry.restSec <= 600
+          ? Math.round(entry.restSec)
+          : undefined;
+      const cue =
+        typeof entry.cue === 'string' && entry.cue.trim()
+          ? entry.cue.trim().slice(0, 120)
+          : undefined;
+      if (restSec || cue) clean[k] = { restSec, cue };
+    }
+    return clean;
   } catch {
     return {};
   }

@@ -10,6 +10,8 @@ import { CalibrationModal } from './CalibrationModal';
 import { OnboardingChecklist } from './OnboardingChecklist';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
+import { WeeklyPlanCard } from '../workouts/WeeklyPlanCard';
+import { dispatchQuickAction } from '../../lib/quickActions';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   formatMonthKeyLabel,
@@ -173,6 +175,49 @@ export const DashboardModule: React.FC<{
 
       {/* First-run empty state guide (auto-hides once complete or dismissed) */}
       <OnboardingChecklist onNavigate={onNavigate} />
+
+      {/* Today's Plan + Habit/Workout Link Banner */}
+      <div className="mb-4 space-y-2">
+        <WeeklyPlanCard
+          compact
+          onStartLive={() => {
+            onNavigate('workouts');
+            window.setTimeout(
+              () => dispatchQuickAction({ type: 'workout:live' }),
+              60
+            );
+          }}
+          onStartYogaFlow={() => {
+            onNavigate('workouts');
+            window.setTimeout(
+              () => dispatchQuickAction({ type: 'workout:yoga-flow' }),
+              60
+            );
+          }}
+          onOpenWorkouts={() => onNavigate('workouts')}
+        />
+        {(() => {
+          const todayWorkouts = state.workouts.filter((w) => w.dateISO === todayKey);
+          const linkedDone = state.habits.filter(
+            (h) =>
+              (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey &&
+              h.linkedWorkoutCategory &&
+              h.completedToday
+          );
+          if (todayWorkouts.length === 0 || linkedDone.length === 0) return null;
+          return (
+            <div className="neu-inset rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2 text-[11px] text-zeqon-muted">
+              <span className="font-semibold text-zeqon-accent">Synced today</span>
+              <span>
+                {todayWorkouts[0].title} auto-checked{' '}
+                <span className="font-medium text-zeqon-ink">
+                  {linkedDone.map((h) => h.title).join(', ')}
+                </span>
+              </span>
+            </div>
+          );
+        })()}
+      </div>
 
       {/* Row 1: To-Do List + Active Goals + Squad Ladder */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">

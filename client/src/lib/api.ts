@@ -165,7 +165,8 @@ async function request<T>(
     method?: string;
     body?: unknown;
   } = {},
-  retried = false
+  retried = false,
+  skipOfflineEnqueue = false
 ): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
   const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
@@ -187,10 +188,18 @@ async function request<T>(
       typeof navigator !== 'undefined' &&
       navigator.onLine === false &&
       isQueueableMutation(path, method) &&
-      !retried
+      !retried &&
+      !skipOfflineEnqueue
     ) {
-      await enqueueOfflineMutation({ path, method, body: options.body });
-      return { ok: true, queuedOffline: true } as T;
+      const queued = await enqueueOfflineMutation({
+        path,
+        method,
+        body: options.body,
+      });
+      if (queued) {
+        return { ok: true, queuedOffline: true } as T;
+      }
+      throw new ApiError('Offline storage unavailable — change not saved.', 0);
     }
     res = await fetch(`${getApiBase()}${path}`, {
       method,
@@ -200,7 +209,13 @@ async function request<T>(
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch (err) {
-    if (isMutation && isQueueableMutation(path, method) && !retried) {
+    if (err instanceof ApiError) throw err;
+    if (
+      isMutation &&
+      isQueueableMutation(path, method) &&
+      !retried &&
+      !skipOfflineEnqueue
+    ) {
       const queued = await enqueueOfflineMutation({
         path,
         method,
@@ -735,6 +750,11 @@ export async function replayOfflineQueue(): Promise<{
   remaining: number;
 }> {
   return flushOfflineMutations(async (item) => {
-    await request(item.path, { method: item.method, body: item.body }, true);
+    await request(
+      item.path,
+      { method: item.method, body: item.body },
+      false,
+      true
+    );
   });
 }

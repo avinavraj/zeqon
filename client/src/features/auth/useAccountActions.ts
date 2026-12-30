@@ -26,7 +26,34 @@ import {
   SETTINGS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
 } from '../../lib/storageKeys';
+import {
+  clearOfflineMutations,
+  setOfflineQueueUserId,
+} from '../../lib/offlineQueue';
 import { hydrateWorkspaceState } from '../../lib/hydrateWorkspace';
+
+const EXTRA_USER_STORAGE_KEYS = [
+  'zeqon_active_workout_draft_v1',
+  'zeqon_weekly_plan_v1',
+  'zeqon_exercise_prefs_v1',
+  'zeqon_focus_youtube_v1',
+  'zeqon_focus_yt_presets_v1',
+] as const;
+
+function clearLocalUserData() {
+  void clearOfflineMutations();
+  setOfflineQueueUserId(null);
+  try {
+    localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+    localStorage.removeItem(SETTINGS_STORAGE_KEY);
+    localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
+    for (const k of EXTRA_USER_STORAGE_KEYS) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
 
 export type AuthMode = 'loading' | 'authenticated' | 'unauthenticated';
 export type AuthThemeMode = 'system' | 'light' | 'dark';
@@ -346,13 +373,7 @@ export function useAccountActions(deps: {
       } catch {
         revokedOnServer = false;
       }
-      try {
-        localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-        localStorage.removeItem(SETTINGS_STORAGE_KEY);
-        localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
-      } catch {
-        // ignore storage restrictions
-      }
+      clearLocalUserData();
       queryClient.clear();
       setState(getInitialState());
       setAuthUser(null);
@@ -433,13 +454,7 @@ export function useAccountActions(deps: {
     confirmation: 'DELETE';
   }) => {
     await authApi.deleteAccount(payload);
-    try {
-      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-      localStorage.removeItem(SETTINGS_STORAGE_KEY);
-      localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
-    } catch {
-      // ignore storage restrictions
-    }
+    clearLocalUserData();
     queryClient.clear();
     setState(getInitialState());
     setAuthUser(null);

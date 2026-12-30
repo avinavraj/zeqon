@@ -110,10 +110,16 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
 
   const handleClosePalette = useCallback(() => setPaletteOpen(false), []);
   const handleOpenPalette = useCallback(() => setPaletteOpen(true), []);
+  const handleOpenOwnProfile = useCallback(() => navigateSpa('/profile'), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === 'k'
+      ) {
         e.preventDefault();
         setPaletteOpen((v) => !v);
       }
@@ -131,7 +137,7 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
             if (window.history.length > 1) window.history.back();
             else navigateSpa('/leaderboard');
           }}
-          onOpenOwnProfile={() => navigateSpa('/profile')}
+          onOpenOwnProfile={handleOpenOwnProfile}
         />
       );
     }
@@ -160,7 +166,7 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
   };
 
   return (
-    <div className="min-h-screen flex bg-zeqon-base text-zeqon-ink relative">
+    <div className="min-h-[100dvh] flex bg-zeqon-base text-zeqon-ink relative">
       <Sidebar
         activeModule={activeModule}
         onSelect={navigateTo}

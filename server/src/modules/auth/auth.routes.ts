@@ -73,7 +73,7 @@ const deleteAccountLimiter = createRateLimiter({
 });
 
 function makeInviteCode(): string {
-  return crypto.randomBytes(4).toString('hex').toUpperCase().slice(0, 8);
+  return crypto.randomBytes(6).toString('hex').toUpperCase();
 }
 
 function normalizeHandle(raw: string | undefined, fallbackName: string): string {
@@ -422,7 +422,7 @@ authRouter.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     if (user.failed_login_attempts > 0 || user.locked_until) {
       await query(
-        'UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1',
+        'UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1 AND (locked_until IS NULL OR locked_until <= NOW())',
         [user.id]
       );
     }
@@ -694,6 +694,7 @@ authRouter.post(
           [resetRow.user_id]
         );
         await client.query('COMMIT');
+        clearAuthCookies(req, res);
         res.json({ ok: true });
       } catch (err) {
         await client.query('ROLLBACK').catch(() => {});

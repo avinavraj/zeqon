@@ -5,6 +5,10 @@ import { useZeqon } from '../../app/providers/ZeqonContext';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
 import { GlossIconName } from '../icons/glosslineData';
+import {
+  dispatchQuickAction,
+  getPaletteShortcutLabel,
+} from '../../lib/quickActions';
 
 interface CommandItem {
   id: string;
@@ -39,6 +43,7 @@ export const CommandPalette: React.FC<{
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const shortcutLabel = useMemo(() => getPaletteShortcutLabel(), []);
 
   useEffect(() => {
     if (open) {
@@ -95,6 +100,75 @@ export const CommandPalette: React.FC<{
         },
       });
     });
+
+    const runWorkoutAction = (
+      action:
+        | { type: 'workout:live' }
+        | { type: 'workout:yoga-flow' }
+        | { type: 'workout:skill-trees' }
+        | { type: 'workout:library' }
+    ) => {
+      dispatchQuickAction(action);
+      onNavigate('workouts');
+      onClose();
+    };
+
+    list.push(
+      {
+        id: 'act-workout-live',
+        group: 'Actions',
+        label: 'Start Live Workout',
+        hint: 'Workouts',
+        icon: 'activity',
+        run: () => runWorkoutAction({ type: 'workout:live' }),
+      },
+      {
+        id: 'act-yoga-flow',
+        group: 'Actions',
+        label: 'Start Guided Yoga / Mobility Flow',
+        hint: 'Flow Timer',
+        icon: 'clock',
+        run: () => runWorkoutAction({ type: 'workout:yoga-flow' }),
+      },
+      {
+        id: 'act-skill-trees',
+        group: 'Actions',
+        label: 'Open Calisthenics Skill Trees',
+        hint: 'Progressions',
+        icon: 'compass',
+        run: () => runWorkoutAction({ type: 'workout:skill-trees' }),
+      },
+      {
+        id: 'act-ex-library',
+        group: 'Actions',
+        label: 'Open Exercise Library (700+ Tutorials)',
+        hint: 'RepDB',
+        icon: 'search',
+        run: () => runWorkoutAction({ type: 'workout:library' }),
+      },
+      {
+        id: 'act-focus-25',
+        group: 'Actions',
+        label: 'Start 25m Focus Session',
+        hint: 'Focus',
+        icon: 'sparkles',
+        run: () => {
+          dispatchQuickAction({ type: 'focus:start', minutes: 25, title: 'Focus Block' });
+          onClose();
+        },
+      },
+      {
+        id: 'act-focus-50',
+        group: 'Actions',
+        label: 'Start 50m Deep Work Session',
+        hint: 'Focus',
+        icon: 'sparkles',
+        run: () => {
+          dispatchQuickAction({ type: 'focus:start', minutes: 50, title: 'Deep Work' });
+          onClose();
+        },
+      }
+    );
 
     if (onOpenFocus) {
       list.push({
@@ -176,16 +250,22 @@ export const CommandPalette: React.FC<{
         <div className="flex items-center gap-3 px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
           <GlossIcon name="search" size={16} className="text-zeqon-subtle" />
           <input
+            id="command-palette-search"
+            name="commandPaletteSearch"
             type="text"
+            aria-label="Search commands"
             autoFocus
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelectedIdx(0);
             }}
-            placeholder="Jump to module, tick a habit, or switch theme..."
+            placeholder="Type a command, workout, habit, or task..."
             className="flex-1 bg-transparent text-sm text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
           />
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md neu-inset text-[9.5px] font-semibold text-zeqon-subtle">
+            {shortcutLabel}
+          </kbd>
           <kbd className="px-2 py-0.5 rounded-md neu-inset text-[10px] font-semibold text-zeqon-ink">
             ESC
           </kbd>

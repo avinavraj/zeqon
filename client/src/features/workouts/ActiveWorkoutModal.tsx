@@ -147,6 +147,13 @@ export const ActiveWorkoutModal: React.FC<{
   const wakeLock = useWakeLock(open && phase === 'active');
 
   useEffect(() => {
+    if (!open && holdTimerKey) {
+      setHoldTimerKey(null);
+      setHoldElapsedSec(0);
+    }
+  }, [open, holdTimerKey]);
+
+  useEffect(() => {
     if (!holdTimerKey) return;
     const tick = () => {
       setHoldElapsedSec(
@@ -293,22 +300,32 @@ export const ActiveWorkoutModal: React.FC<{
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (raw) {
-        const draft = JSON.parse(raw) as SavedDraft;
+        const draft = JSON.parse(raw) as Partial<SavedDraft>;
+        const validExercises = Array.isArray(draft?.exercises)
+          ? draft.exercises.filter(
+              (ex): ex is LiveExercise =>
+                Boolean(ex) &&
+                typeof ex.key === 'string' &&
+                typeof ex.name === 'string' &&
+                (ex.unit === 'reps' || ex.unit === 'sec' || ex.unit === 'min') &&
+                Array.isArray(ex.sets)
+            )
+          : [];
         if (
           draft &&
           typeof draft.startedAt === 'number' &&
+          Number.isFinite(draft.startedAt) &&
           Date.now() - draft.startedAt < 12 * 60 * 60 * 1000 &&
-          Array.isArray(draft.exercises) &&
-          draft.exercises.length > 0
+          validExercises.length > 0
         ) {
           setStartedAt(draft.startedAt);
           setElapsedSec(Math.max(0, Math.floor((Date.now() - draft.startedAt) / 1000)));
-          setTitle(draft.title || 'Calisthenics Session');
+          setTitle(typeof draft.title === 'string' && draft.title ? draft.title : 'Calisthenics Session');
           setCategory(draft.category === 'yoga' ? 'yoga' : 'calisthenics');
-          setPillar(draft.pillar || defaultPillar);
-          setIntensity(draft.intensity || 'high');
-          setNotes(draft.notes || '');
-          setExercises(draft.exercises);
+          setPillar(typeof draft.pillar === 'string' && draft.pillar ? draft.pillar : defaultPillar);
+          setIntensity(draft.intensity === 'moderate' || draft.intensity === 'high' || draft.intensity === 'max' ? draft.intensity : 'high');
+          setNotes(typeof draft.notes === 'string' ? draft.notes : '');
+          setExercises(validExercises);
           return;
         }
       }

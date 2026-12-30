@@ -303,6 +303,29 @@ export async function restoreUserBackup(
       );
     }
 
+    // Pre-flight cross-tenant ID collision check BEFORE deleting any of this user's rows
+    const idGroups: Array<{ table: string; ids: string[] }> = [
+      { table: 'habits', ids: (data.habits ?? []).map((h) => h.id).filter(Boolean) },
+      { table: 'workouts', ids: (data.workouts ?? []).map((w) => w.id).filter(Boolean) },
+      { table: 'goals', ids: (data.goals ?? []).map((g) => g.id).filter(Boolean) },
+      { table: 'benchmarks', ids: (data.benchmarks ?? []).map((b) => b.id).filter(Boolean) },
+      { table: 'todos', ids: (data.todos ?? []).map((t) => t.id).filter(Boolean) },
+      { table: 'focus_sessions', ids: (data.focusSessions ?? []).map((f) => f.id).filter(Boolean) },
+    ];
+    for (const grp of idGroups) {
+      if (grp.ids.length === 0) continue;
+      const col = await client.query<{ id: string }>(
+        `SELECT id FROM ${grp.table} WHERE id = ANY($1::text[]) AND user_id <> $2 LIMIT 1`,
+        [grp.ids, uid]
+      );
+      if (col.rows.length > 0) {
+        throw Object.assign(
+          new Error(`Backup contains an ID already owned by another account in ${grp.table}.`),
+          { statusCode: 409 }
+        );
+      }
+    }
+
     // Clear user's current entities before re-inserting snapshot (safe cascade order)
     for (const table of [
       'habit_triggers',

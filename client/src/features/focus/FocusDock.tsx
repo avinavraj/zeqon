@@ -6,6 +6,7 @@ import {
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { subscribeQuickAction } from '../../lib/quickActions';
 
 type AmbientMode = 'off' | 'brown' | 'rain';
 type FocusMode = 'pomodoro' | 'deep' | 'custom';
@@ -167,14 +168,29 @@ function startAmbientAudio(
   return { gain, source };
 }
 
-function playCompleteChime(sessionTitle: string) {
+let sharedFocusAudioCtx: AudioContext | null = null;
+
+function getFocusAudioCtx(): AudioContext | null {
   try {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext })
         .webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
+    if (!AudioCtx) return null;
+    if (!sharedFocusAudioCtx || sharedFocusAudioCtx.state === 'closed') {
+      sharedFocusAudioCtx = new AudioCtx();
+    }
+    return sharedFocusAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playCompleteChime(sessionTitle: string) {
+  try {
+    const ctx = getFocusAudioCtx();
+    if (ctx) {
+      void ctx.resume();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -226,10 +242,13 @@ export const FocusDock: React.FC<{
   const [ambient, setAmbient] = useState<AmbientMode>('off');
   const [ambientVolume, setAmbientVolume] = useState(0.5);
   const [autoBreakMin, setAutoBreakMin] = useState<0 | 5 | 15>(0);
+  const [bellEveryMin, setBellEveryMin] = useState<0 | 5 | 10 | 15>(0);
   const [onBreak, setOnBreak] = useState(false);
   const [ytPresets, setYtPresets] = useState<SavedYtPreset[]>(() =>
     readYtPresets()
   );
+  const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [ytInput, setYtInput] = useState<string>(() => {
     try {
       return localStorage.getItem(YT_STORAGE_KEY) ?? '';
@@ -248,13 +267,13 @@ export const FocusDock: React.FC<{
     }
   });
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
   const ambientNodeRef = useRef<{
     gain: GainNode;
     source: AudioBufferSourceNode;
   } | null>(null);
   const endAtRef = useRef<number | null>(null);
   const completedSignalRef = useRef(false);
+  const lastBellMarkRef = useRef<number>(0);
   const originalTitleRef = useRef<string | null>(null);
   const todosRef = useRef(state.todos);
   todosRef.current = state.todos;
@@ -371,14 +390,7 @@ export const FocusDock: React.FC<{
     }
 
     try {
-      if (!audioCtxRef.current) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
-        if (AudioCtx) audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
+      const ctx = getFocusAudioCtx();
       if (ctx) {
         void ctx.resume();
         cleanup();
@@ -413,6 +425,14 @@ export const FocusDock: React.FC<{
         finishSession();
       } else {
         setSecondsLeft(left);
+        if (!onBreak && bellEveryMin > 0) {
+          const elapsedSec = durationMin * 60 - left;
+          const mark = Math.floor(elapsedSec / (bellEveryMin * 60));
+          if (mark >= 1 && mark !== lastBellMarkRef.current && left > 10) {
+            lastBellMarkRef.current = mark;
+            playCompleteChime(`${mark * bellEveryMin}m elapsed`);
+          }
+        }
       }
     };
 
@@ -426,7 +446,26 @@ export const FocusDock: React.FC<{
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [running, finishSession]);
+  }, [running, finishSession, bellEveryMin, durationMin, onBreak]);
+
+  // Listen for Command Palette quick-start focus actions
+  useEffect(() => {
+    return subscribeQuickAction((action) => {
+      if (action.type !== 'focus:start') return;
+      const mins = Math.max(1, Math.min(180, Math.round(action.minutes)));
+      setOnBreak(false);
+      setMode(mins === 25 ? 'pomodoro' : mins === 50 ? 'deep' : 'custom');
+      setDurationMin(mins);
+      setCustomInput(String(mins));
+      if (action.title) setTitle(action.title);
+      setSecondsLeft(mins * 60);
+      lastBellMarkRef.current = 0;
+      completedSignalRef.current = false;
+      endAtRef.current = Date.now() + mins * 60 * 1000;
+      setRunning(true);
+      onOpen();
+    });
+  }, [onOpen]);
 
   // Mirror countdown into browser tab title while running
   const formatted = `${String(Math.floor(secondsLeft / 60)).padStart(
@@ -465,6 +504,7 @@ export const FocusDock: React.FC<{
   const applyPreset = (nextMode: FocusMode, mins: number) => {
     const clamped = Math.max(1, Math.min(180, Math.round(mins)));
     endAtRef.current = null;
+    lastBellMarkRef.current = 0;
     setOnBreak(false);
     setRunning(false);
     setMode(nextMode);
@@ -494,6 +534,7 @@ export const FocusDock: React.FC<{
 
   const handleReset = () => {
     endAtRef.current = null;
+    lastBellMarkRef.current = 0;
     completedSignalRef.current = false;
     setOnBreak(false);
     setRunning(false);
@@ -573,6 +614,26 @@ export const FocusDock: React.FC<{
     writeYtPresets(next);
   };
 
+  const handleCommitRename = (id: string) => {
+    const clean = renameDraft.trim().slice(0, 24);
+    if (clean) {
+      const next = ytPresets.map((p) =>
+        p.id === id ? { ...p, label: clean } : p
+      );
+      setYtPresets(next);
+      writeYtPresets(next);
+    }
+    setRenamingPresetId(null);
+    setRenameDraft('');
+  };
+
+  const handleMinimize = () => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    onClose();
+  };
+
   const xpPreview = getFixedFocusXp(durationMin);
 
   return (
@@ -605,6 +666,9 @@ export const FocusDock: React.FC<{
       )}
 
       <div
+        ref={(el) => {
+          if (el) el.toggleAttribute('inert', !open);
+        }}
         aria-hidden={!open}
         className={
           open
@@ -629,7 +693,7 @@ export const FocusDock: React.FC<{
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleMinimize}
           className="w-7 h-7 rounded-lg flex items-center justify-center text-zeqon-subtle hover:text-zeqon-ink"
           aria-label="Minimize focus timer"
         >
@@ -865,6 +929,26 @@ export const FocusDock: React.FC<{
             ))}
           </div>
         </div>
+
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="text-zeqon-subtle font-semibold">Interval Bell</span>
+          <div className="flex gap-1">
+            {([0, 5, 10, 15] as const).map((bm) => (
+              <button
+                key={bm}
+                type="button"
+                onClick={() => setBellEveryMin(bm)}
+                className={`px-2 py-0.5 rounded-lg font-semibold tabular-nums ${
+                  bellEveryMin === bm
+                    ? 'neu-card text-zeqon-accent'
+                    : 'text-zeqon-subtle hover:text-zeqon-ink'
+                }`}
+              >
+                {bm === 0 ? 'Off' : `${bm}m`}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* YouTube Song / Playlist Player */}
@@ -910,13 +994,46 @@ export const FocusDock: React.FC<{
                 key={p.id}
                 className="inline-flex items-center gap-1 rounded-lg neu-inset px-2 py-0.5 text-[10px]"
               >
-                <button
-                  type="button"
-                  onClick={() => handleApplyYtPreset(p)}
-                  className="font-semibold text-zeqon-ink hover:text-zeqon-accent"
-                >
-                  {p.label}
-                </button>
+                {renamingPresetId === p.id ? (
+                  <input
+                    id={`focus-yt-rename-${p.id}`}
+                    name={`focusYtRename-${p.id}`}
+                    type="text"
+                    maxLength={24}
+                    aria-label="Rename YouTube preset"
+                    value={renameDraft}
+                    autoFocus
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onBlur={() => handleCommitRename(p.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleCommitRename(p.id);
+                      if (e.key === 'Escape') setRenamingPresetId(null);
+                    }}
+                    className="w-24 bg-transparent text-zeqon-ink outline-none"
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyYtPreset(p)}
+                      className="font-semibold text-zeqon-ink hover:text-zeqon-accent"
+                    >
+                      {p.label}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingPresetId(p.id);
+                        setRenameDraft(p.label);
+                      }}
+                      title="Rename preset"
+                      aria-label={`Rename ${p.label}`}
+                      className="text-zeqon-subtle hover:text-zeqon-ink"
+                    >
+                      ✎
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => handleDeleteYtPreset(p.id)}
@@ -968,6 +1085,7 @@ export const FocusDock: React.FC<{
               src={activeYt.embedUrl}
               title={activeYt.label}
               className="w-full h-full"
+              sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
               allow="autoplay; encrypted-media; picture-in-picture"
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"

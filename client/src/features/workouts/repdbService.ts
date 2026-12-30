@@ -37,9 +37,20 @@ let inflightPromise: Promise<RepDbExercise[]> | null = null;
 
 export function resolveRepDbImageUrl(relPath?: string): string | null {
   if (!relPath || typeof relPath !== 'string') return null;
-  if (/^https?:\/\//i.test(relPath)) return relPath;
-  const clean = relPath.replace(/^\/+/, '');
-  return `${REPDB_CDN_BASE}/${clean}`;
+  const trimmed = relPath.trim();
+  if (!trimmed || trimmed.includes('\\') || trimmed.includes('..') || trimmed.includes('?') || trimmed.includes('#')) {
+    return null;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.startsWith(`${REPDB_CDN_BASE}/`) ? trimmed : null;
+  }
+  const clean = trimmed.replace(/^\/+/, '');
+  try {
+    const resolved = new URL(clean, `${REPDB_CDN_BASE}/`).toString();
+    return resolved.startsWith(`${REPDB_CDN_BASE}/`) ? resolved : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getExerciseFrames(ex: RepDbExercise): string[] {
@@ -134,20 +145,33 @@ function buildOfflineFallback(): RepDbExercise[] {
   }));
 }
 
+function isValidRepDbExercise(x: unknown): x is RepDbExercise {
+  if (!x || typeof x !== 'object') return false;
+  const r = x as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.name_en !== 'string') return false;
+  if (r.primary_muscles !== undefined && (!Array.isArray(r.primary_muscles) || r.primary_muscles.some((m) => typeof m !== 'string'))) {
+    return false;
+  }
+  return true;
+}
+
 function readCachedExercises(): RepDbExercise[] | null {
   try {
     const raw = localStorage.getItem(REPDB_CACHE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { savedAt: number; exercises: RepDbExercise[] };
+    const parsed = JSON.parse(raw) as { savedAt?: unknown; exercises?: unknown };
     if (
       !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      !Number.isFinite(parsed.savedAt) ||
       !Array.isArray(parsed.exercises) ||
       parsed.exercises.length === 0 ||
       Date.now() - parsed.savedAt > REPDB_CACHE_TTL_MS
     ) {
       return null;
     }
-    return parsed.exercises;
+    const valid = parsed.exercises.filter(isValidRepDbExercise);
+    return valid.length > 0 ? valid : null;
   } catch {
     return null;
   }

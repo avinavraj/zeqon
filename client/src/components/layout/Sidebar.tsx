@@ -7,6 +7,7 @@ import {
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { ModuleId } from '../../types/zeqon';
+import { getPaletteShortcutLabel } from '../../lib/quickActions';
 import { GlossIcon } from '../icons/GlossIcon';
 import { GlossIconName } from '../icons/glosslineData';
 import { ZeqonLogo } from '../icons/ZeqonLogo';
@@ -335,14 +336,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className={`neu-btn rounded-xl flex items-center text-xs font-semibold text-zeqon-muted hover:text-zeqon-ink ${
             collapsed
               ? 'w-11 h-11 mx-auto justify-center'
-              : 'w-full py-2 px-3 justify-start'
+              : 'w-full py-2 px-3 justify-between'
           }`}
-          title="Quick Jump"
+          title={`Quick Jump (${getPaletteShortcutLabel()})`}
         >
           <span className="flex items-center gap-2">
             <GlossIcon name="search" size={14} />
             {!collapsed && <span>Quick Jump</span>}
           </span>
+          {!collapsed && (
+            <kbd className="px-1.5 py-0.5 rounded bg-black/[0.06] dark:bg-white/[0.08] text-[9.5px] font-semibold text-zeqon-subtle">
+              {getPaletteShortcutLabel()}
+            </kbd>
+          )}
         </button>
 
         <button

@@ -3,6 +3,8 @@ import { GlossIcon } from '../../components/icons/GlossIcon';
 
 const PRESETS = [30, 60, 90, 120] as const;
 
+let sharedRestAudioCtx: AudioContext | null = null;
+
 function playRestChime() {
   try {
     const AudioCtx =
@@ -10,7 +12,11 @@ function playRestChime() {
       (window as unknown as { webkitAudioContext: typeof AudioContext })
         .webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedRestAudioCtx || sharedRestAudioCtx.state === 'closed') {
+      sharedRestAudioCtx = new AudioCtx();
+    }
+    const ctx = sharedRestAudioCtx;
+    void ctx.resume();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';

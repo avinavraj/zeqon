@@ -141,7 +141,9 @@ export const ExerciseLibraryDrawer: React.FC<{
     loadRepDbExercises()
       .then((res) => {
         if (cancelled) return;
-        loadedRef.current = true;
+        if (res.source !== 'fallback') {
+          loadedRef.current = true;
+        }
         setExercises(res.exercises);
         setSource(res.source);
         setLoading(false);

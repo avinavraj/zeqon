@@ -39,6 +39,7 @@ import {
   SquadInfo,
   workspaceApi,
 } from '../../lib/api';
+import { setOfflineQueueUserId } from '../../lib/offlineQueue';
 import {
   AchievementDef,
   CorrelationInsight,
@@ -318,6 +319,9 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  useEffect(() => {
+    setOfflineQueueUserId(authUser?.id ?? null);
+  }, [authUser]);
   const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
   const [liveFriends, setLiveFriends] = useState<SquadMember[] | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');

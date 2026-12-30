@@ -41,7 +41,10 @@ export function usePlannerActions(deps: {
     const created: WorkoutSession = { ...serverPayload, xpEarned };
     const woMonth = workout.dateISO.slice(0, 7);
     const todayKey = toDateKey();
-    let autoCheckedCount = 0;
+    const autoCheckedNames: string[] = [];
+    const linkedGoal = stateRef.current.goals.find(
+      (g) => g.pillar === workout.pillar && g.status !== 'completed'
+    );
     setState((prev) => ({
       ...prev,
       workouts: [created, ...prev.workouts],
@@ -54,7 +57,7 @@ export function usePlannerActions(deps: {
         }
         const dates = h.completedDates ?? [];
         if (dates.includes(workout.dateISO)) return h;
-        autoCheckedCount += 1;
+        autoCheckedNames.push(h.title);
         const nextDates = [...dates, workout.dateISO].sort();
         const nextMissed = (h.missedDates ?? []).filter((d) => d !== workout.dateISO);
         const nextFloors = (h.floorDates ?? []).filter((d) => d !== workout.dateISO);
@@ -76,11 +79,14 @@ export function usePlannerActions(deps: {
         };
       }),
     }));
-    notify(
-      autoCheckedCount > 0
-        ? `+${xpEarned} XP • Workout logged & ${autoCheckedCount} linked habit auto-checked!`
-        : `+${xpEarned} XP • Workout "${workout.title}" logged!`
-    );
+    const parts = [`+${xpEarned} XP`, `"${workout.title}" logged`];
+    if (autoCheckedNames.length > 0) {
+      parts.push(`Auto-checked: ${autoCheckedNames.slice(0, 2).join(', ')}`);
+    }
+    if (linkedGoal) {
+      parts.push(`Goal: ${linkedGoal.title.slice(0, 28)}`);
+    }
+    notify(parts.join(' · '));
     enqueueSync(() => entitiesApi.createWorkout(serverPayload), true);
   };
 

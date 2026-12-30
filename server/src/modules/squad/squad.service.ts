@@ -180,7 +180,7 @@ export async function createNewSquad(userId: string, name: string) {
     await client.query('BEGIN');
     let createdSquadId: string | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const inviteCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+      const inviteCode = crypto.randomBytes(6).toString('hex').toUpperCase();
       const ins = await client.query<{ id: string }>(
         `INSERT INTO squads (name, invite_code, created_by)
          VALUES ($1, $2, $3)
@@ -272,7 +272,7 @@ export async function rotateSquadInviteCode(userId: string) {
 
     let rotated = false;
     for (let attempt = 0; attempt < 5; attempt++) {
-      const nextCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+      const nextCode = crypto.randomBytes(6).toString('hex').toUpperCase();
       try {
         const upd = await client.query(
           `UPDATE squads SET invite_code = $1 WHERE id = $2`,

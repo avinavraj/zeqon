@@ -107,6 +107,7 @@ workspaceRouter.get(
         res.status(404).json({ error: 'Backup snapshot not found.' });
         return;
       }
+      res.setHeader('Cache-Control', 'no-store');
       res.json(found);
     } catch (err) {
       console.error('Get backup error:', err);

@@ -287,12 +287,15 @@ export async function toggleHabitDateEntity(
       }
     } else if (mode === 'shield') {
       if (active) {
+        // Serialize concurrent shield activations per user to enforce monthly cap atomically
+        await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
         const usedRes = await client.query<{ cnt: number }>(
           `SELECT COUNT(*)::int AS cnt
            FROM habit_shield_logs
            WHERE user_id = $1
-             AND TO_CHAR(shield_date, 'YYYY-MM') = $2`,
-          [uid, row.month_key]
+             AND shield_date >= $2::date
+             AND shield_date <= $3::date`,
+          [uid, bounds.start, bounds.end]
         );
         if ((usedRes.rows[0]?.cnt ?? 0) >= MAX_STREAK_SHIELDS_PER_MONTH) {
           await client.query('ROLLBACK');

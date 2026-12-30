@@ -22,6 +22,18 @@ export function resolveMonthKey(
   return candidate;
 }
 
+const ALLOWED_ENTITY_TABLES = new Set([
+  'todos',
+  'habits',
+  'workouts',
+  'goals',
+  'benchmarks',
+  'focus_sessions',
+  'habit_triggers',
+  'urge_surfs',
+  'workout_templates',
+]);
+
 export async function assertIdOwnedOrAvailable(
   table:
     | 'todos'
@@ -36,6 +48,9 @@ export async function assertIdOwnedOrAvailable(
   id: string,
   uid: string
 ): Promise<boolean> {
+  if (!ALLOWED_ENTITY_TABLES.has(table)) {
+    throw new Error('Invalid entity table.');
+  }
   const res = await query<{ user_id: string }>(
     `SELECT user_id FROM ${table} WHERE id = $1 LIMIT 1`,
     [id]

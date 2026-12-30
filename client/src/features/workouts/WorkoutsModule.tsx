@@ -28,7 +28,10 @@ import { WorkoutProgressPanel } from './WorkoutProgressPanel';
 import { WorkoutStreakCalendar } from './WorkoutStreakCalendar';
 import { WorkoutSummaryShareModal } from './WorkoutSummaryShareModal';
 import { WeeklyMuscleBalance } from './WeeklyMuscleBalance';
+import { WeeklyPlanCard } from './WeeklyPlanCard';
+import { YogaFlowModal } from './YogaFlowModal';
 import { buildWorkoutStreakCalendar } from './workoutUtils';
+import { subscribeQuickAction } from '../../lib/quickActions';
 
 function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
   return exercises
@@ -133,11 +136,53 @@ export const WorkoutsModule: React.FC = () => {
   const [browseLibraryOpen, setBrowseLibraryOpen] = useState(false);
   const [browseLibraryQuery, setBrowseLibraryQuery] = useState('');
   const [skillTreesOpen, setSkillTreesOpen] = useState(false);
+  const [yogaFlowOpen, setYogaFlowOpen] = useState(false);
   const [shareWorkout, setShareWorkout] = useState<WorkoutSession | null>(null);
   const [resumeDraftInfo, setResumeDraftInfo] = useState<{
     title: string;
     exerciseCount: number;
   } | null>(null);
+
+  useEffect(() => {
+    return subscribeQuickAction(
+      (action) => {
+        if (action.type === 'workout:live') {
+          setActiveWorkoutTemplate(null);
+          setSeedExercise(null);
+          setActiveWorkoutOpen(true);
+        } else if (action.type === 'workout:yoga-flow') {
+          setYogaFlowOpen(true);
+        } else if (action.type === 'workout:skill-trees') {
+          setSkillTreesOpen(true);
+        } else if (action.type === 'workout:library') {
+          setBrowseLibraryQuery('');
+          setBrowseLibraryOpen(true);
+        }
+      },
+      { consumePending: 'workout' }
+    );
+  }, []);
+
+  const linkedHabits = useMemo(() => {
+    const mk = toMonthKey();
+    return state.habits.filter(
+      (h) =>
+        Boolean(h.linkedWorkoutCategory) &&
+        (h.monthKey || mk) === mk
+    );
+  }, [state.habits]);
+
+  const activePhysicalGoals = useMemo(
+    () =>
+      state.goals
+        .filter(
+          (g) =>
+            g.status !== 'completed' &&
+            (g.pillar === 'physical' || g.pillar === resolveDefaultPillar('calisthenics'))
+        )
+        .slice(0, 2),
+    [state.goals, resolveDefaultPillar]
+  );
 
   const weekStreak = useMemo(
     () => buildWorkoutStreakCalendar(selectedMonth, state.workouts).weekStreak,
@@ -400,13 +445,20 @@ export const WorkoutsModule: React.FC = () => {
         subtitle={`Focused cleanly on Calisthenics & Yoga. Viewing ${formatMonthKeyLabel(selectedMonth)}.`}
         actions={
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
-            <div className="grid grid-cols-3 sm:flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setSkillTreesOpen(true)}
                 className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
               >
                 Skill Trees
+              </button>
+              <button
+                type="button"
+                onClick={() => setYogaFlowOpen(true)}
+                className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
+              >
+                Yoga Flow
               </button>
               <button
                 type="button"
@@ -441,6 +493,28 @@ export const WorkoutsModule: React.FC = () => {
             </div>
           </div>
         }
+      />
+
+      {/* Flexible Weekly Plan / Split Scheduler */}
+      <WeeklyPlanCard
+        templates={templates}
+        onStartLive={(tpl) => {
+          setActiveWorkoutTemplate(tpl ?? null);
+          setSeedExercise(null);
+          setActiveWorkoutOpen(true);
+        }}
+        onStartYogaFlow={() => setYogaFlowOpen(true)}
+        onLogCardio={(label) => {
+          setEditingId(null);
+          setCategory('calisthenics');
+          setTitle(label);
+          setDurationMin(30);
+          setIntensity('moderate');
+          setDateISO(toDateKey());
+          setExercises([{ name: label, sets: 1, amount: 30, unit: 'min' }]);
+          setNotes('Cardio / active recovery session');
+          window.scrollTo({ top: 380, behavior: 'smooth' });
+        }}
       />
 
       {/* Resume Unfinished Live Workout Banner */}
@@ -529,6 +603,48 @@ export const WorkoutsModule: React.FC = () => {
 
       {/* Weekly Muscle Balance Strip (last 7 days via RepDB metadata) */}
       <WeeklyMuscleBalance workouts={state.workouts} />
+
+      {/* Connected Habits & Active Goals Strip */}
+      {(linkedHabits.length > 0 || activePhysicalGoals.length > 0) && (
+        <div className="neu-card rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle mr-1">
+            Connected
+          </span>
+          {linkedHabits.map((h) => (
+            <span
+              key={h.id}
+              className={`px-2.5 py-1 rounded-lg flex items-center gap-1.5 font-medium ${
+                h.completedToday
+                  ? 'bg-zeqon-accent/15 text-zeqon-accent'
+                  : 'neu-inset text-zeqon-muted'
+              }`}
+            >
+              <span>{h.completedToday ? '✓' : '○'}</span>
+              <span>{h.title}</span>
+              <span className="text-[9.5px] opacity-70 capitalize">
+                ({h.linkedWorkoutCategory})
+              </span>
+            </span>
+          ))}
+          {activePhysicalGoals.map((g) => {
+            const done = g.milestones.filter((m) => m.done).length;
+            const total = g.milestones.length;
+            return (
+              <span
+                key={g.id}
+                className="px-2.5 py-1 rounded-lg neu-inset text-zeqon-ink font-medium"
+              >
+                Goal: {g.title}
+                {total > 0 ? (
+                  <span className="text-zeqon-subtle tabular-nums ml-1">
+                    {done}/{total}
+                  </span>
+                ) : null}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {/* Bottom Action Bento: Sticky Logger + Logbook */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
@@ -649,6 +765,17 @@ export const WorkoutsModule: React.FC = () => {
           setSeedExercise({ name, unit });
           setActiveWorkoutOpen(true);
         }}
+      />
+
+      <YogaFlowModal
+        open={yogaFlowOpen}
+        defaultPillar={resolveDefaultPillar('yoga')}
+        onClose={() => setYogaFlowOpen(false)}
+        onInspectPose={(q) => {
+          setBrowseLibraryQuery(q);
+          setBrowseLibraryOpen(true);
+        }}
+        onComplete={(session) => addWorkout(session)}
       />
 
       <ExerciseLibraryDrawer
