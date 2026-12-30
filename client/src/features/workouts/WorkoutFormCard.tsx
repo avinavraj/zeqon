@@ -49,6 +49,7 @@ interface WorkoutFormCardProps {
   onNotesChange: (val: string) => void;
   onExercisesChange: React.Dispatch<React.SetStateAction<DraftExercise[]>>;
   onLoadTemplate: (tpl: WorkoutTemplate) => void;
+  onStartLiveTemplate?: (tpl: WorkoutTemplate) => void;
   onDeleteTemplate: (id: string) => void;
   onSaveTemplate: () => void;
   onCancelEdit: () => void;
@@ -77,6 +78,7 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
   onNotesChange,
   onExercisesChange,
   onLoadTemplate,
+  onStartLiveTemplate,
   onDeleteTemplate,
   onSaveTemplate,
   onCancelEdit,
@@ -247,6 +249,7 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
       <WorkoutTemplatesBar
         templates={templates}
         onLoad={onLoadTemplate}
+        onStartLive={onStartLiveTemplate}
         onDelete={onDeleteTemplate}
         onSaveCurrent={onSaveTemplate}
         canSaveCurrent={canSaveTemplate}

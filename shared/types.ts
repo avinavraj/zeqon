@@ -95,6 +95,9 @@ export interface ExerciseSetEntry {
   value: number;
   weightKg?: number;
   completed: boolean;
+  tag?: 'warmup' | 'normal' | 'failure';
+  /** Optional Rate of Perceived Exertion (6–10) */
+  rpe?: number;
 }
 
 export interface ExerciseEntry {
@@ -104,6 +107,8 @@ export interface ExerciseEntry {
   amount: number;
   unit: 'reps' | 'sec' | 'min';
   setEntries?: ExerciseSetEntry[];
+  /** Optional superset group label (e.g., 'A', 'B', 'C') */
+  supersetGroup?: string;
 }
 
 export interface WorkoutSession {

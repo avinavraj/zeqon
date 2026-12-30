@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 
 const PRESETS = [30, 60, 90, 120] as const;
@@ -30,57 +30,122 @@ function playRestChime() {
   } catch {
     // ignore unsupported vibrate
   }
+  try {
+    if (
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted' &&
+      typeof document !== 'undefined' &&
+      document.hidden
+    ) {
+      new Notification('Rest Complete', {
+        body: 'Time to start your next set.',
+        silent: false,
+      });
+    }
+  } catch {
+    // ignore notification errors
+  }
 }
 
 export const RestTimerBar: React.FC<{
   autoStartSignal?: number;
   autoStartEnabled?: boolean;
   onToggleAutoStart?: () => void;
-}> = ({ autoStartSignal = 0, autoStartEnabled = false, onToggleAutoStart }) => {
+  supersetHint?: string | null;
+}> = ({
+  autoStartSignal = 0,
+  autoStartEnabled = false,
+  onToggleAutoStart,
+  supersetHint = null,
+}) => {
   const [durationSec, setDurationSec] = useState<number>(60);
   const [remainingSec, setRemainingSec] = useState<number>(0);
   const [running, setRunning] = useState(false);
+  const [notifPermission, setNotifPermission] = useState<string>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
+  const endAtRef = useRef<number | null>(null);
+
+  const beginCountdown = (sec: number) => {
+    const safeSec = Math.max(1, Math.round(sec));
+    endAtRef.current = Date.now() + safeSec * 1000;
+    setRemainingSec(safeSec);
+    setRunning(true);
+  };
 
   useEffect(() => {
     if (autoStartSignal > 0 && autoStartEnabled) {
-      setRemainingSec(durationSec);
-      setRunning(true);
+      beginCountdown(durationSec);
     }
   }, [autoStartSignal, autoStartEnabled, durationSec]);
 
   useEffect(() => {
-    if (!running || remainingSec <= 0) return;
-    const id = window.setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          playRestChime();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [running, remainingSec]);
+    if (!running || endAtRef.current === null) return;
+    const tick = () => {
+      if (endAtRef.current === null) return;
+      const left = Math.ceil((endAtRef.current - Date.now()) / 1000);
+      if (left <= 0) {
+        endAtRef.current = null;
+        setRunning(false);
+        setRemainingSec(0);
+        playRestChime();
+      } else {
+        setRemainingSec(left);
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    const onVis = () => {
+      if (!document.hidden) tick();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [running]);
 
   const startPreset = (sec: number) => {
     setDurationSec(sec);
-    setRemainingSec(sec);
-    setRunning(true);
+    beginCountdown(sec);
+  };
+
+  const adjustRemaining = (delta: number) => {
+    const next = Math.max(5, Math.min(600, remainingSec + delta));
+    setRemainingSec(next);
+    if (running) {
+      endAtRef.current = Date.now() + next * 1000;
+    }
   };
 
   const togglePause = () => {
     if (remainingSec === 0) {
-      setRemainingSec(durationSec);
-      setRunning(true);
+      beginCountdown(durationSec);
       return;
     }
-    setRunning((prev) => !prev);
+    if (running) {
+      endAtRef.current = null;
+      setRunning(false);
+    } else {
+      endAtRef.current = Date.now() + remainingSec * 1000;
+      setRunning(true);
+    }
   };
 
   const reset = () => {
+    endAtRef.current = null;
     setRunning(false);
     setRemainingSec(0);
+  };
+
+  const enableNotifications = async () => {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const res = await Notification.requestPermission();
+      setNotifPermission(res);
+    } catch {
+      // ignore
+    }
   };
 
   const isActive = remainingSec > 0;
@@ -90,14 +155,14 @@ export const RestTimerBar: React.FC<{
 
   return (
     <div className="neu-inset rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 min-w-0">
         <GlossIcon
           name="stopwatch"
           size={14}
           className={isActive ? 'text-zeqon-accent' : 'text-zeqon-muted'}
         />
         <span className="text-[11px] font-semibold text-zeqon-ink tabular-nums">
-          {isActive ? formatted : 'Rest Timer'}
+          {isActive ? formatted : supersetHint || 'Rest Timer'}
         </span>
         {onToggleAutoStart && (
           <button
@@ -113,15 +178,34 @@ export const RestTimerBar: React.FC<{
             Auto {autoStartEnabled ? 'ON' : 'OFF'}
           </button>
         )}
+        {notifPermission === 'default' && (
+          <button
+            type="button"
+            onClick={() => void enableNotifications()}
+            title="Enable background rest alerts when switching apps"
+            className="px-1.5 py-0.5 rounded-md text-[9.5px] font-medium text-zeqon-subtle hover:text-zeqon-ink"
+          >
+            Alerts
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
+        {isActive && (
+          <button
+            type="button"
+            onClick={() => adjustRemaining(-15)}
+            className="min-h-[32px] px-2 rounded-lg text-[10.5px] font-semibold text-zeqon-muted hover:text-zeqon-ink tabular-nums"
+          >
+            −15
+          </button>
+        )}
         {PRESETS.map((sec) => (
           <button
             key={sec}
             type="button"
             onClick={() => startPreset(sec)}
-            className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold tabular-nums transition-colors ${
+            className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold tabular-nums transition-colors ${
               isActive && durationSec === sec
                 ? 'neu-card text-zeqon-accent'
                 : durationSec === sec
@@ -137,15 +221,22 @@ export const RestTimerBar: React.FC<{
           <>
             <button
               type="button"
+              onClick={() => adjustRemaining(15)}
+              className="min-h-[32px] px-2 rounded-lg text-[10.5px] font-semibold text-zeqon-muted hover:text-zeqon-ink tabular-nums"
+            >
+              +15
+            </button>
+            <button
+              type="button"
               onClick={togglePause}
-              className="neu-btn px-2 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-ink"
+              className="min-h-[32px] neu-btn px-2.5 rounded-lg text-[11px] font-semibold text-zeqon-ink"
             >
               {running ? 'Pause' : 'Resume'}
             </button>
             <button
               type="button"
               onClick={reset}
-              className="px-2 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-subtle hover:text-zeqon-warm"
+              className="min-h-[32px] px-2 rounded-lg text-[11px] font-semibold text-zeqon-subtle hover:text-zeqon-warm"
             >
               Reset
             </button>

@@ -9,6 +9,8 @@ const exerciseSetSchema = z.object({
   value: z.coerce.number().int().min(0).max(2000),
   weightKg: z.coerce.number().min(0).max(500).optional(),
   completed: z.boolean(),
+  tag: z.enum(['warmup', 'normal', 'failure']).optional(),
+  rpe: z.coerce.number().min(6).max(10).optional(),
 });
 
 const exerciseSchema = z.object({
@@ -20,6 +22,7 @@ const exerciseSchema = z.object({
   weightKg: z.coerce.number().min(0).max(500).optional(),
   unit: z.enum(['reps', 'sec', 'min', 'kg']).default('reps'),
   setEntries: z.array(exerciseSetSchema).max(30).optional(),
+  supersetGroup: z.enum(['A', 'B', 'C', 'D']).optional(),
 });
 
 export const workoutSchema = z.object({

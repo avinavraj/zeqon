@@ -18,10 +18,16 @@ import {
 } from '../../types/zeqon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader } from '../../components/ui/Primitives';
+import { ActiveWorkoutModal } from './ActiveWorkoutModal';
+import { ExerciseLibraryDrawer } from './ExerciseLibraryDrawer';
+import { suggestDefaultUnit, type RepDbExercise } from './repdbService';
+import { SkillTreesDrawer } from './SkillTreesDrawer';
 import { WorkoutFormCard, type DraftExercise } from './WorkoutFormCard';
 import { WorkoutLogCard } from './WorkoutLogCard';
 import { WorkoutProgressPanel } from './WorkoutProgressPanel';
 import { WorkoutStreakCalendar } from './WorkoutStreakCalendar';
+import { WorkoutSummaryShareModal } from './WorkoutSummaryShareModal';
+import { buildWorkoutStreakCalendar } from './workoutUtils';
 
 function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
   return exercises
@@ -35,6 +41,11 @@ function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
               ? Math.min(500, s.weightKg)
               : undefined,
           completed: Boolean(s.completed),
+          tag: s.tag && s.tag !== 'normal' ? s.tag : undefined,
+          rpe:
+            typeof s.rpe === 'number' && s.rpe >= 6 && s.rpe <= 10
+              ? s.rpe
+              : undefined,
         }));
         const completedSets = cleanSets.filter(
           (s) => s.completed && s.value > 0
@@ -51,6 +62,7 @@ function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
           amount: peakAmount,
           unit: ex.unit,
           setEntries: cleanSets,
+          supersetGroup: ex.supersetGroup,
         };
       }
 
@@ -110,6 +122,57 @@ export const WorkoutsModule: React.FC = () => {
     { name: '', sets: 3, amount: 12, unit: 'reps' },
   ]);
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
+  const [activeWorkoutOpen, setActiveWorkoutOpen] = useState(false);
+  const [activeWorkoutTemplate, setActiveWorkoutTemplate] =
+    useState<WorkoutTemplate | null>(null);
+  const [seedExercise, setSeedExercise] = useState<{
+    name: string;
+    unit: 'reps' | 'sec';
+  } | null>(null);
+  const [browseLibraryOpen, setBrowseLibraryOpen] = useState(false);
+  const [browseLibraryQuery, setBrowseLibraryQuery] = useState('');
+  const [skillTreesOpen, setSkillTreesOpen] = useState(false);
+  const [shareWorkout, setShareWorkout] = useState<WorkoutSession | null>(null);
+  const [resumeDraftInfo, setResumeDraftInfo] = useState<{
+    title: string;
+    exerciseCount: number;
+  } | null>(null);
+
+  const weekStreak = useMemo(
+    () => buildWorkoutStreakCalendar(selectedMonth, state.workouts).weekStreak,
+    [selectedMonth, state.workouts]
+  );
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('zeqon_active_workout_draft_v1');
+      if (!raw) {
+        setResumeDraftInfo(null);
+        return;
+      }
+      const draft = JSON.parse(raw) as {
+        startedAt?: number;
+        title?: string;
+        exercises?: unknown[];
+      };
+      if (
+        draft &&
+        typeof draft.startedAt === 'number' &&
+        Date.now() - draft.startedAt < 12 * 60 * 60 * 1000 &&
+        Array.isArray(draft.exercises) &&
+        draft.exercises.length > 0
+      ) {
+        setResumeDraftInfo({
+          title: draft.title || 'Calisthenics Session',
+          exerciseCount: draft.exercises.length,
+        });
+      } else {
+        setResumeDraftInfo(null);
+      }
+    } catch {
+      setResumeDraftInfo(null);
+    }
+  }, [activeWorkoutOpen]);
 
   useEffect(() => {
     if (authMode !== 'authenticated') return;
@@ -248,6 +311,42 @@ export const WorkoutsModule: React.FC = () => {
     await entitiesApi.deleteWorkoutTemplate(id).catch(() => {});
   };
 
+  const handleCompleteLiveWorkout = (
+    session: Omit<WorkoutSession, 'id' | 'xpEarned'>,
+    alsoSaveTemplate: boolean
+  ) => {
+    addWorkout(session);
+    if (alsoSaveTemplate && session.exercises.length > 0) {
+      const tpl: WorkoutTemplate = {
+        id: `wtpl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: session.title.slice(0, 80),
+        category: session.category,
+        pillar: session.pillar,
+        durationMin: session.durationMin,
+        intensity: session.intensity,
+        exercises: session.exercises,
+        notes: session.notes,
+      };
+      setTemplates((prev) => [tpl, ...prev]);
+      void entitiesApi.createWorkoutTemplate(tpl).catch(() => {});
+    }
+    setActiveWorkoutTemplate(null);
+  };
+
+  const handleAddFromBrowseLibrary = (ex: RepDbExercise) => {
+    const unit = suggestDefaultUnit(ex);
+    const row: DraftExercise = {
+      name: ex.name_en,
+      sets: 3,
+      amount: unit === 'sec' ? 30 : 8,
+      unit,
+    };
+    setExercises((prev) =>
+      prev.length === 1 && !prev[0].name.trim() ? [row] : [...prev, row]
+    );
+    setBrowseLibraryOpen(false);
+  };
+
   const handleLog = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -299,20 +398,78 @@ export const WorkoutsModule: React.FC = () => {
         title="Workout Logger"
         subtitle={`Focused cleanly on Calisthenics & Yoga. Viewing ${formatMonthKeyLabel(selectedMonth)}.`}
         actions={
-          <MonthNavigator
-            monthKey={selectedMonth}
-            onChange={(next) => {
-              setSelectedMonth(next);
-              setSelectedDateFilter(null);
-            }}
-          />
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <div className="grid grid-cols-3 sm:flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSkillTreesOpen(true)}
+                className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
+              >
+                Skill Trees
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBrowseLibraryQuery('');
+                  setBrowseLibraryOpen(true);
+                }}
+                className="neu-btn min-h-[40px] px-3.5 rounded-xl text-xs font-semibold text-zeqon-ink"
+              >
+                Library
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveWorkoutTemplate(null);
+                  setSeedExercise(null);
+                  setActiveWorkoutOpen(true);
+                }}
+                className="neu-action min-h-[40px] px-4 rounded-xl text-xs font-semibold"
+              >
+                Start Live
+              </button>
+            </div>
+            <div className="flex justify-end">
+              <MonthNavigator
+                monthKey={selectedMonth}
+                onChange={(next) => {
+                  setSelectedMonth(next);
+                  setSelectedDateFilter(null);
+                }}
+              />
+            </div>
+          </div>
         }
       />
 
-      {/* Out-of-the-Box Asymmetric Bento Showcase */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left Anchor Tile: Compact Strava-style Streak Calendar */}
-        <div className="lg:col-span-5">
+      {/* Resume Unfinished Live Workout Banner */}
+      {resumeDraftInfo && (
+        <div className="neu-card rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border border-zeqon-accent/30">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-accent">
+              Unfinished Session
+            </p>
+            <p className="text-xs font-semibold text-zeqon-ink truncate">
+              {resumeDraftInfo.title} · {resumeDraftInfo.exerciseCount}{' '}
+              {resumeDraftInfo.exerciseCount === 1 ? 'exercise' : 'exercises'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveWorkoutTemplate(null);
+              setActiveWorkoutOpen(true);
+            }}
+            className="neu-action min-h-[36px] px-4 rounded-xl text-xs font-semibold"
+          >
+            Resume
+          </button>
+        </div>
+      )}
+
+      {/* Out-of-the-Box Asymmetric Bento Showcase (tablet-friendly md split) */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+        <div className="md:col-span-5">
           <WorkoutStreakCalendar
             monthKey={selectedMonth}
             workouts={state.workouts}
@@ -321,8 +478,7 @@ export const WorkoutsModule: React.FC = () => {
           />
         </div>
 
-        {/* Right Bento Cluster: 4 KPI Micro-Tiles + Progression Chart + Volume & PR Vault */}
-        <div className="lg:col-span-7 flex flex-col gap-3.5">
+        <div className="md:col-span-7 flex flex-col gap-3.5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="neu-card rounded-2xl p-3.5 flex flex-col justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
@@ -395,6 +551,10 @@ export const WorkoutsModule: React.FC = () => {
             onNotesChange={setNotes}
             onExercisesChange={setExercises}
             onLoadTemplate={handleLoadTemplate}
+            onStartLiveTemplate={(tpl) => {
+              setActiveWorkoutTemplate(tpl);
+              setActiveWorkoutOpen(true);
+            }}
             onDeleteTemplate={(id) => void handleDeleteTemplate(id)}
             onSaveTemplate={() => void handleSaveTemplateFromDraft()}
             onCancelEdit={() => resetForm(category)}
@@ -447,11 +607,60 @@ export const WorkoutsModule: React.FC = () => {
               onEdit={(w) => handleLoadIntoForm(w, true)}
               onRepeat={(w) => handleLoadIntoForm(w, false)}
               onSaveTemplate={(w) => void handleSaveTemplateFromSession(w)}
+              onShare={(w) => setShareWorkout(w)}
               onDelete={deleteWorkout}
             />
           ))}
         </div>
       </div>
+
+      <ActiveWorkoutModal
+        open={activeWorkoutOpen}
+        initialTemplate={activeWorkoutTemplate}
+        seedExercise={seedExercise}
+        allWorkouts={state.workouts}
+        pillarList={pillarList}
+        defaultPillar={resolveDefaultPillar(defaultCategory)}
+        weekStreak={weekStreak}
+        onClose={() => {
+          setActiveWorkoutOpen(false);
+          setActiveWorkoutTemplate(null);
+          setSeedExercise(null);
+        }}
+        onComplete={handleCompleteLiveWorkout}
+      />
+
+      <SkillTreesDrawer
+        open={skillTreesOpen}
+        workouts={state.workouts}
+        onClose={() => setSkillTreesOpen(false)}
+        onInspectSkill={(q) => {
+          setSkillTreesOpen(false);
+          setBrowseLibraryQuery(q);
+          setBrowseLibraryOpen(true);
+        }}
+        onLogSkill={(name, unit) => {
+          setSkillTreesOpen(false);
+          setActiveWorkoutTemplate(null);
+          setSeedExercise({ name, unit });
+          setActiveWorkoutOpen(true);
+        }}
+      />
+
+      <ExerciseLibraryDrawer
+        open={browseLibraryOpen}
+        initialQuery={browseLibraryQuery}
+        mode="pick"
+        onClose={() => setBrowseLibraryOpen(false)}
+        onSelectExercise={handleAddFromBrowseLibrary}
+      />
+
+      <WorkoutSummaryShareModal
+        workout={shareWorkout}
+        prExerciseIds={workoutPrExerciseIds}
+        weekStreak={weekStreak}
+        onClose={() => setShareWorkout(null)}
+      />
     </div>
   );
 };

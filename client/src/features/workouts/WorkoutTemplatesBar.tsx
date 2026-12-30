@@ -5,10 +5,11 @@ import type { WorkoutTemplate } from '../../types/zeqon';
 export const WorkoutTemplatesBar: React.FC<{
   templates: WorkoutTemplate[];
   onLoad: (tpl: WorkoutTemplate) => void;
+  onStartLive?: (tpl: WorkoutTemplate) => void;
   onDelete: (id: string) => void;
   onSaveCurrent: () => void;
   canSaveCurrent: boolean;
-}> = ({ templates, onLoad, onDelete, onSaveCurrent, canSaveCurrent }) => (
+}> = ({ templates, onLoad, onStartLive, onDelete, onSaveCurrent, canSaveCurrent }) => (
   <div className="space-y-1.5">
     <div className="flex items-center justify-between gap-2">
       <span className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
@@ -39,6 +40,16 @@ export const WorkoutTemplatesBar: React.FC<{
             >
               {tpl.name}
             </button>
+            {onStartLive && (
+              <button
+                type="button"
+                onClick={() => onStartLive(tpl)}
+                className="px-1.5 py-0.5 rounded-md bg-zeqon-accent/15 text-zeqon-accent text-[9.5px] font-bold hover:bg-zeqon-accent/25"
+                title={`Start live workout with ${tpl.name}`}
+              >
+                Start
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onDelete(tpl.id)}

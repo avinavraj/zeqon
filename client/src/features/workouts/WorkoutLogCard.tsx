@@ -9,6 +9,7 @@ export const WorkoutLogCard: React.FC<{
   onEdit: (wo: WorkoutSession) => void;
   onRepeat: (wo: WorkoutSession) => void;
   onSaveTemplate: (wo: WorkoutSession) => void;
+  onShare?: (wo: WorkoutSession) => void;
   onDelete: (id: string) => void;
 }> = ({
   workout: wo,
@@ -16,6 +17,7 @@ export const WorkoutLogCard: React.FC<{
   onEdit,
   onRepeat,
   onSaveTemplate,
+  onShare,
   onDelete,
 }) => (
   <div className="neu-card neu-card-hover rounded-2xl p-4">
@@ -45,7 +47,7 @@ export const WorkoutLogCard: React.FC<{
         <button
           type="button"
           onClick={() => onRepeat(wo)}
-          className="neu-btn px-2 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-accent"
+          className="neu-btn min-h-[36px] px-3 rounded-lg text-[11px] font-semibold text-zeqon-accent"
           title="Load this routine into the logger for today"
         >
           Repeat
@@ -53,7 +55,7 @@ export const WorkoutLogCard: React.FC<{
         <button
           type="button"
           onClick={() => onEdit(wo)}
-          className="p-1.5 text-zeqon-subtle hover:text-zeqon-ink"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-zeqon-subtle hover:text-zeqon-ink hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
           title="Edit workout"
           aria-label={`Edit ${wo.title}`}
         >
@@ -62,16 +64,41 @@ export const WorkoutLogCard: React.FC<{
         <button
           type="button"
           onClick={() => onSaveTemplate(wo)}
-          className="p-1.5 text-zeqon-subtle hover:text-zeqon-accent"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-zeqon-subtle hover:text-zeqon-accent hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
           title="Save as reusable template"
           aria-label={`Save ${wo.title} as template`}
         >
           <GlossIcon name="plus" size={14} />
         </button>
+        {onShare && (
+          <button
+            type="button"
+            onClick={() => onShare(wo)}
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-zeqon-subtle hover:text-zeqon-ink hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+            title="Export summary card"
+            aria-label={`Share ${wo.title}`}
+          >
+            <svg
+              width={14}
+              height={14}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.9}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12" />
+              <path d="M7 8l5-5 5 5" />
+              <path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" />
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onDelete(wo.id)}
-          className="p-1.5 text-zeqon-subtle hover:text-zeqon-warm"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-zeqon-subtle hover:text-zeqon-warm hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
           title="Delete workout"
           aria-label={`Delete ${wo.title}`}
         >
@@ -110,6 +137,11 @@ export const WorkoutLogCard: React.FC<{
                   <span className="font-semibold text-zeqon-ink truncate">
                     {ex.name}
                   </span>
+                  {ex.supersetGroup && (
+                    <span className="px-1.5 py-0.5 rounded bg-black/[0.05] dark:bg-white/[0.07] text-[9px] font-semibold text-zeqon-muted flex-shrink-0">
+                      SS {ex.supersetGroup}
+                    </span>
+                  )}
                   {isPr && (
                     <span
                       className="px-1.5 py-0.5 rounded text-zeqon-warm text-[9px] font-bold uppercase flex-shrink-0"
@@ -132,22 +164,28 @@ export const WorkoutLogCard: React.FC<{
                   return (
                     <div className="flex flex-wrap gap-1">
                       {ex.setEntries.map((s, si) => (
-                        <span
-                          key={si}
-                          className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
-                            s.completed
-                              ? 'bg-zeqon-accent/[0.12] text-zeqon-ink'
-                              : anyCompleted
-                                ? 'opacity-45 text-zeqon-subtle line-through'
-                                : 'bg-black/[0.04] dark:bg-white/[0.05] text-zeqon-muted'
-                          }`}
-                        >
-                          {s.value}
-                          {ex.unit === 'reps' ? '' : ex.unit}
-                          {s.weightKg && s.weightKg > 0
-                            ? ` @+${s.weightKg}kg`
-                            : ''}
-                        </span>
+                          <span
+                            key={si}
+                            className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
+                              s.completed
+                                ? 'bg-zeqon-accent/[0.12] text-zeqon-ink'
+                                : anyCompleted
+                                  ? 'opacity-45 text-zeqon-subtle line-through'
+                                  : 'bg-black/[0.04] dark:bg-white/[0.05] text-zeqon-muted'
+                            }`}
+                          >
+                            {s.tag === 'warmup'
+                              ? 'W '
+                              : s.tag === 'failure'
+                                ? 'F '
+                                : ''}
+                            {s.value}
+                            {ex.unit === 'reps' ? '' : ex.unit}
+                            {s.weightKg && s.weightKg > 0
+                              ? ` @+${s.weightKg}kg`
+                              : ''}
+                            {typeof s.rpe === 'number' ? ` · RPE ${s.rpe}` : ''}
+                          </span>
                       ))}
                     </div>
                   );
