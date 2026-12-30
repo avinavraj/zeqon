@@ -222,6 +222,9 @@ export const ExerciseLibraryDrawer: React.FC<{
       .slice(0, 6);
   }, [selected, exercises, scope]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
+
   if (!open) return null;
 
   const selectItem = (ex: RepDbExercise) => {
@@ -242,9 +245,6 @@ export const ExerciseLibraryDrawer: React.FC<{
         : 'push',
     });
   };
-
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogA11y(open, onClose, dialogRef);
 
   return createPortal(
     <div className="fixed inset-0 h-[100dvh] z-[120] flex justify-end">

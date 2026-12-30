@@ -236,6 +236,9 @@ export const CommandPalette: React.FC<{
     itemRefs.current[selectedIdx]?.scrollIntoView({ block: 'nearest' });
   }, [open, selectedIdx]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
+
   if (!open) return null;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -253,9 +256,6 @@ export const CommandPalette: React.FC<{
       items[selectedIdx].run();
     }
   };
-
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogA11y(open, onClose, dialogRef);
 
   return (
     <div

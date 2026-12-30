@@ -315,7 +315,8 @@ export const YogaFlowModal: React.FC<{
   const [phase, setPhase] = useState<'setup' | 'running' | 'done'>('setup');
   const [finishedEarlySec, setFinishedEarlySec] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogA11y(open, onClose, dialogRef);
+  const [shareOpen, setShareOpen] = useState(false);
+  useDialogA11y(open && !shareOpen, onClose, dialogRef);
   const [customFlows, setCustomFlows] = useState<FlowPreset[]>(() =>
     readCustomFlows()
   );
@@ -331,7 +332,6 @@ export const YogaFlowModal: React.FC<{
   const [breathTick, setBreathTick] = useState(0);
   const [ambient, setAmbient] = useState<AmbientMode>('off');
   const [intention, setIntention] = useState('');
-  const [shareOpen, setShareOpen] = useState(false);
   const [startedAt, setStartedAt] = useState<number>(Date.now());
   const endAtRef = useRef<number | null>(null);
   const halfBellFiredRef = useRef<number | null>(null);
@@ -488,8 +488,6 @@ export const YogaFlowModal: React.FC<{
   }
 
   const allFlows = [...customFlows, ...FLOW_PRESETS];
-  const intensityTier: WorkoutSession['intensity'] =
-    totalSec >= 1200 ? 'high' : 'moderate';
 
   const buildSessionObject = (): Omit<WorkoutSession, 'id' | 'xpEarned'> => {
     const activeSeconds =
@@ -586,6 +584,17 @@ export const YogaFlowModal: React.FC<{
     onComplete(buildSessionObject());
     onClose();
   };
+
+  const actualDurationSec =
+    finishedEarlySec !== null ? finishedEarlySec : totalSec;
+  const actualDurationMin = Math.max(1, Math.round(actualDurationSec / 60));
+  const loggedPoseCount =
+    finishedEarlySec !== null
+      ? Math.min(poses.length, currentIdx + 1)
+      : poses.length;
+  const summaryIntensity: WorkoutSession['intensity'] =
+    actualDurationSec >= 1200 ? 'high' : 'moderate';
+  const summaryXp = getFixedWorkoutXp(summaryIntensity);
 
   return createPortal(
     <>
@@ -996,8 +1005,8 @@ export const YogaFlowModal: React.FC<{
                 {flowTitle}
               </h2>
               <p className="text-xs text-zeqon-muted tabular-nums">
-                {poses.length} poses · {Math.max(1, Math.round(totalSec / 60))}{' '}
-                min · +{getFixedWorkoutXp(intensityTier)} XP
+                {loggedPoseCount} {loggedPoseCount === 1 ? 'pose' : 'poses'} ·{' '}
+                {actualDurationMin} min · +{summaryXp} XP
               </p>
               <textarea
                 id="yoga-session-intention"
@@ -1015,8 +1024,7 @@ export const YogaFlowModal: React.FC<{
                   onClick={handleSaveSession}
                   className="flex-1 min-h-[46px] rounded-2xl neu-action text-xs font-semibold"
                 >
-                  Save Yoga Session &amp; Claim +
-                  {getFixedWorkoutXp(intensityTier)} XP
+                  Save Yoga Session &amp; Claim +{summaryXp} XP
                 </button>
                 <button
                   type="button"
@@ -1037,7 +1045,7 @@ export const YogaFlowModal: React.FC<{
             ? {
                 ...buildSessionObject(),
                 id: 'yoga-preview',
-                xpEarned: getFixedWorkoutXp(intensityTier),
+                xpEarned: summaryXp,
               }
             : null
         }

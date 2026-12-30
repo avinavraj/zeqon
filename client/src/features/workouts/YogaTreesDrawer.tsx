@@ -102,6 +102,9 @@ export const YogaTreesDrawer: React.FC<{
     return matches;
   }, [query, tierFilter]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
+
   if (!open) return null;
 
   const track = YOGA_TRACKS.find((t) => t.id === trackId) ?? YOGA_TRACKS[0];
@@ -117,9 +120,6 @@ export const YogaTreesDrawer: React.FC<{
     const b = getNodeBest(n);
     return b && b.value >= n.targetValue;
   }).length;
-
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogA11y(open, onClose, dialogRef);
 
   return createPortal(
     <div className="fixed inset-0 h-[100dvh] z-[115] flex justify-end">

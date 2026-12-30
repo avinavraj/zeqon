@@ -113,6 +113,9 @@ export const SkillTreesDrawer: React.FC<{
     return matches;
   }, [query, tierFilter]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, dialogRef);
+
   if (!open) return null;
 
   const track = SKILL_TRACKS.find((t) => t.id === trackId) ?? SKILL_TRACKS[0];
@@ -129,9 +132,6 @@ export const SkillTreesDrawer: React.FC<{
     return b && b.value >= n.targetValue;
   }).length;
   const trackLogged = track.nodes.filter((n) => Boolean(getNodeBest(n))).length;
-
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogA11y(open, onClose, dialogRef);
 
   return createPortal(
     <div className="fixed inset-0 h-[100dvh] z-[115] flex justify-end">
