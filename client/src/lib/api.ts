@@ -18,6 +18,7 @@ import type {
   TodoItem,
   UserSettings,
   WorkoutSession,
+  WorkoutTemplate,
   ZeqonState,
 } from '../types/zeqon';
 import {
@@ -554,10 +555,42 @@ export const entitiesApi = {
       method: 'POST',
       body: workout,
     }),
+  patchWorkout: (
+    id: string,
+    patch: Partial<{
+      title: string;
+      category: WorkoutSession['category'];
+      pillar: string;
+      dateISO: string;
+      durationMin: number;
+      intensity: WorkoutSession['intensity'];
+      exercises: WorkoutSession['exercises'];
+      notes: string | null;
+    }>
+  ) =>
+    request<{ ok: boolean; xpEarned: number }>(
+      `/api/workouts/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: patch,
+      }
+    ),
   deleteWorkout: (id: string) =>
     request<{ ok: boolean }>(`/api/workouts/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  listWorkoutTemplates: () =>
+    request<{ templates: WorkoutTemplate[] }>('/api/workouts/templates'),
+  createWorkoutTemplate: (template: WorkoutTemplate) =>
+    request<{ ok: boolean; id: string }>('/api/workouts/templates', {
+      method: 'POST',
+      body: template,
+    }),
+  deleteWorkoutTemplate: (id: string) =>
+    request<{ ok: boolean }>(
+      `/api/workouts/templates/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    ),
 
   createGoal: (goal: {
     id: string;

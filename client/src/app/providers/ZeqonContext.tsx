@@ -176,6 +176,10 @@ interface ZeqonActionsValue {
   ) => void;
   deleteHabit: (id: string) => void;
   addWorkout: (workout: Omit<WorkoutSession, 'id' | 'xpEarned'>) => void;
+  updateWorkout: (
+    id: string,
+    patch: Partial<Omit<WorkoutSession, 'id' | 'xpEarned'>>
+  ) => void;
   deleteWorkout: (id: string) => void;
   toggleMilestone: (goalId: string, milestoneId: string) => void;
   addGoal: (goal: {

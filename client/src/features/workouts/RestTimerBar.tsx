@@ -3,10 +3,50 @@ import { GlossIcon } from '../../components/icons/GlossIcon';
 
 const PRESETS = [30, 60, 90, 120] as const;
 
-export const RestTimerBar: React.FC = () => {
+function playRestChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.16);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.45);
+  } catch {
+    // ignore blocked audio
+  }
+  try {
+    navigator.vibrate?.([120, 60, 120]);
+  } catch {
+    // ignore unsupported vibrate
+  }
+}
+
+export const RestTimerBar: React.FC<{
+  autoStartSignal?: number;
+  autoStartEnabled?: boolean;
+  onToggleAutoStart?: () => void;
+}> = ({ autoStartSignal = 0, autoStartEnabled = false, onToggleAutoStart }) => {
   const [durationSec, setDurationSec] = useState<number>(60);
   const [remainingSec, setRemainingSec] = useState<number>(0);
   const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    if (autoStartSignal > 0 && autoStartEnabled) {
+      setRemainingSec(durationSec);
+      setRunning(true);
+    }
+  }, [autoStartSignal, autoStartEnabled, durationSec]);
 
   useEffect(() => {
     if (!running || remainingSec <= 0) return;
@@ -14,6 +54,7 @@ export const RestTimerBar: React.FC = () => {
       setRemainingSec((prev) => {
         if (prev <= 1) {
           setRunning(false);
+          playRestChime();
           return 0;
         }
         return prev - 1;
@@ -58,6 +99,20 @@ export const RestTimerBar: React.FC = () => {
         <span className="text-[11px] font-semibold text-zeqon-ink tabular-nums">
           {isActive ? formatted : 'Rest Timer'}
         </span>
+        {onToggleAutoStart && (
+          <button
+            type="button"
+            onClick={onToggleAutoStart}
+            title="Auto-start rest timer when checking off a set"
+            className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold transition-colors ${
+              autoStartEnabled
+                ? 'bg-zeqon-accent/15 text-zeqon-accent'
+                : 'text-zeqon-subtle hover:text-zeqon-ink'
+            }`}
+          >
+            Auto {autoStartEnabled ? 'ON' : 'OFF'}
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
@@ -69,7 +124,9 @@ export const RestTimerBar: React.FC = () => {
             className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold tabular-nums transition-colors ${
               isActive && durationSec === sec
                 ? 'neu-card text-zeqon-accent'
-                : 'text-zeqon-muted hover:text-zeqon-ink'
+                : durationSec === sec
+                  ? 'text-zeqon-ink underline decoration-zeqon-accent/60 underline-offset-4'
+                  : 'text-zeqon-muted hover:text-zeqon-ink'
             }`}
           >
             {sec}s

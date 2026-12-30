@@ -1,7 +1,11 @@
 import type { z } from 'zod';
 import { serverCache } from '../../lib/cache';
 import { ensureSchema, query } from '../../lib/db';
-import type { workoutSchema } from './workouts.schema';
+import type {
+  workoutPatchSchema,
+  workoutSchema,
+  workoutTemplateSchema,
+} from './workouts.schema';
 import {
   EPOCH_START_KEY,
   getFixedWorkoutXp,
@@ -10,6 +14,59 @@ import { tomorrowDateKey } from '../../../../shared/dateUtils';
 import { assertIdOwnedOrAvailable } from '../../lib/repoHelpers';
 
 export type WorkoutInput = z.infer<typeof workoutSchema>;
+export type WorkoutPatchInput = z.infer<typeof workoutPatchSchema>;
+export type WorkoutTemplateInput = z.infer<typeof workoutTemplateSchema>;
+
+async function autoCheckLinkedHabitsForWorkout(
+  uid: string,
+  category: string,
+  dateISO: string
+): Promise<void> {
+  const woMonth = dateISO.slice(0, 7);
+  await query(
+    `DELETE FROM habit_misses hm
+     USING habits h
+     WHERE hm.habit_id = h.id
+       AND hm.user_id = $1
+       AND h.user_id = $1
+       AND h.month_key = $2
+       AND h.linked_workout_category = $3
+       AND hm.missed_date = $4`,
+    [uid, woMonth, category, dateISO]
+  );
+  await query(
+    `DELETE FROM habit_floor_logs hf
+     USING habits h
+     WHERE hf.habit_id = h.id
+       AND hf.user_id = $1
+       AND h.user_id = $1
+       AND h.month_key = $2
+       AND h.linked_workout_category = $3
+       AND hf.completed_date = $4`,
+    [uid, woMonth, category, dateISO]
+  );
+  await query(
+    `DELETE FROM habit_shield_logs hs
+     USING habits h
+     WHERE hs.habit_id = h.id
+       AND hs.user_id = $1
+       AND h.user_id = $1
+       AND h.month_key = $2
+       AND h.linked_workout_category = $3
+       AND hs.shield_date = $4`,
+    [uid, woMonth, category, dateISO]
+  );
+  await query(
+    `INSERT INTO habit_logs (habit_id, user_id, completed_date)
+     SELECT id, $1, $4::date
+     FROM habits
+     WHERE user_id = $1
+       AND month_key = $2
+       AND linked_workout_category = $3
+     ON CONFLICT DO NOTHING`,
+    [uid, woMonth, category, dateISO]
+  );
+}
 
 export async function createWorkoutEntity(
   uid: string,
@@ -55,57 +112,164 @@ export async function createWorkoutEntity(
     return { status: 409, error: 'Resource identifier conflict.' };
   }
 
-  // Auto-check any habits in the same month linked to this workout category
-  const woMonth = w.dateISO.slice(0, 7);
-  await query(
-    `DELETE FROM habit_misses hm
-     USING habits h
-     WHERE hm.habit_id = h.id
-       AND hm.user_id = $1
-       AND h.user_id = $1
-       AND h.month_key = $2
-       AND h.linked_workout_category = $3
-       AND hm.missed_date = $4`,
-    [uid, woMonth, w.category, w.dateISO]
-  );
-  await query(
-    `DELETE FROM habit_floor_logs hf
-     USING habits h
-     WHERE hf.habit_id = h.id
-       AND hf.user_id = $1
-       AND h.user_id = $1
-       AND h.month_key = $2
-       AND h.linked_workout_category = $3
-       AND hf.completed_date = $4`,
-    [uid, woMonth, w.category, w.dateISO]
-  );
-  await query(
-    `DELETE FROM habit_shield_logs hs
-     USING habits h
-     WHERE hs.habit_id = h.id
-       AND hs.user_id = $1
-       AND h.user_id = $1
-       AND h.month_key = $2
-       AND h.linked_workout_category = $3
-       AND hs.shield_date = $4`,
-    [uid, woMonth, w.category, w.dateISO]
-  );
-  await query(
-    `INSERT INTO habit_logs (habit_id, user_id, completed_date)
-     SELECT id, $1, $4::date
-     FROM habits
-     WHERE user_id = $1
-       AND month_key = $2
-       AND linked_workout_category = $3
-     ON CONFLICT DO NOTHING`,
-    [uid, woMonth, w.category, w.dateISO]
-  );
-
+  await autoCheckLinkedHabitsForWorkout(uid, w.category, w.dateISO);
   serverCache.invalidatePrefix('leaderboard:');
   return { status: 201 };
+}
+
+export async function patchWorkoutEntity(
+  uid: string,
+  id: string,
+  patch: WorkoutPatchInput
+): Promise<{ status: 200; xpEarned: number } | { status: 400 | 404; error: string }> {
+  await ensureSchema();
+  const res = await query<{
+    title: string;
+    category: string;
+    pillar: string;
+    date_iso: string;
+    duration_min: number;
+    intensity: string;
+    exercises: unknown[];
+    notes: string | null;
+  }>(
+    `SELECT title, category, pillar, TO_CHAR(date_iso, 'YYYY-MM-DD') AS date_iso,
+            duration_min, intensity, exercises, notes
+     FROM workouts
+     WHERE id = $1 AND user_id = $2
+     LIMIT 1`,
+    [id, uid]
+  );
+  const row = res.rows[0];
+  if (!row) return { status: 404, error: 'Workout not found.' };
+
+  const nextDate = patch.dateISO ?? row.date_iso;
+  const maxDate = tomorrowDateKey();
+  if (nextDate < EPOCH_START_KEY || nextDate > maxDate) {
+    return { status: 400, error: 'Workout date outside allowed range.' };
+  }
+
+  const nextCategory = patch.category ?? row.category;
+  const nextIntensity = patch.intensity ?? row.intensity;
+  const nextXp = getFixedWorkoutXp(nextIntensity);
+  const nextNotes =
+    patch.notes === undefined
+      ? row.notes
+      : patch.notes === null || patch.notes === ''
+        ? null
+        : patch.notes;
+
+  await query(
+    `UPDATE workouts
+     SET title = $3,
+         category = $4,
+         pillar = $5,
+         date_iso = $6,
+         duration_min = $7,
+         intensity = $8,
+         xp_earned = $9,
+         exercises = $10::jsonb,
+         notes = $11
+     WHERE id = $1 AND user_id = $2`,
+    [
+      id,
+      uid,
+      patch.title ?? row.title,
+      nextCategory,
+      patch.pillar ?? row.pillar,
+      nextDate,
+      patch.durationMin ?? row.duration_min,
+      nextIntensity,
+      nextXp,
+      JSON.stringify(patch.exercises ?? row.exercises ?? []),
+      nextNotes,
+    ]
+  );
+
+  await autoCheckLinkedHabitsForWorkout(uid, nextCategory, nextDate);
+  serverCache.invalidatePrefix('leaderboard:');
+  return { status: 200, xpEarned: nextXp };
 }
 
 export async function deleteWorkoutEntity(uid: string, id: string): Promise<void> {
   await query('DELETE FROM workouts WHERE id = $1 AND user_id = $2', [id, uid]);
   serverCache.invalidatePrefix('leaderboard:');
+}
+
+export async function listWorkoutTemplatesEntity(uid: string) {
+  await ensureSchema();
+  const res = await query<{
+    id: string;
+    name: string;
+    category: 'calisthenics' | 'yoga';
+    pillar: string;
+    duration_min: number;
+    intensity: 'moderate' | 'high' | 'max';
+    exercises: unknown[];
+    notes: string | null;
+    created_at: string;
+  }>(
+    `SELECT id, name, category, pillar, duration_min, intensity, exercises, notes, created_at
+     FROM workout_templates
+     WHERE user_id = $1
+     ORDER BY created_at DESC
+     LIMIT 30`,
+    [uid]
+  );
+  return res.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    category: r.category,
+    pillar: r.pillar,
+    durationMin: r.duration_min,
+    intensity: r.intensity,
+    exercises: Array.isArray(r.exercises) ? r.exercises : [],
+    notes: r.notes || undefined,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function createWorkoutTemplateEntity(
+  uid: string,
+  tpl: WorkoutTemplateInput
+): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
+  await ensureSchema();
+  if (!(await assertIdOwnedOrAvailable('workout_templates', tpl.id, uid))) {
+    return { status: 409, error: 'Resource identifier conflict.' };
+  }
+  const normalizedIntensity =
+    tpl.intensity === 'max' || tpl.intensity === 'peak'
+      ? 'max'
+      : tpl.intensity === 'high'
+        ? 'high'
+        : 'moderate';
+  const ins = await query<{ id: string }>(
+    `INSERT INTO workout_templates (id, user_id, name, category, pillar, duration_min, intensity, exercises, notes)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
+    [
+      tpl.id,
+      uid,
+      tpl.name,
+      tpl.category,
+      tpl.pillar,
+      tpl.durationMin,
+      normalizedIntensity,
+      JSON.stringify(tpl.exercises),
+      tpl.notes || null,
+    ]
+  );
+  return { status: (ins.rowCount ?? 0) > 0 ? 201 : 200 };
+}
+
+export async function deleteWorkoutTemplateEntity(
+  uid: string,
+  id: string
+): Promise<void> {
+  await ensureSchema();
+  await query('DELETE FROM workout_templates WHERE id = $1 AND user_id = $2', [
+    id,
+    uid,
+  ]);
 }

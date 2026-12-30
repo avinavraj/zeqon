@@ -119,6 +119,18 @@ export interface WorkoutSession {
   notes?: string;
 }
 
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  category: 'calisthenics' | 'yoga';
+  pillar: LifePillar;
+  durationMin: number;
+  intensity: 'moderate' | 'high' | 'max';
+  exercises: ExerciseEntry[];
+  notes?: string;
+  createdAt?: string;
+}
+
 export interface GoalMilestone {
   id: string;
   title: string;

@@ -84,6 +84,65 @@ export function usePlannerActions(deps: {
     enqueueSync(() => entitiesApi.createWorkout(serverPayload), true);
   };
 
+  const updateWorkout = (
+    id: string,
+    patch: Partial<Omit<WorkoutSession, 'id' | 'xpEarned'>>
+  ) => {
+    const existing = stateRef.current.workouts.find((w) => w.id === id);
+    if (!existing) return;
+    const nextIntensity = patch.intensity ?? existing.intensity;
+    const nextXp = getFixedWorkoutXp(nextIntensity);
+    const nextDate = patch.dateISO ?? existing.dateISO;
+    const nextCategory = patch.category ?? existing.category;
+    const woMonth = nextDate.slice(0, 7);
+    const todayKey = toDateKey();
+    const rolling = getRolling7Days();
+
+    setState((prev) => ({
+      ...prev,
+      workouts: prev.workouts.map((w) =>
+        w.id === id ? { ...w, ...patch, xpEarned: nextXp } : w
+      ),
+      habits: prev.habits.map((h) => {
+        if (
+          h.linkedWorkoutCategory !== nextCategory ||
+          (h.monthKey || toMonthKey()) !== woMonth
+        ) {
+          return h;
+        }
+        const dates = h.completedDates ?? [];
+        if (dates.includes(nextDate)) return h;
+        const nextDates = [...dates, nextDate].sort();
+        const nextMissed = (h.missedDates ?? []).filter((d) => d !== nextDate);
+        const nextFloors = (h.floorDates ?? []).filter((d) => d !== nextDate);
+        const nextShields = (h.shieldDates ?? []).filter((d) => d !== nextDate);
+        const protectedSet = new Set([...nextDates, ...nextFloors, ...nextShields]);
+        return {
+          ...h,
+          completedDates: nextDates,
+          floorDates: nextFloors,
+          shieldDates: nextShields,
+          missedDates: nextMissed,
+          completedToday: nextDates.includes(todayKey),
+          floorToday: nextFloors.includes(todayKey),
+          shieldToday: nextShields.includes(todayKey),
+          missedToday: nextMissed.includes(todayKey),
+          history7d: rolling.map((d) => protectedSet.has(d.key)),
+          streak: computeStreakFromDates(Array.from(protectedSet)),
+        };
+      }),
+    }));
+    notify(`Updated "${patch.title ?? existing.title}" (+${nextXp} XP)`);
+    enqueueSync(
+      () =>
+        entitiesApi.patchWorkout(id, {
+          ...patch,
+          notes: patch.notes === undefined ? undefined : patch.notes || null,
+        }),
+      true
+    );
+  };
+
   const deleteWorkout = (id: string) => {
     setState((prev) => ({
       ...prev,
@@ -479,6 +538,7 @@ export function usePlannerActions(deps: {
 
   return {
     addWorkout,
+    updateWorkout,
     deleteWorkout,
     toggleMilestone,
     addGoal,

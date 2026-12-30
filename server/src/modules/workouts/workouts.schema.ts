@@ -34,3 +34,25 @@ export const workoutSchema = z.object({
   exercises: z.array(exerciseSchema).max(40).default([]),
   notes: safeText(0, 400).optional(),
 });
+
+export const workoutPatchSchema = z.object({
+  title: safeText(1, 100).optional(),
+  category: z.enum(['calisthenics', 'yoga']).optional(),
+  pillar: z.string().regex(SAFE_ID_REGEX).optional(),
+  dateISO: z.string().regex(ISO_DATE_REGEX).optional(),
+  durationMin: z.coerce.number().int().min(1).max(600).optional(),
+  intensity: z.enum(['low', 'moderate', 'high', 'max', 'peak']).optional(),
+  exercises: z.array(exerciseSchema).max(40).optional(),
+  notes: z.union([safeText(0, 400), z.null()]).optional(),
+});
+
+export const workoutTemplateSchema = z.object({
+  id: z.string().regex(SAFE_ID_REGEX),
+  name: safeText(1, 80),
+  category: z.enum(['calisthenics', 'yoga']),
+  pillar: z.string().regex(SAFE_ID_REGEX).default('physical'),
+  durationMin: z.coerce.number().int().min(1).max(600).default(35),
+  intensity: z.enum(['low', 'moderate', 'high', 'max', 'peak']).default('high'),
+  exercises: z.array(exerciseSchema).max(40).default([]),
+  notes: safeText(0, 400).optional(),
+});

@@ -31,7 +31,8 @@ export async function assertIdOwnedOrAvailable(
     | 'benchmarks'
     | 'focus_sessions'
     | 'habit_triggers'
-    | 'urge_surfs',
+    | 'urge_surfs'
+    | 'workout_templates',
   id: string,
   uid: string
 ): Promise<boolean> {
