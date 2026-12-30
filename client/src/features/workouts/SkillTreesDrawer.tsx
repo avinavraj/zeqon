@@ -37,6 +37,7 @@ export const SkillTreesDrawer: React.FC<{
 }> = ({ open, workouts, onClose, onInspectSkill, onLogSkill }) => {
   const [trackId, setTrackId] = useState<string>('planche');
   const [tierFilter, setTierFilter] = useState<'all' | SkillTier>('all');
+  const [query, setQuery] = useState('');
 
   const bestByName = useMemo(() => {
     const map = new Map<
@@ -95,13 +96,33 @@ export const SkillTreesDrawer: React.FC<{
     return { mastered, started };
   }, [getNodeBest]);
 
+  const searchResults = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    const matches: Array<{ node: SkillNode; trackLabel: string }> = [];
+    for (const t of SKILL_TRACKS) {
+      for (const n of t.nodes) {
+        if (tierFilter !== 'all' && n.tier !== tierFilter) continue;
+        const hay = `${n.name} ${n.cue ?? ''} ${(n.aliases ?? []).join(' ')} ${t.title}`.toLowerCase();
+        if (hay.includes(q)) {
+          matches.push({ node: n, trackLabel: t.shortLabel });
+        }
+      }
+    }
+    return matches;
+  }, [query, tierFilter]);
+
   if (!open) return null;
 
   const track = SKILL_TRACKS.find((t) => t.id === trackId) ?? SKILL_TRACKS[0];
-  const visibleNodes =
-    tierFilter === 'all'
-      ? track.nodes
-      : track.nodes.filter((n) => n.tier === tierFilter);
+  const isSearching = searchResults !== null;
+  const visibleEntries = isSearching
+    ? searchResults
+    : (tierFilter === 'all'
+        ? track.nodes
+        : track.nodes.filter((n) => n.tier === tierFilter)
+      ).map((node) => ({ node, trackLabel: track.shortLabel }));
+
   const trackMastered = track.nodes.filter((n) => {
     const b = getNodeBest(n);
     return b && b.value >= n.targetValue;
@@ -139,26 +160,55 @@ export const SkillTreesDrawer: React.FC<{
           </button>
         </div>
 
-        {/* Track tabs (horizontal scroll on mobile) */}
-        <div className="px-4 sm:px-5 py-2.5 border-b border-black/[0.06] dark:border-white/[0.06] flex gap-1.5 overflow-x-auto flex-shrink-0">
-          {SKILL_TRACKS.map((t) => {
-            const active = t.id === track.id;
-            return (
+        {/* Cross-track search */}
+        <div className="px-4 sm:px-5 pt-2.5 pb-2 flex-shrink-0">
+          <div className="min-h-[38px] neu-inset rounded-xl px-3 flex items-center gap-2">
+            <GlossIcon name="search" size={14} className="text-zeqon-subtle flex-shrink-0" />
+            <input
+              id="skill-tree-search"
+              name="skillTreeSearch"
+              type="text"
+              aria-label="Search calisthenics skills"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search elbow lever, crow, hefesto, pistol..."
+              className="flex-1 bg-transparent text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
+            />
+            {query && (
               <button
-                key={t.id}
                 type="button"
-                onClick={() => setTrackId(t.id)}
-                className={`min-h-[34px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-colors flex-shrink-0 ${
-                  active
-                    ? 'neu-card text-zeqon-accent border border-zeqon-accent/35'
-                    : 'text-zeqon-muted hover:text-zeqon-ink'
-                }`}
+                onClick={() => setQuery('')}
+                aria-label="Clear skill search"
+                className="text-zeqon-subtle hover:text-zeqon-ink p-1"
               >
-                {t.shortLabel}
+                <GlossIcon name="close" size={12} />
               </button>
-            );
-          })}
+            )}
+          </div>
         </div>
+
+        {/* Track tabs (hidden while searching across all tracks) */}
+        {!isSearching && (
+          <div className="px-4 sm:px-5 pb-2.5 border-b border-black/[0.06] dark:border-white/[0.06] flex gap-1.5 overflow-x-auto flex-shrink-0">
+            {SKILL_TRACKS.map((t) => {
+              const active = t.id === track.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTrackId(t.id)}
+                  className={`min-h-[32px] px-2.5 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-colors flex-shrink-0 ${
+                    active
+                      ? 'neu-card text-zeqon-accent border border-zeqon-accent/35'
+                      : 'text-zeqon-muted hover:text-zeqon-ink'
+                  }`}
+                >
+                  {t.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Tier filter pills */}
         <div className="px-4 sm:px-5 py-2 border-b border-black/[0.05] dark:border-white/[0.05] flex items-center gap-1 overflow-x-auto flex-shrink-0">
@@ -178,7 +228,7 @@ export const SkillTreesDrawer: React.FC<{
           ))}
         </div>
 
-        {/* Progression timeline */}
+        {/* Progression timeline / Search results */}
         <div
           className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-4"
           style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
@@ -186,24 +236,35 @@ export const SkillTreesDrawer: React.FC<{
           <div className="flex items-end justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-zeqon-ink">
-                {track.title}
+                {isSearching
+                  ? `Search Results (${visibleEntries.length})`
+                  : track.title}
               </h3>
-              <p className="text-[11px] text-zeqon-muted">{track.subtitle}</p>
+              <p className="text-[11px] text-zeqon-muted">
+                {isSearching
+                  ? `Matching “${query.trim()}” across all ${SKILL_TRACKS.length} tracks`
+                  : track.subtitle}
+              </p>
             </div>
-            <span className="text-[10.5px] font-semibold text-zeqon-accent tabular-nums flex-shrink-0">
-              {trackMastered}/{track.nodes.length} mastered
-              {trackLogged > trackMastered
-                ? ` · ${trackLogged - trackMastered} active`
-                : ''}
-            </span>
+            {!isSearching && (
+              <span className="text-[10.5px] font-semibold text-zeqon-accent tabular-nums flex-shrink-0">
+                {trackMastered}/{track.nodes.length} mastered
+                {trackLogged > trackMastered
+                  ? ` · ${trackLogged - trackMastered} active`
+                  : ''}
+              </span>
+            )}
           </div>
 
-          {visibleNodes.length === 0 ? (
+          {visibleEntries.length === 0 ? (
             <div className="neu-inset rounded-2xl p-6 text-center text-xs text-zeqon-muted">
-              No {tierFilter} skills in {track.title}. Try switching tier to{' '}
+              No matching skills found. Try clearing your search or switching tier to{' '}
               <button
                 type="button"
-                onClick={() => setTierFilter('all')}
+                onClick={() => {
+                  setTierFilter('all');
+                  setQuery('');
+                }}
                 className="font-semibold text-zeqon-accent underline"
               >
                 All
@@ -213,12 +274,12 @@ export const SkillTreesDrawer: React.FC<{
           ) : (
             <div className="relative pl-5 space-y-2.5">
               <div className="absolute left-[7px] top-3 bottom-3 w-px bg-black/[0.1] dark:bg-white/[0.12]" />
-              {visibleNodes.map((node, idx) => {
+              {visibleEntries.map(({ node, trackLabel }, idx) => {
                 const best = getNodeBest(node);
                 const mastered = Boolean(best && best.value >= node.targetValue);
                 return (
                   <div
-                    key={node.name}
+                    key={`${trackLabel}-${node.name}`}
                     className={`relative neu-card rounded-2xl px-3.5 py-3 flex items-start justify-between gap-3 ${
                       mastered ? 'border border-zeqon-accent/30' : ''
                     }`}
@@ -245,6 +306,11 @@ export const SkillTreesDrawer: React.FC<{
                         >
                           {node.tier}
                         </span>
+                        {isSearching && (
+                          <span className="text-[9.5px] text-zeqon-subtle">
+                            · {trackLabel}
+                          </span>
+                        )}
                         {best && (
                           <span
                             className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold tabular-nums ${
@@ -260,7 +326,10 @@ export const SkillTreesDrawer: React.FC<{
                         )}
                       </div>
                       <p className="text-[10.5px] text-zeqon-subtle">
-                        Goal: <span className="text-zeqon-muted font-medium">{node.target}</span>
+                        Goal:{' '}
+                        <span className="text-zeqon-muted font-medium">
+                          {node.target}
+                        </span>
                       </p>
                       {node.cue && (
                         <p className="text-[10.5px] text-zeqon-subtle/90 leading-snug">
