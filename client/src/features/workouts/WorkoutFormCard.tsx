@@ -40,6 +40,7 @@ interface WorkoutFormCardProps {
   pillarList: PillarMeta[];
   allWorkouts: WorkoutSession[];
   templates: WorkoutTemplate[];
+  practice?: 'both' | 'calisthenics' | 'yoga';
   onTitleChange: (val: string) => void;
   onCategoryChange: (val: WorkoutSession['category']) => void;
   onPillarChange: (val: LifePillar) => void;
@@ -69,6 +70,7 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
   pillarList,
   allWorkouts,
   templates,
+  practice = 'both',
   onTitleChange,
   onCategoryChange,
   onPillarChange,
@@ -255,26 +257,28 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
         canSaveCurrent={canSaveTemplate}
       />
 
-      {/* Discipline Switch */}
-      <div className="neu-inset rounded-2xl p-1 grid grid-cols-2 gap-1">
-        {(['calisthenics', 'yoga'] as const).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => {
-              onCategoryChange(cat);
-              setPickerQuery('');
-            }}
-            className={`py-2 rounded-xl text-xs font-semibold capitalize transition-colors duration-75 ${
-              category === cat
-                ? 'neu-card text-zeqon-accent'
-                : 'text-zeqon-muted hover:text-zeqon-ink'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
+      {/* Discipline Switch (hidden when user chose a single practice in Settings) */}
+      {practice === 'both' && (
+        <div className="neu-inset rounded-2xl p-1 grid grid-cols-2 gap-1">
+          {(['calisthenics', 'yoga'] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => {
+                onCategoryChange(cat);
+                setPickerQuery('');
+              }}
+              className={`py-2 rounded-xl text-xs font-semibold capitalize transition-colors duration-75 ${
+                category === cat
+                  ? 'neu-card text-zeqon-accent'
+                  : 'text-zeqon-muted hover:text-zeqon-ink'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Rest Timer with auto-start + chime */}
       <RestTimerBar

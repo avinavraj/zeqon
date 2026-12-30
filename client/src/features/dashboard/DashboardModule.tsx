@@ -180,6 +180,7 @@ export const DashboardModule: React.FC<{
       <div className="mb-4 space-y-2">
         <WeeklyPlanCard
           compact
+          practice={state.settings.primaryPractice ?? 'both'}
           onStartLive={() => {
             onNavigate('workouts');
             window.setTimeout(

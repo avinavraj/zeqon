@@ -63,7 +63,7 @@ export const SurfacePracticeCard: React.FC = () => {
         <div>
           <p className="text-xs font-semibold text-zeqon-ink">Primary Practice</p>
           <p className="text-[11px] text-zeqon-muted">
-            Default discipline in Workout Logger
+            Show only Calisthenics, only Yoga, or both across Workout Logger
           </p>
         </div>
         <div className="neu-inset rounded-xl p-1 flex gap-1">

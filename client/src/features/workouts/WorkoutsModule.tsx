@@ -100,8 +100,9 @@ export const WorkoutsModule: React.FC = () => {
     'all' | WorkoutSession['category']
   >('all');
 
+  const practiceMode = state.settings.primaryPractice ?? 'both';
   const defaultCategory: WorkoutSession['category'] =
-    state.settings.primaryPractice === 'yoga' ? 'yoga' : 'calisthenics';
+    practiceMode === 'yoga' ? 'yoga' : 'calisthenics';
   const resolveDefaultPillar = useCallback(
     (cat: WorkoutSession['category']): LifePillar => {
       const preferred = cat === 'yoga' ? 'mental' : 'physical';
@@ -416,6 +417,14 @@ export const WorkoutsModule: React.FC = () => {
     resetForm(category);
   };
 
+  useEffect(() => {
+    if (practiceMode === 'calisthenics' || practiceMode === 'yoga') {
+      setCategory(practiceMode);
+      setPillar(resolveDefaultPillar(practiceMode));
+      setCategoryFilter('all');
+    }
+  }, [practiceMode, resolveDefaultPillar]);
+
   const monthWorkouts = useMemo(
     () => state.workouts.filter((w) => w.dateISO.startsWith(selectedMonth)),
     [state.workouts, selectedMonth]
@@ -423,43 +432,65 @@ export const WorkoutsModule: React.FC = () => {
 
   const visibleWorkouts = useMemo(() => {
     return monthWorkouts.filter((w) => {
-      const catOk = categoryFilter === 'all' || w.category === categoryFilter;
+      const catOk =
+        practiceMode !== 'both'
+          ? w.category === practiceMode
+          : categoryFilter === 'all' || w.category === categoryFilter;
       const dateOk = !selectedDateFilter || w.dateISO === selectedDateFilter;
       return catOk && dateOk;
     });
-  }, [monthWorkouts, categoryFilter, selectedDateFilter]);
+  }, [monthWorkouts, categoryFilter, selectedDateFilter, practiceMode]);
 
   const caliCount = monthWorkouts.filter(
     (w) => w.category === 'calisthenics'
   ).length;
   const yogaCount = monthWorkouts.filter((w) => w.category === 'yoga').length;
-  const totalMins = monthWorkouts.reduce((s, w) => s + w.durationMin, 0);
+  const scopedMonthWorkouts = useMemo(
+    () =>
+      practiceMode === 'both'
+        ? monthWorkouts
+        : monthWorkouts.filter((w) => w.category === practiceMode),
+    [monthWorkouts, practiceMode]
+  );
+  const totalMins = scopedMonthWorkouts.reduce((s, w) => s + w.durationMin, 0);
   const avgMins =
-    monthWorkouts.length > 0 ? Math.round(totalMins / monthWorkouts.length) : 0;
+    scopedMonthWorkouts.length > 0
+      ? Math.round(totalMins / scopedMonthWorkouts.length)
+      : 0;
 
   return (
     <div className="space-y-4">
       <ModuleHeader
-        eyebrow="Body & Flow"
-        title="Workout Logger"
-        subtitle={`Focused cleanly on Calisthenics & Yoga. Viewing ${formatMonthKeyLabel(selectedMonth)}.`}
+        eyebrow={practiceMode === 'yoga' ? 'Yoga & Breath' : practiceMode === 'calisthenics' ? 'Body & Strength' : 'Body & Flow'}
+        title={practiceMode === 'yoga' ? 'Yoga Logger' : 'Workout Logger'}
+        subtitle={
+          practiceMode === 'yoga'
+            ? `Yoga & mobility practice. Viewing ${formatMonthKeyLabel(selectedMonth)}.`
+            : practiceMode === 'calisthenics'
+              ? `Calisthenics training & progression. Viewing ${formatMonthKeyLabel(selectedMonth)}.`
+              : `Focused cleanly on Calisthenics & Yoga. Viewing ${formatMonthKeyLabel(selectedMonth)}.`
+        }
         actions={
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <div className="grid grid-cols-2 sm:flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSkillTreesOpen(true)}
-                className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
-              >
-                Skill Trees
-              </button>
-              <button
-                type="button"
-                onClick={() => setYogaFlowOpen(true)}
-                className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
-              >
-                Yoga Flow
-              </button>
+              {practiceMode !== 'yoga' && (
+                <button
+                  type="button"
+                  onClick={() => setSkillTreesOpen(true)}
+                  className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
+                >
+                  Skill Trees
+                </button>
+              )}
+              {practiceMode !== 'calisthenics' && (
+                <button
+                  type="button"
+                  onClick={() => setYogaFlowOpen(true)}
+                  className="neu-btn min-h-[40px] px-3 rounded-xl text-xs font-semibold text-zeqon-ink"
+                >
+                  Yoga Flow
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -498,6 +529,7 @@ export const WorkoutsModule: React.FC = () => {
       {/* Flexible Weekly Plan / Split Scheduler */}
       <WeeklyPlanCard
         templates={templates}
+        practice={practiceMode}
         onStartLive={(tpl) => {
           setActiveWorkoutTemplate(tpl ?? null);
           setSeedExercise(null);
@@ -506,7 +538,7 @@ export const WorkoutsModule: React.FC = () => {
         onStartYogaFlow={() => setYogaFlowOpen(true)}
         onLogCardio={(label) => {
           setEditingId(null);
-          setCategory('calisthenics');
+          setCategory(defaultCategory);
           setTitle(label);
           setDurationMin(30);
           setIntensity('moderate');
@@ -550,27 +582,41 @@ export const WorkoutsModule: React.FC = () => {
             workouts={state.workouts}
             selectedDate={selectedDateFilter}
             onSelectDate={handleSelectCalendarDate}
+            practice={practiceMode}
           />
         </div>
 
         <div className="md:col-span-7 flex flex-col gap-3.5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="neu-card rounded-2xl p-3.5 flex flex-col justify-between">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-                Calisthenics
-              </p>
-              <p className="font-semibold tracking-tight text-2xl text-zeqon-ink mt-1 tabular-nums">
-                {caliCount}
-              </p>
-            </div>
-            <div className="neu-card rounded-2xl p-3.5 flex flex-col justify-between">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-                Yoga &amp; Flow
-              </p>
-              <p className="font-semibold tracking-tight text-2xl text-zeqon-ink mt-1 tabular-nums">
-                {yogaCount}
-              </p>
-            </div>
+          <div className={`grid grid-cols-2 ${practiceMode === 'both' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
+            {practiceMode === 'both' ? (
+              <>
+                <div className="neu-card rounded-2xl p-3.5 flex flex-col justify-between">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Calisthenics
+                  </p>
+                  <p className="font-semibold tracking-tight text-2xl text-zeqon-ink mt-1 tabular-nums">
+                    {caliCount}
+                  </p>
+                </div>
+                <div className="neu-card rounded-2xl p-3.5 flex flex-col justify-between">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                    Yoga &amp; Flow
+                  </p>
+                  <p className="font-semibold tracking-tight text-2xl text-zeqon-ink mt-1 tabular-nums">
+                    {yogaCount}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="neu-card rounded-2xl p-3.5 flex flex-col justify-between">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                  {practiceMode === 'yoga' ? 'Yoga Sessions' : 'Sessions'}
+                </p>
+                <p className="font-semibold tracking-tight text-2xl text-zeqon-ink mt-1 tabular-nums">
+                  {scopedMonthWorkouts.length}
+                </p>
+              </div>
+            )}
             <div className="neu-card rounded-2xl p-3.5 flex flex-col justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
                 Total Time
@@ -662,6 +708,7 @@ export const WorkoutsModule: React.FC = () => {
             pillarList={pillarList}
             allWorkouts={state.workouts}
             templates={templates}
+            practice={practiceMode}
             onTitleChange={setTitle}
             onCategoryChange={handleCategoryChange}
             onPillarChange={setPillar}
@@ -688,22 +735,24 @@ export const WorkoutsModule: React.FC = () => {
             <h3 className="font-semibold tracking-tight text-lg text-zeqon-ink">
               Logbook
             </h3>
-            <div className="neu-inset rounded-xl p-1 flex gap-1">
-              {(['all', 'calisthenics', 'yoga'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setCategoryFilter(tab)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold capitalize ${
-                    categoryFilter === tab
-                      ? 'neu-card text-zeqon-accent'
-                      : 'text-zeqon-muted'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
+            {practiceMode === 'both' && (
+              <div className="neu-inset rounded-xl p-1 flex gap-1">
+                {(['all', 'calisthenics', 'yoga'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setCategoryFilter(tab)}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-semibold capitalize ${
+                      categoryFilter === tab
+                        ? 'neu-card text-zeqon-accent'
+                        : 'text-zeqon-muted'
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {visibleWorkouts.length === 0 && (
@@ -714,7 +763,11 @@ export const WorkoutsModule: React.FC = () => {
               <p className="text-xs text-zeqon-muted">
                 {selectedDateFilter
                   ? 'Use the form on the left (already set to this date) to backfill it.'
-                  : 'Log your first Calisthenics or Yoga session using the panel on the left.'}
+                  : practiceMode === 'yoga'
+                    ? 'Log your first Yoga session or start a Guided Flow.'
+                    : practiceMode === 'calisthenics'
+                      ? 'Log your first Calisthenics session using the panel on the left.'
+                      : 'Log your first Calisthenics or Yoga session using the panel on the left.'}
               </p>
             </div>
           )}
@@ -741,6 +794,7 @@ export const WorkoutsModule: React.FC = () => {
         allWorkouts={state.workouts}
         pillarList={pillarList}
         defaultPillar={resolveDefaultPillar(defaultCategory)}
+        practice={practiceMode}
         weekStreak={weekStreak}
         onClose={() => {
           setActiveWorkoutOpen(false);

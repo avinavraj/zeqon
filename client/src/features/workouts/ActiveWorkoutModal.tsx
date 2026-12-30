@@ -99,6 +99,7 @@ export const ActiveWorkoutModal: React.FC<{
   allWorkouts: WorkoutSession[];
   pillarList: PillarMeta[];
   defaultPillar: LifePillar;
+  practice?: 'both' | 'calisthenics' | 'yoga';
   weekStreak?: number;
   onClose: () => void;
   onComplete: (
@@ -112,14 +113,19 @@ export const ActiveWorkoutModal: React.FC<{
   allWorkouts,
   pillarList,
   defaultPillar,
+  practice = 'both',
   weekStreak = 0,
   onClose,
   onComplete,
 }) => {
+  const defaultCat: WorkoutSession['category'] =
+    practice === 'yoga' ? 'yoga' : 'calisthenics';
+  const defaultSessionTitle =
+    defaultCat === 'yoga' ? 'Yoga Session' : 'Calisthenics Session';
   const [phase, setPhase] = useState<'active' | 'summary'>('active');
-  const [title, setTitle] = useState('Calisthenics Session');
+  const [title, setTitle] = useState(defaultSessionTitle);
   const [category, setCategory] =
-    useState<WorkoutSession['category']>('calisthenics');
+    useState<WorkoutSession['category']>(defaultCat);
   const [pillar, setPillar] = useState<LifePillar>(defaultPillar);
   const [intensity, setIntensity] =
     useState<WorkoutSession['intensity']>('high');
@@ -336,13 +342,13 @@ export const ActiveWorkoutModal: React.FC<{
     setStartedAt(Date.now());
     setElapsedSec(0);
     setNotes('');
-    setTitle('Calisthenics Session');
-    setCategory('calisthenics');
+    setTitle(defaultSessionTitle);
+    setCategory(defaultCat);
     setPillar(defaultPillar);
     setIntensity('high');
     setExercises([]);
     setShowRpe(false);
-  }, [open, initialTemplate, seedExercise, defaultPillar]);
+  }, [open, initialTemplate, seedExercise, defaultPillar, defaultCat, defaultSessionTitle]);
 
   // Persist active draft so switching mobile apps never loses sets
   useEffect(() => {
@@ -777,22 +783,24 @@ export const ActiveWorkoutModal: React.FC<{
                   >
                     RPE
                   </button>
-                  <div className="neu-inset rounded-xl p-0.5 flex gap-0.5">
-                    {(['calisthenics', 'yoga'] as const).map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setCategory(cat)}
-                        className={`min-h-[32px] px-3 rounded-lg text-[11px] font-semibold capitalize ${
-                          category === cat
-                            ? 'neu-card text-zeqon-ink'
-                            : 'text-zeqon-muted'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
+                  {practice === 'both' && (
+                    <div className="neu-inset rounded-xl p-0.5 flex gap-0.5">
+                      {(['calisthenics', 'yoga'] as const).map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setCategory(cat)}
+                          className={`min-h-[32px] px-3 rounded-lg text-[11px] font-semibold capitalize ${
+                            category === cat
+                              ? 'neu-card text-zeqon-ink'
+                              : 'text-zeqon-muted'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -113,31 +113,36 @@ export const CommandPalette: React.FC<{
       onClose();
     };
 
-    list.push(
-      {
-        id: 'act-workout-live',
-        group: 'Actions',
-        label: 'Start Live Workout',
-        hint: 'Workouts',
-        icon: 'activity',
-        run: () => runWorkoutAction({ type: 'workout:live' }),
-      },
-      {
+    const practiceMode = state.settings.primaryPractice ?? 'both';
+    list.push({
+      id: 'act-workout-live',
+      group: 'Actions',
+      label: practiceMode === 'yoga' ? 'Start Live Yoga Session' : 'Start Live Workout',
+      hint: practiceMode === 'yoga' ? 'Yoga' : 'Workouts',
+      icon: 'activity',
+      run: () => runWorkoutAction({ type: 'workout:live' }),
+    });
+    if (practiceMode !== 'calisthenics') {
+      list.push({
         id: 'act-yoga-flow',
         group: 'Actions',
         label: 'Start Guided Yoga / Mobility Flow',
         hint: 'Flow Timer',
         icon: 'clock',
         run: () => runWorkoutAction({ type: 'workout:yoga-flow' }),
-      },
-      {
+      });
+    }
+    if (practiceMode !== 'yoga') {
+      list.push({
         id: 'act-skill-trees',
         group: 'Actions',
         label: 'Open Calisthenics Skill Trees',
         hint: 'Progressions',
         icon: 'compass',
         run: () => runWorkoutAction({ type: 'workout:skill-trees' }),
-      },
+      });
+    }
+    list.push(
       {
         id: 'act-ex-library',
         group: 'Actions',
@@ -206,7 +211,7 @@ export const CommandPalette: React.FC<{
         item.label.toLowerCase().includes(q) ||
         (item.hint?.toLowerCase().includes(q) ?? false)
     );
-  }, [query, state.habits, state.todos, state.settings.theme, pillars, onNavigate, onClose, onOpenFocus, toggleHabitToday, toggleTodo, updateSettings]);
+  }, [query, state.habits, state.todos, state.settings.theme, state.settings.primaryPractice, pillars, onNavigate, onClose, onOpenFocus, toggleHabitToday, toggleTodo, updateSettings]);
 
   useEffect(() => {
     if (selectedIdx >= items.length) {

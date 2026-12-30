@@ -73,7 +73,8 @@ export const WorkoutStreakCalendar: React.FC<{
   workouts: WorkoutSession[];
   selectedDate: string | null;
   onSelectDate: (dateKey: string) => void;
-}> = ({ monthKey, workouts, selectedDate, onSelectDate }) => {
+  practice?: 'both' | 'calisthenics' | 'yoga';
+}> = ({ monthKey, workouts, selectedDate, onSelectDate, practice = 'both' }) => {
   const { weekStreak, totalActivities, rows } = useMemo(
     () => buildWorkoutStreakCalendar(monthKey, workouts),
     [monthKey, workouts]
@@ -95,18 +96,22 @@ export const WorkoutStreakCalendar: React.FC<{
             {formatMonthKeyLabel(monthKey)}
           </h2>
           <div className="flex items-center gap-2.5 text-[10.5px] font-medium text-zeqon-muted">
-            <span className="inline-flex items-center gap-1" title="Calisthenics">
-              <span className="w-5 h-5 rounded-full bg-[#f4f6f8] text-[#111316] inline-flex items-center justify-center border border-black/10">
-                <StrengthIcon size={11} />
+            {practice !== 'yoga' && (
+              <span className="inline-flex items-center gap-1" title="Calisthenics">
+                <span className="w-5 h-5 rounded-full bg-[#f4f6f8] text-[#111316] inline-flex items-center justify-center border border-black/10">
+                  <StrengthIcon size={11} />
+                </span>
+                Cali
               </span>
-              Cali
-            </span>
-            <span className="inline-flex items-center gap-1" title="Yoga">
-              <span className="w-5 h-5 rounded-full bg-zeqon-accent text-[#0d1214] inline-flex items-center justify-center">
-                <YogaIcon size={11} />
+            )}
+            {practice !== 'calisthenics' && (
+              <span className="inline-flex items-center gap-1" title="Yoga">
+                <span className="w-5 h-5 rounded-full bg-zeqon-accent text-[#0d1214] inline-flex items-center justify-center">
+                  <YogaIcon size={11} />
+                </span>
+                Yoga
               </span>
-              Yoga
-            </span>
+            )}
           </div>
         </div>
 

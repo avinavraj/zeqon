@@ -24,6 +24,7 @@ const PLAN_TYPE_ORDER: DayPlanType[] = [
 export const WeeklyPlanCard: React.FC<{
   templates?: WorkoutTemplate[];
   compact?: boolean;
+  practice?: 'both' | 'calisthenics' | 'yoga';
   onStartLive?: (tpl?: WorkoutTemplate | null) => void;
   onStartYogaFlow?: () => void;
   onLogCardio?: (label: string) => void;
@@ -31,11 +32,17 @@ export const WeeklyPlanCard: React.FC<{
 }> = ({
   templates = [],
   compact = false,
+  practice = 'both',
   onStartLive,
   onStartYogaFlow,
   onLogCardio,
   onOpenWorkouts,
 }) => {
+  const allowedPlanTypes = PLAN_TYPE_ORDER.filter((t) => {
+    if (practice === 'calisthenics' && t === 'yoga') return false;
+    if (practice === 'yoga' && t === 'calisthenics') return false;
+    return true;
+  });
   const [plan, setPlan] = useState<WeeklyPlanMap>(() => readWeeklyPlan());
   const [editing, setEditing] = useState(false);
 
@@ -70,8 +77,12 @@ export const WeeklyPlanCard: React.FC<{
       return;
     }
     if (todayEntry.type === 'yoga' || todayEntry.type === 'recovery') {
-      if (onStartYogaFlow) {
+      if (practice !== 'calisthenics' && onStartYogaFlow) {
         onStartYogaFlow();
+        return;
+      }
+      if (onStartLive) {
+        onStartLive(null);
         return;
       }
     }
@@ -90,11 +101,12 @@ export const WeeklyPlanCard: React.FC<{
 
   const primaryLabel = linkedTemplate
     ? `Start ${linkedTemplate.name.slice(0, 18)}`
-    : todayEntry.type === 'yoga' || todayEntry.type === 'recovery'
+    : todayEntry.type === 'yoga' ||
+        (todayEntry.type === 'recovery' && practice !== 'calisthenics')
       ? 'Start Flow'
       : todayEntry.type === 'cardio'
         ? 'Log Cardio'
-        : todayEntry.type === 'calisthenics'
+        : todayEntry.type === 'calisthenics' || todayEntry.type === 'recovery'
           ? 'Start Live'
           : null;
 
@@ -206,7 +218,11 @@ export const WeeklyPlanCard: React.FC<{
       {!compact && editing && (
         <div className="space-y-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.06]">
           <p className="text-[10.5px] text-zeqon-subtle">
-            Customize your own rhythm — pair days with a saved routine, Yoga/Mobility, Cardio/Walk, Active Recovery, or Rest.
+            {practice === 'yoga'
+              ? 'Customize your own rhythm — pair days with a saved Yoga routine, Cardio/Walk, Active Recovery, or Rest.'
+              : practice === 'calisthenics'
+                ? 'Customize your own rhythm — pair days with a saved Calisthenics routine, Cardio/Walk, Active Recovery, or Rest.'
+                : 'Customize your own rhythm — pair days with a saved routine, Yoga/Mobility, Cardio/Walk, Active Recovery, or Rest.'}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
             {WEEKDAY_LABELS.map((d) => {
@@ -248,7 +264,7 @@ export const WeeklyPlanCard: React.FC<{
                     }
                     className="w-full neu-card rounded-lg px-2 py-1 text-[11px] font-medium text-zeqon-ink outline-none"
                   >
-                    {PLAN_TYPE_ORDER.map((t) => (
+                    {allowedPlanTypes.map((t) => (
                       <option key={t} value={t}>
                         {DAY_PLAN_META[t].label}
                       </option>
