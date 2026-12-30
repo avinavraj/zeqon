@@ -2,82 +2,31 @@ import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import type { WorkoutSession } from '../../types/zeqon';
-
-interface SkillNode {
-  name: string;
-  query: string;
-  target: string;
-  unit: 'reps' | 'sec';
-}
-
-interface SkillTrack {
-  id: string;
-  title: string;
-  subtitle: string;
-  nodes: SkillNode[];
-}
-
-const SKILL_TRACKS: SkillTrack[] = [
-  {
-    id: 'pull',
-    title: 'Pull-up Mastery',
-    subtitle: 'Vertical pulling strength progression',
-    nodes: [
-      { name: 'Dead Hang', query: 'dead hang', target: '45s hold', unit: 'sec' },
-      { name: 'Scapular Pull-up', query: 'scapular pull', target: '3×10 reps', unit: 'reps' },
-      { name: 'Australian Pull-up', query: 'inverted row', target: '3×12 reps', unit: 'reps' },
-      { name: 'Negative Pull-up', query: 'negative pull', target: '3×5 slow', unit: 'reps' },
-      { name: 'Pull-up', query: 'pull-up', target: '3×8 reps', unit: 'reps' },
-      { name: 'Archer Pull-up', query: 'archer pull', target: '3×4 / side', unit: 'reps' },
-      { name: 'Muscle-up', query: 'muscle-up', target: '1+ clean rep', unit: 'reps' },
-    ],
-  },
-  {
-    id: 'push',
-    title: 'Push & Dip Track',
-    subtitle: 'Pressing control from floor to overhead',
-    nodes: [
-      { name: 'Incline Push-up', query: 'incline push', target: '3×15 reps', unit: 'reps' },
-      { name: 'Push-up', query: 'push-up', target: '3×15 reps', unit: 'reps' },
-      { name: 'Diamond Push-up', query: 'diamond push', target: '3×10 reps', unit: 'reps' },
-      { name: 'Dip', query: 'dip', target: '3×10 reps', unit: 'reps' },
-      { name: 'Archer Push-up', query: 'archer push', target: '3×6 / side', unit: 'reps' },
-      { name: 'Pike Push-up', query: 'pike push', target: '3×8 reps', unit: 'reps' },
-      { name: 'Handstand Push-up', query: 'handstand push', target: '1+ strict rep', unit: 'reps' },
-    ],
-  },
-  {
-    id: 'core',
-    title: 'Core & Compression',
-    subtitle: 'Anti-extension & strict midline stability',
-    nodes: [
-      { name: 'Dead Bug', query: 'dead bug', target: '3×12 reps', unit: 'reps' },
-      { name: 'Hollow Body Hold', query: 'hollow body', target: '3×30s hold', unit: 'sec' },
-      { name: 'Plank', query: 'plank', target: '60s hold', unit: 'sec' },
-      { name: 'Tuck L-Sit', query: 'tuck l-sit', target: '3×15s hold', unit: 'sec' },
-      { name: 'L-Sit Hold', query: 'l-sit', target: '20s hold', unit: 'sec' },
-      { name: 'Hanging Leg Raise', query: 'hanging leg raise', target: '3×10 reps', unit: 'reps' },
-      { name: 'Dragon Flag', query: 'dragon flag', target: '3×5 reps', unit: 'reps' },
-    ],
-  },
-  {
-    id: 'static',
-    title: 'Handstand & Levers',
-    subtitle: 'Balance and isometric gymnastics holds',
-    nodes: [
-      { name: 'Wall Plank', query: 'wall plank', target: '30s hold', unit: 'sec' },
-      { name: 'Crow Pose', query: 'crow pose', target: '20s hold', unit: 'sec' },
-      { name: 'Handstand Hold', query: 'handstand', target: '30s hold', unit: 'sec' },
-      { name: 'Tuck Front Lever', query: 'front lever', target: '15s hold', unit: 'sec' },
-      { name: 'Front Lever', query: 'front lever', target: '10s hold', unit: 'sec' },
-      { name: 'Tuck Planche', query: 'planche', target: '15s hold', unit: 'sec' },
-    ],
-  },
-];
+import {
+  SKILL_TRACKS,
+  TOTAL_SKILL_NODES,
+  type SkillNode,
+  type SkillTier,
+} from './skillTreesData';
 
 function normalizeName(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
+
+const TIER_FILTERS: ReadonlyArray<{ id: 'all' | SkillTier; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'beginner', label: 'Beginner' },
+  { id: 'intermediate', label: 'Interm.' },
+  { id: 'advanced', label: 'Advanced' },
+  { id: 'elite', label: 'Elite' },
+];
+
+const TIER_BADGE: Record<SkillTier, string> = {
+  beginner: 'text-zeqon-accent bg-zeqon-accent/10',
+  intermediate: 'text-sky-400 bg-sky-400/10',
+  advanced: 'text-amber-400 bg-amber-400/10',
+  elite: 'text-purple-400 bg-purple-400/10',
+};
 
 export const SkillTreesDrawer: React.FC<{
   open: boolean;
@@ -86,10 +35,14 @@ export const SkillTreesDrawer: React.FC<{
   onInspectSkill: (query: string) => void;
   onLogSkill?: (name: string, unit: 'reps' | 'sec') => void;
 }> = ({ open, workouts, onClose, onInspectSkill, onLogSkill }) => {
-  const [trackId, setTrackId] = useState<string>('pull');
+  const [trackId, setTrackId] = useState<string>('planche');
+  const [tierFilter, setTierFilter] = useState<'all' | SkillTier>('all');
 
   const bestByName = useMemo(() => {
-    const map = new Map<string, { value: number; unit: string; weightKg?: number }>();
+    const map = new Map<
+      string,
+      { value: number; unit: string; weightKg?: number }
+    >();
     for (const wo of workouts) {
       for (const ex of wo.exercises) {
         const key = normalizeName(ex.name);
@@ -116,21 +69,44 @@ export const SkillTreesDrawer: React.FC<{
     return map;
   }, [workouts]);
 
+  const getNodeBest = useMemo(
+    () => (node: SkillNode) => {
+      const candidates = [node.name, ...(node.aliases ?? [])].map(normalizeName);
+      for (const key of candidates) {
+        const hit = bestByName.get(key);
+        if (hit) return hit;
+      }
+      return null;
+    },
+    [bestByName]
+  );
+
+  const overallStats = useMemo(() => {
+    let mastered = 0;
+    let started = 0;
+    for (const t of SKILL_TRACKS) {
+      for (const n of t.nodes) {
+        const best = getNodeBest(n);
+        if (!best) continue;
+        started += 1;
+        if (best.value >= n.targetValue) mastered += 1;
+      }
+    }
+    return { mastered, started };
+  }, [getNodeBest]);
+
   if (!open) return null;
 
   const track = SKILL_TRACKS.find((t) => t.id === trackId) ?? SKILL_TRACKS[0];
-
-  const getNodeBest = (node: SkillNode) => {
-    const exact = bestByName.get(normalizeName(node.name));
-    if (exact) return exact;
-    const nKey = normalizeName(node.name);
-    for (const [loggedKey, val] of bestByName.entries()) {
-      if (loggedKey === nKey) return val;
-    }
-    return null;
-  };
-
-  const unlockedCount = track.nodes.filter((n) => Boolean(getNodeBest(n))).length;
+  const visibleNodes =
+    tierFilter === 'all'
+      ? track.nodes
+      : track.nodes.filter((n) => n.tier === tierFilter);
+  const trackMastered = track.nodes.filter((n) => {
+    const b = getNodeBest(n);
+    return b && b.value >= n.targetValue;
+  }).length;
+  const trackLogged = track.nodes.filter((n) => Boolean(getNodeBest(n))).length;
 
   return createPortal(
     <div className="fixed inset-0 h-[100dvh] z-[115] flex justify-end">
@@ -144,26 +120,27 @@ export const SkillTreesDrawer: React.FC<{
           className="px-4 sm:px-5 pb-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-3 flex-shrink-0"
           style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
         >
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
-              Calisthenics Progressions
+              {SKILL_TRACKS.length} Tracks · {TOTAL_SKILL_NODES} Skills ·{' '}
+              {overallStats.mastered} Mastered
             </p>
             <h2 className="text-base font-semibold text-zeqon-ink">
-              Skill Trees
+              Calisthenics Skill Trees
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-xl neu-btn flex items-center justify-center text-zeqon-muted hover:text-zeqon-ink"
+            className="w-9 h-9 rounded-xl neu-btn flex items-center justify-center text-zeqon-muted hover:text-zeqon-ink flex-shrink-0"
             aria-label="Close skill trees"
           >
             <GlossIcon name="close" size={15} />
           </button>
         </div>
 
-        {/* Track selector tabs */}
-        <div className="px-4 sm:px-5 py-3 border-b border-black/[0.06] dark:border-white/[0.06] flex gap-1.5 overflow-x-auto flex-shrink-0">
+        {/* Track tabs (horizontal scroll on mobile) */}
+        <div className="px-4 sm:px-5 py-2.5 border-b border-black/[0.06] dark:border-white/[0.06] flex gap-1.5 overflow-x-auto flex-shrink-0">
           {SKILL_TRACKS.map((t) => {
             const active = t.id === track.id;
             return (
@@ -171,16 +148,34 @@ export const SkillTreesDrawer: React.FC<{
                 key={t.id}
                 type="button"
                 onClick={() => setTrackId(t.id)}
-                className={`min-h-[34px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[34px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-colors flex-shrink-0 ${
                   active
-                    ? 'neu-card text-zeqon-ink border border-black/[0.08] dark:border-white/[0.12]'
+                    ? 'neu-card text-zeqon-accent border border-zeqon-accent/35'
                     : 'text-zeqon-muted hover:text-zeqon-ink'
                 }`}
               >
-                {t.title.split(' ')[0]}
+                {t.shortLabel}
               </button>
             );
           })}
+        </div>
+
+        {/* Tier filter pills */}
+        <div className="px-4 sm:px-5 py-2 border-b border-black/[0.05] dark:border-white/[0.05] flex items-center gap-1 overflow-x-auto flex-shrink-0">
+          {TIER_FILTERS.map((tf) => (
+            <button
+              key={tf.id}
+              type="button"
+              onClick={() => setTierFilter(tf.id)}
+              className={`min-h-[28px] px-2.5 rounded-lg text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
+                tierFilter === tf.id
+                  ? 'bg-black/[0.08] dark:bg-white/[0.11] text-zeqon-ink'
+                  : 'text-zeqon-subtle hover:text-zeqon-ink'
+              }`}
+            >
+              {tf.label}
+            </button>
+          ))}
         </div>
 
         {/* Progression timeline */}
@@ -195,70 +190,108 @@ export const SkillTreesDrawer: React.FC<{
               </h3>
               <p className="text-[11px] text-zeqon-muted">{track.subtitle}</p>
             </div>
-            <span className="text-[11px] font-semibold text-zeqon-accent tabular-nums">
-              {unlockedCount}/{track.nodes.length} logged
+            <span className="text-[10.5px] font-semibold text-zeqon-accent tabular-nums flex-shrink-0">
+              {trackMastered}/{track.nodes.length} mastered
+              {trackLogged > trackMastered
+                ? ` · ${trackLogged - trackMastered} active`
+                : ''}
             </span>
           </div>
 
-          <div className="relative pl-5 space-y-2.5">
-            <div className="absolute left-[7px] top-3 bottom-3 w-px bg-black/[0.1] dark:bg-white/[0.12]" />
-            {track.nodes.map((node, idx) => {
-              const best = getNodeBest(node);
-              return (
-                <div
-                  key={node.name}
-                  className="relative neu-card rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3"
-                >
-                  <span
-                    className={`absolute -left-[19px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 ${
-                      best
-                        ? 'bg-zeqon-accent border-zeqon-base'
-                        : 'bg-zeqon-base border-black/20 dark:border-white/25'
+          {visibleNodes.length === 0 ? (
+            <div className="neu-inset rounded-2xl p-6 text-center text-xs text-zeqon-muted">
+              No {tierFilter} skills in {track.title}. Try switching tier to{' '}
+              <button
+                type="button"
+                onClick={() => setTierFilter('all')}
+                className="font-semibold text-zeqon-accent underline"
+              >
+                All
+              </button>
+              .
+            </div>
+          ) : (
+            <div className="relative pl-5 space-y-2.5">
+              <div className="absolute left-[7px] top-3 bottom-3 w-px bg-black/[0.1] dark:bg-white/[0.12]" />
+              {visibleNodes.map((node, idx) => {
+                const best = getNodeBest(node);
+                const mastered = Boolean(best && best.value >= node.targetValue);
+                return (
+                  <div
+                    key={node.name}
+                    className={`relative neu-card rounded-2xl px-3.5 py-3 flex items-start justify-between gap-3 ${
+                      mastered ? 'border border-zeqon-accent/30' : ''
                     }`}
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-semibold text-zeqon-subtle tabular-nums">
-                        {idx + 1}
-                      </span>
-                      <p className="text-xs sm:text-[13px] font-semibold text-zeqon-ink truncate">
-                        {node.name}
-                      </p>
-                      {best && (
-                        <span className="px-1.5 py-0.5 rounded bg-zeqon-accent/15 text-zeqon-accent text-[9.5px] font-semibold tabular-nums flex-shrink-0">
-                          Best {best.value}
-                          {best.unit === 'reps' ? ' reps' : best.unit}
-                          {best.weightKg ? ` +${best.weightKg}kg` : ''}
+                  >
+                    <span
+                      className={`absolute -left-[19px] top-5 w-3 h-3 rounded-full border-2 ${
+                        mastered
+                          ? 'bg-zeqon-accent border-zeqon-base'
+                          : best
+                            ? 'bg-amber-400 border-zeqon-base'
+                            : 'bg-zeqon-base border-black/20 dark:border-white/25'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-semibold text-zeqon-subtle tabular-nums">
+                          {idx + 1}
                         </span>
+                        <p className="text-xs sm:text-[13px] font-semibold text-zeqon-ink">
+                          {node.name}
+                        </p>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider ${TIER_BADGE[node.tier]}`}
+                        >
+                          {node.tier}
+                        </span>
+                        {best && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold tabular-nums ${
+                              mastered
+                                ? 'bg-zeqon-accent/20 text-zeqon-accent'
+                                : 'bg-amber-500/15 text-amber-400'
+                            }`}
+                          >
+                            {mastered ? '✓ ' : ''}Best {best.value}
+                            {best.unit === 'reps' ? ' reps' : best.unit}
+                            {best.weightKg ? ` +${best.weightKg}kg` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10.5px] text-zeqon-subtle">
+                        Goal: <span className="text-zeqon-muted font-medium">{node.target}</span>
+                      </p>
+                      {node.cue && (
+                        <p className="text-[10.5px] text-zeqon-subtle/90 leading-snug">
+                          {node.cue}
+                        </p>
                       )}
                     </div>
-                    <p className="text-[10.5px] text-zeqon-subtle mt-0.5">
-                      Goal: {node.target}
-                    </p>
-                  </div>
 
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onInspectSkill(node.query)}
-                      className="min-h-[32px] px-2.5 rounded-lg neu-btn text-[10.5px] font-semibold text-zeqon-ink"
-                    >
-                      Guide
-                    </button>
-                    {onLogSkill && (
+                    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 flex-shrink-0">
                       <button
                         type="button"
-                        onClick={() => onLogSkill(node.name, node.unit)}
-                        className="min-h-[32px] px-2.5 rounded-lg neu-inset text-[10.5px] font-semibold text-zeqon-accent"
+                        onClick={() => onInspectSkill(node.query)}
+                        className="min-h-[30px] px-2.5 rounded-lg neu-btn text-[10.5px] font-semibold text-zeqon-ink"
                       >
-                        + Log
+                        Guide
                       </button>
-                    )}
+                      {onLogSkill && (
+                        <button
+                          type="button"
+                          onClick={() => onLogSkill(node.name, node.unit)}
+                          className="min-h-[30px] px-2.5 rounded-lg neu-inset text-[10.5px] font-semibold text-zeqon-accent"
+                        >
+                          + Log
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>,
