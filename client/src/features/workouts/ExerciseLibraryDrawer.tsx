@@ -294,7 +294,10 @@ export const ExerciseLibraryDrawer: React.FC<{
             <div className="flex-1 min-w-[180px] min-h-[40px] neu-inset rounded-xl px-3 flex items-center gap-2">
               <GlossIcon name="search" size={14} className="text-zeqon-subtle flex-shrink-0" />
               <input
+                id="library-search"
+                name="librarySearch"
                 type="text"
+                aria-label="Search exercises"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search exercises..."
@@ -336,6 +339,8 @@ export const ExerciseLibraryDrawer: React.FC<{
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <select
+              id="library-muscle-filter"
+              name="muscleFilter"
               aria-label="Filter by body part"
               value={muscleFilter}
               onChange={(e) => setMuscleFilter(e.target.value)}
@@ -349,6 +354,8 @@ export const ExerciseLibraryDrawer: React.FC<{
               ))}
             </select>
             <select
+              id="library-difficulty-filter"
+              name="difficultyFilter"
               aria-label="Filter by difficulty"
               value={difficultyFilter}
               onChange={(e) => setDifficultyFilter(e.target.value)}

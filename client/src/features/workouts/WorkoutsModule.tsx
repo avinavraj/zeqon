@@ -27,6 +27,7 @@ import { WorkoutLogCard } from './WorkoutLogCard';
 import { WorkoutProgressPanel } from './WorkoutProgressPanel';
 import { WorkoutStreakCalendar } from './WorkoutStreakCalendar';
 import { WorkoutSummaryShareModal } from './WorkoutSummaryShareModal';
+import { WeeklyMuscleBalance } from './WeeklyMuscleBalance';
 import { buildWorkoutStreakCalendar } from './workoutUtils';
 
 function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
@@ -525,6 +526,9 @@ export const WorkoutsModule: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Weekly Muscle Balance Strip (last 7 days via RepDB metadata) */}
+      <WeeklyMuscleBalance workouts={state.workouts} />
 
       {/* Bottom Action Bento: Sticky Logger + Logbook */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">

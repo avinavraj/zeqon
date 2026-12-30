@@ -52,11 +52,13 @@ export const RestTimerBar: React.FC<{
   autoStartEnabled?: boolean;
   onToggleAutoStart?: () => void;
   supersetHint?: string | null;
+  autoStartDurationSec?: number | null;
 }> = ({
   autoStartSignal = 0,
   autoStartEnabled = false,
   onToggleAutoStart,
   supersetHint = null,
+  autoStartDurationSec = null,
 }) => {
   const [durationSec, setDurationSec] = useState<number>(60);
   const [remainingSec, setRemainingSec] = useState<number>(0);
@@ -65,6 +67,7 @@ export const RestTimerBar: React.FC<{
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
   const endAtRef = useRef<number | null>(null);
+  const lastSignalRef = useRef<number>(autoStartSignal);
 
   const beginCountdown = (sec: number) => {
     const safeSec = Math.max(1, Math.round(sec));
@@ -74,10 +77,16 @@ export const RestTimerBar: React.FC<{
   };
 
   useEffect(() => {
+    if (autoStartSignal === lastSignalRef.current) return;
+    lastSignalRef.current = autoStartSignal;
     if (autoStartSignal > 0 && autoStartEnabled) {
-      beginCountdown(durationSec);
+      const target =
+        autoStartDurationSec && autoStartDurationSec > 0
+          ? autoStartDurationSec
+          : durationSec;
+      beginCountdown(target);
     }
-  }, [autoStartSignal, autoStartEnabled, durationSec]);
+  }, [autoStartSignal, autoStartEnabled, durationSec, autoStartDurationSec]);
 
   useEffect(() => {
     if (!running || endAtRef.current === null) return;

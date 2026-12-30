@@ -12,6 +12,12 @@ import type {
   WorkoutTemplate,
 } from '../../types/zeqon';
 import { ExerciseLibraryDrawer } from './ExerciseLibraryDrawer';
+import {
+  getExercisePref,
+  REST_PREF_OPTIONS,
+  setExercisePref,
+  type ExercisePref,
+} from './exercisePrefs';
 import { RestTimerBar } from './RestTimerBar';
 import {
   suggestDefaultUnit,
@@ -122,6 +128,10 @@ export const ActiveWorkoutModal: React.FC<{
   const [startedAt, setStartedAt] = useState<number>(() => Date.now());
   const [elapsedSec, setElapsedSec] = useState(0);
   const [restSignal, setRestSignal] = useState(0);
+  const [restOverrideSec, setRestOverrideSec] = useState<number | null>(null);
+  const [prefsVersion, setPrefsVersion] = useState(0);
+  const [editingCueKey, setEditingCueKey] = useState<string | null>(null);
+  const [cueDraft, setCueDraft] = useState('');
   const [autoRest, setAutoRest] = useState(true);
   const [showRpe, setShowRpe] = useState(false);
   const [supersetHint, setSupersetHint] = useState<string | null>(null);
@@ -426,6 +436,8 @@ export const ActiveWorkoutModal: React.FC<{
         );
       } else {
         setSupersetHint(null);
+        const pref = currentEx ? getExercisePref(currentEx.name) : {};
+        setRestOverrideSec(pref.restSec ?? null);
         setRestSignal((n) => n + 1);
       }
     }
@@ -438,6 +450,48 @@ export const ActiveWorkoutModal: React.FC<{
               sets: ex.sets.map((s, si) => (si === setIdx ? { ...s, ...patch } : s)),
             }
       )
+    );
+  };
+
+  const cycleRestPref = (exName: string) => {
+    const current = getExercisePref(exName).restSec;
+    const idx = current
+      ? REST_PREF_OPTIONS.indexOf(
+          current as (typeof REST_PREF_OPTIONS)[number]
+        )
+      : -1;
+    const next: ExercisePref['restSec'] =
+      idx === REST_PREF_OPTIONS.length - 1
+        ? undefined
+        : REST_PREF_OPTIONS[idx + 1];
+    setExercisePref(exName, { restSec: next });
+    setPrefsVersion((v) => v + 1);
+  };
+
+  const applyPrevToOpenSets = (
+    exIdx: number,
+    targetValue: number,
+    weightKg?: number
+  ) => {
+    setExercises((prev) =>
+      prev.map((ex, i) => {
+        if (i !== exIdx) return ex;
+        return {
+          ...ex,
+          sets: ex.sets.map((s) =>
+            s.completed
+              ? s
+              : {
+                  ...s,
+                  value: Math.max(1, targetValue),
+                  weightKg:
+                    typeof weightKg === 'number' && weightKg > 0
+                      ? weightKg
+                      : s.weightKg,
+                }
+          ),
+        };
+      })
     );
   };
 
@@ -684,7 +738,10 @@ export const ActiveWorkoutModal: React.FC<{
             <>
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <input
+                  id="live-workout-title"
+                  name="liveWorkoutTitle"
                   type="text"
+                  aria-label="Workout title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Workout title..."
@@ -727,6 +784,7 @@ export const ActiveWorkoutModal: React.FC<{
                 autoStartEnabled={autoRest}
                 onToggleAutoStart={() => setAutoRest((v) => !v)}
                 supersetHint={supersetHint}
+                autoStartDurationSec={restOverrideSec}
               />
 
               {exercises.length === 0 ? (
@@ -746,6 +804,8 @@ export const ActiveWorkoutModal: React.FC<{
                       ex.unit,
                       allWorkouts
                     );
+                    const pref =
+                      prefsVersion >= 0 ? getExercisePref(ex.name) : {};
                     let workingIdx = 0;
 
                     return (
@@ -784,6 +844,18 @@ export const ActiveWorkoutModal: React.FC<{
                           <div className="flex items-center gap-1.5 flex-shrink-0">
                             <button
                               type="button"
+                              onClick={() => cycleRestPref(ex.name)}
+                              title="Default rest timer for this movement"
+                              className={`min-h-[34px] px-2 rounded-lg text-[10.5px] font-semibold tabular-nums transition-colors ${
+                                pref.restSec
+                                  ? 'bg-zeqon-accent/15 text-zeqon-accent'
+                                  : 'neu-inset text-zeqon-subtle hover:text-zeqon-ink'
+                              }`}
+                            >
+                              {pref.restSec ? `${pref.restSec}s` : 'Rest'}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() =>
                                 setExercises((prev) =>
                                   prev.map((item, i) =>
@@ -808,6 +880,8 @@ export const ActiveWorkoutModal: React.FC<{
                               {ex.supersetGroup ? `SS ${ex.supersetGroup}` : 'SS'}
                             </button>
                             <select
+                              id={`live-ex-unit-${exIdx}`}
+                              name={`liveExUnit-${exIdx}`}
                               aria-label="Exercise unit"
                               value={ex.unit}
                               onChange={(e) => {
@@ -840,6 +914,95 @@ export const ActiveWorkoutModal: React.FC<{
                               <GlossIcon name="trash" size={15} />
                             </button>
                           </div>
+                        </div>
+
+                        {/* Pinned Cue & Progressive Overload Shortcuts */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          {editingCueKey === ex.key ? (
+                            <div className="flex-1 flex items-center gap-1.5 min-w-[200px]">
+                              <input
+                                id={`live-ex-cue-${exIdx}`}
+                                name={`liveExCue-${exIdx}`}
+                                type="text"
+                                maxLength={120}
+                                value={cueDraft}
+                                onChange={(e) => setCueDraft(e.target.value)}
+                                placeholder="Pinned cue (e.g. Ring notch 4, tuck chin)"
+                                className="flex-1 min-h-[32px] neu-inset rounded-lg px-2.5 text-[11px] text-zeqon-ink outline-none"
+                                autoFocus
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExercisePref(ex.name, { cue: cueDraft });
+                                  setPrefsVersion((v) => v + 1);
+                                  setEditingCueKey(null);
+                                }}
+                                className="min-h-[32px] px-2.5 rounded-lg bg-zeqon-accent/20 text-zeqon-accent text-[10.5px] font-semibold"
+                              >
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingCueKey(null)}
+                                className="min-h-[32px] px-2 rounded-lg text-[10.5px] text-zeqon-subtle"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCueDraft(pref.cue ?? '');
+                                setEditingCueKey(ex.key);
+                              }}
+                              className="text-left text-[10.5px] text-zeqon-subtle hover:text-zeqon-ink truncate max-w-full"
+                            >
+                              {pref.cue ? (
+                                <span>
+                                  <span className="font-semibold text-zeqon-muted">
+                                    Cue:
+                                  </span>{' '}
+                                  {pref.cue}
+                                </span>
+                              ) : (
+                                '+ Pin cue'
+                              )}
+                            </button>
+                          )}
+
+                          {last && editingCueKey !== ex.key && (
+                            <div className="flex items-center gap-1 flex-shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  applyPrevToOpenSets(
+                                    exIdx,
+                                    last.peakValue,
+                                    last.weightKg
+                                  )
+                                }
+                                className="min-h-[26px] px-2 rounded-md neu-inset text-[10px] font-semibold text-zeqon-muted hover:text-zeqon-ink tabular-nums"
+                              >
+                                Match {last.peakValue}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  applyPrevToOpenSets(
+                                    exIdx,
+                                    last.peakValue +
+                                      (ex.unit === 'sec' ? 5 : 1),
+                                    last.weightKg
+                                  )
+                                }
+                                className="min-h-[26px] px-2 rounded-md bg-zeqon-accent/15 text-[10px] font-semibold text-zeqon-accent tabular-nums"
+                              >
+                                +{ex.unit === 'sec' ? '5s' : '1'}
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         {/* Live Hold Stopwatch for Static Calisthenics (sec) */}
@@ -963,6 +1126,8 @@ export const ActiveWorkoutModal: React.FC<{
                                 </span>
 
                                 <input
+                                  id={`live-set-val-${exIdx}-${sIdx}`}
+                                  name={`liveSetVal-${exIdx}-${sIdx}`}
                                   type="number"
                                   inputMode="numeric"
                                   min={0}
@@ -979,6 +1144,8 @@ export const ActiveWorkoutModal: React.FC<{
                                 />
 
                                 <input
+                                  id={`live-set-kg-${exIdx}-${sIdx}`}
+                                  name={`liveSetKg-${exIdx}-${sIdx}`}
                                   type="number"
                                   inputMode="decimal"
                                   min={0}
@@ -1114,10 +1281,15 @@ export const ActiveWorkoutModal: React.FC<{
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+                  <label
+                    htmlFor="live-summary-intensity"
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1"
+                  >
                     Intensity
                   </label>
                   <select
+                    id="live-summary-intensity"
+                    name="liveIntensity"
                     value={intensity}
                     onChange={(e) =>
                       setIntensity(e.target.value as WorkoutSession['intensity'])
@@ -1130,10 +1302,15 @@ export const ActiveWorkoutModal: React.FC<{
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+                  <label
+                    htmlFor="live-summary-pillar"
+                    className="block text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1"
+                  >
                     Pillar
                   </label>
                   <select
+                    id="live-summary-pillar"
+                    name="livePillar"
                     value={pillar}
                     onChange={(e) => setPillar(e.target.value)}
                     className="w-full min-h-[42px] neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
@@ -1148,7 +1325,10 @@ export const ActiveWorkoutModal: React.FC<{
               </div>
 
               <textarea
+                id="live-summary-notes"
+                name="liveNotes"
                 rows={2}
+                aria-label="Workout session notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="How did it feel? Form notes for next session..."
@@ -1157,6 +1337,8 @@ export const ActiveWorkoutModal: React.FC<{
 
               <label className="flex items-center gap-2.5 text-xs text-zeqon-muted cursor-pointer min-h-[36px]">
                 <input
+                  id="live-save-template"
+                  name="saveAsTemplate"
                   type="checkbox"
                   checked={saveAsTemplate}
                   onChange={(e) => setSaveAsTemplate(e.target.checked)}

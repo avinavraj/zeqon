@@ -413,7 +413,10 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
         {showPicker && (
           <div className="neu-inset rounded-2xl p-2.5 space-y-2">
             <input
+              id="workout-picker-search"
+              name="pickerSearch"
               type="text"
+              aria-label={`Search ${category} movements`}
               value={pickerQuery}
               onChange={(e) => setPickerQuery(e.target.value)}
               placeholder={`Search ${category} movements...`}
@@ -451,7 +454,10 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
             <div key={idx} className="neu-inset rounded-2xl p-2 space-y-1.5">
               <div className="grid grid-cols-12 gap-1.5 items-center">
                 <input
+                  id={`workout-ex-name-${idx}`}
+                  name={`exerciseName-${idx}`}
                   type="text"
+                  aria-label="Movement name"
                   placeholder={
                     category === 'yoga' ? 'Pose / Flow' : 'Pull-ups / L-sit'
                   }
@@ -464,8 +470,11 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
                 {!hasSets && (
                   <>
                     <input
+                      id={`workout-ex-sets-${idx}`}
+                      name={`exerciseSets-${idx}`}
                       type="number"
                       min={1}
+                      aria-label="Sets"
                       title="Sets / Rounds"
                       value={ex.sets}
                       onChange={(e) =>
@@ -474,8 +483,11 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
                       className="col-span-2 bg-transparent text-xs text-center text-zeqon-ink outline-none tabular-nums"
                     />
                     <input
+                      id={`workout-ex-amount-${idx}`}
+                      name={`exerciseAmount-${idx}`}
                       type="number"
                       min={1}
+                      aria-label="Reps or duration"
                       title="Reps or Duration"
                       value={ex.amount}
                       onChange={(e) =>
@@ -486,6 +498,9 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
                   </>
                 )}
                 <select
+                  id={`workout-ex-unit-${idx}`}
+                  name={`exerciseUnit-${idx}`}
+                  aria-label="Movement unit"
                   value={ex.unit}
                   onChange={(e) =>
                     updateExercise(
@@ -626,7 +641,10 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
       </div>
 
       <input
+        id="workout-notes"
+        name="workoutNotes"
         type="text"
+        aria-label="Workout notes"
         value={notes}
         onChange={(e) => onNotesChange(e.target.value)}
         placeholder="Form cues, breath cadence, or balance notes..."
