@@ -391,6 +391,9 @@ export const LeaderboardModule: React.FC = () => {
                 </div>
 
                 <select
+                  id="leaderboard-rival-select"
+                  name="leaderboardRival"
+                  aria-label="Select rival for head-to-head comparison"
                   value={selectedRival.id}
                   onChange={(e) => setRivalId(e.target.value)}
                   className="neu-inset rounded-lg px-2.5 py-1 text-[11px] font-semibold text-zeqon-ink outline-none"
@@ -624,7 +627,10 @@ export const LeaderboardModule: React.FC = () => {
               className="flex items-center gap-2"
             >
               <input
+                id="leaderboard-squad-input"
+                name="squadField"
                 type="text"
+                aria-label={squadTab === 'join' ? 'Squad invite code' : 'New squad name'}
                 value={squadField}
                 onChange={(e) =>
                   setSquadField(

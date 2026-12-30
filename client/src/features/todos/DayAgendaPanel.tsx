@@ -220,7 +220,10 @@ export const DayAgendaPanel: React.FC<DayAgendaPanelProps> = ({
       <form onSubmit={handleSubmit} className="neu-card rounded-2xl p-4 space-y-2.5">
         <div className="flex flex-col sm:flex-row gap-2">
           <input
+            id="todo-day-title"
+            name="todoDayTitle"
             type="text"
+            aria-label="New task title"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder={
@@ -236,6 +239,8 @@ export const DayAgendaPanel: React.FC<DayAgendaPanelProps> = ({
             <div className="neu-inset rounded-xl px-2.5 py-2 flex items-center gap-1.5">
               <GlossIcon name="clock" size={13} className="text-zeqon-muted flex-shrink-0" />
               <input
+                id="todo-day-time"
+                name="todoDayTime"
                 type="time"
                 value={newTime}
                 onChange={(e) => setNewTime(e.target.value)}
@@ -259,6 +264,9 @@ export const DayAgendaPanel: React.FC<DayAgendaPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <select
+              id="todo-day-priority"
+              name="todoDayPriority"
+              aria-label="Task priority"
               value={newPriority}
               onChange={(e) => setNewPriority(e.target.value as TodoPriority)}
               className="neu-inset rounded-xl px-2.5 py-1.5 text-xs text-zeqon-ink focus:outline-none"
@@ -268,6 +276,9 @@ export const DayAgendaPanel: React.FC<DayAgendaPanelProps> = ({
               <option value="low">Low Priority</option>
             </select>
             <select
+              id="todo-day-pillar"
+              name="todoDayPillar"
+              aria-label="Task pillar"
               value={newPillar}
               onChange={(e) => setNewPillar(e.target.value as LifePillar)}
               className="neu-inset rounded-xl px-2.5 py-1.5 text-xs text-zeqon-ink focus:outline-none"

@@ -555,7 +555,10 @@ export const HabitsModule: React.FC = () => {
                 className="text-zeqon-subtle flex-shrink-0"
               />
               <input
+                id="habits-filter-search"
+                name="habitsFilterSearch"
                 type="text"
+                aria-label="Filter habits"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter habits..."

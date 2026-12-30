@@ -195,10 +195,12 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
           className="neu-card rounded-2xl p-4 sm:p-5 mb-4 grid grid-cols-1 md:grid-cols-12 gap-3.5"
         >
           <div className="md:col-span-4">
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label htmlFor="gap-metric-input" className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               What do you want to measure?
             </label>
             <input
+              id="gap-metric-input"
+              name="gapMetric"
               type="text"
               required
               value={metric}
@@ -208,10 +210,12 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             />
           </div>
           <div className="md:col-span-3">
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label htmlFor="gap-pillar-select" className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Pillar
             </label>
             <select
+              id="gap-pillar-select"
+              name="gapPillar"
               value={pillar}
               onChange={(e) => setPillar(e.target.value as LifePillar)}
               className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
@@ -224,10 +228,12 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             </select>
           </div>
           <div className="md:col-span-1">
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label htmlFor="gap-unit-input" className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Unit
             </label>
             <input
+              id="gap-unit-input"
+              name="gapUnit"
               type="text"
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
@@ -236,10 +242,12 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label htmlFor="gap-current-input" className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Where I Am
             </label>
             <input
+              id="gap-current-input"
+              name="gapCurrent"
               type="number"
               min={0}
               step={0.5}
@@ -249,10 +257,12 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label htmlFor="gap-target-input" className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Target Goal
             </label>
             <input
+              id="gap-target-input"
+              name="gapTarget"
               type="number"
               min={1}
               step={0.5}
@@ -263,10 +273,12 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
           </div>
 
           <div className="md:col-span-6">
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label htmlFor="gap-action-input" className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Next Step to Close It
             </label>
             <input
+              id="gap-action-input"
+              name="gapActionStep"
               type="text"
               value={actionStep}
               onChange={(e) => setActionStep(e.target.value)}
@@ -275,10 +287,12 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             />
           </div>
           <div className="md:col-span-3">
-            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+            <label htmlFor="gap-goal-select" className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Link Goal (Optional)
             </label>
             <select
+              id="gap-goal-select"
+              name="gapGoalId"
               value={goalId}
               onChange={(e) => setGoalId(e.target.value)}
               className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"

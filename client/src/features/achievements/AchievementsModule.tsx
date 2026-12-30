@@ -134,7 +134,10 @@ export const AchievementsModule: React.FC = () => {
                 className="text-zeqon-subtle flex-shrink-0"
               />
               <input
+                id="achievements-search"
+                name="achievementsSearch"
                 type="text"
+                aria-label="Search trophies"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search trophies..."

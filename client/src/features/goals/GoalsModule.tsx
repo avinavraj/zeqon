@@ -148,10 +148,12 @@ export const GoalsModule: React.FC = () => {
           className="neu-card rounded-2xl p-4 sm:p-5 mb-4 grid grid-cols-1 md:grid-cols-12 gap-3.5"
         >
           <div className="md:col-span-5">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
+            <label htmlFor="goal-title-input" className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
               Goal Title
             </label>
             <input
+              id="goal-title-input"
+              name="goalTitle"
               type="text"
               required
               value={title}
@@ -161,10 +163,12 @@ export const GoalsModule: React.FC = () => {
             />
           </div>
           <div className="md:col-span-3">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
+            <label htmlFor="goal-pillar-select" className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
               Life Pillar
             </label>
             <select
+              id="goal-pillar-select"
+              name="goalPillar"
               value={effectivePillar}
               onChange={(e) => setPillar(e.target.value as LifePillar)}
               className="w-full neu-inset rounded-2xl px-3.5 py-2.5 text-sm text-zeqon-ink outline-none"
@@ -177,10 +181,12 @@ export const GoalsModule: React.FC = () => {
             </select>
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
+            <label htmlFor="goal-target-date" className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
               Target Date
             </label>
             <input
+              id="goal-target-date"
+              name="goalTargetDate"
               type="date"
               required
               value={targetDate}
@@ -201,10 +207,12 @@ export const GoalsModule: React.FC = () => {
           </div>
 
           <div className="md:col-span-9">
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
+            <label htmlFor="goal-milestones-input" className="block text-[11px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1.5">
               Milestones (one per line)
             </label>
             <textarea
+              id="goal-milestones-input"
+              name="goalMilestones"
               rows={3}
               value={milestonesText}
               onChange={(e) => setMilestonesText(e.target.value)}

@@ -1,7 +1,8 @@
 import { EXERCISE_CATALOG } from './exerciseCatalog';
 
+// Pinned to immutable RepDB commit SHA for supply-chain & cache consistency
 export const REPDB_CDN_BASE =
-  'https://cdn.jsdelivr.net/gh/RepDB/exercise-dataset@main';
+  'https://cdn.jsdelivr.net/gh/RepDB/exercise-dataset@b4b592fcb22bd74cb78ec177bd6ba670049b7f36';
 const REPDB_JSON_URL = `${REPDB_CDN_BASE}/exercises.json`;
 const REPDB_CACHE_KEY = 'zeqon_repdb_cache_v1';
 const REPDB_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;

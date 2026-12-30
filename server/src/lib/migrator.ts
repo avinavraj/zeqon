@@ -177,10 +177,28 @@ export const MIGRATIONS: MigrationDef[] = [
       CREATE INDEX IF NOT EXISTS idx_workout_templates_user ON workout_templates(user_id, created_at DESC);
     `,
   },
+  {
+    version: '010',
+    name: 'integrity_hardening',
+    filename: '010_integrity_hardening.sql',
+    fallbackSql: `
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_handle_lower ON users (LOWER(handle));
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_squad_members_user_id ON squad_members (user_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_media_uploads_object_key ON media_uploads (object_key);
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_habits_id_user_id ON habits (id, user_id);
+      CREATE INDEX IF NOT EXISTS idx_squad_nudges_pair_created ON squad_nudges (from_user_id, to_user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_squad_nudges_to_created ON squad_nudges (to_user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_focus_sessions_user_completed ON focus_sessions (user_id, completed_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_habit_triggers_user_created ON habit_triggers (user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_urge_surfs_user_created ON urge_surfs (user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_user_backups_user_created_id ON user_backups (user_id, created_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_todos_user_done_due ON todos (user_id, done, due_date);
+    `,
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION =
-  MIGRATIONS[MIGRATIONS.length - 1]?.version ?? '009';
+  MIGRATIONS[MIGRATIONS.length - 1]?.version ?? '010';
 
 export async function isSchemaAtLatest(pool: Pool): Promise<boolean> {
   const res = await pool.query<{ latest_applied: boolean }>(

@@ -150,13 +150,18 @@ export const HabitQuickAddBar: React.FC<HabitQuickAddBarProps> = ({
       {showAdvanced && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-1">
           <input
+            id="habit-quick-floor"
+            name="habitQuickFloor"
             type="text"
+            aria-label="Minimum viable floor rep"
             value={newFloor}
             onChange={(e) => onFloorChange(e.target.value)}
             placeholder="Floor rep (e.g., Read 2 pages)"
             className="neu-inset rounded-xl px-3 py-1.5 text-[11px] text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
           />
           <select
+            id="habit-quick-phase"
+            name="habitQuickPhase"
             value={newPhase}
             onChange={(e) => onPhaseChange(e.target.value as RoutinePhase)}
             aria-label="Routine phase"
@@ -168,6 +173,8 @@ export const HabitQuickAddBar: React.FC<HabitQuickAddBarProps> = ({
             <option value="evening">Phase: Evening</option>
           </select>
           <select
+            id="habit-quick-anchor"
+            name="habitQuickAnchor"
             value={newAnchorId}
             onChange={(e) => onAnchorChange(e.target.value)}
             aria-label="Anchor habit"
@@ -181,6 +188,8 @@ export const HabitQuickAddBar: React.FC<HabitQuickAddBarProps> = ({
             ))}
           </select>
           <select
+            id="habit-quick-goal"
+            name="habitQuickGoal"
             value={newGoalId}
             onChange={(e) => onGoalChange(e.target.value)}
             aria-label="Link goal"
@@ -194,6 +203,8 @@ export const HabitQuickAddBar: React.FC<HabitQuickAddBarProps> = ({
             ))}
           </select>
           <select
+            id="habit-quick-workout-cat"
+            name="habitQuickWorkoutCat"
             value={newWorkoutCat}
             onChange={(e) =>
               onWorkoutCatChange(e.target.value as '' | 'calisthenics' | 'yoga')

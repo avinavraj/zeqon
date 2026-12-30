@@ -91,6 +91,8 @@ export const SurfacePracticeCard: React.FC = () => {
           </p>
         </div>
         <select
+          id="settings-timezone"
+          name="timezone"
           aria-label="Timezone"
           value={state.settings.timezone || browserTz}
           onChange={(e) => updateSettings({ timezone: e.target.value })}

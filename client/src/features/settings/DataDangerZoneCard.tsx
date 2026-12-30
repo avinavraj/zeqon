@@ -149,14 +149,20 @@ export const DataDangerZoneCard: React.FC = () => {
                 and enter your password to confirm.
               </p>
               <input
+                id="danger-delete-confirm"
+                name="deleteConfirmText"
                 type="text"
+                aria-label="Type DELETE to confirm account deletion"
                 value={deleteText}
                 onChange={(e) => setDeleteText(e.target.value)}
                 placeholder="Type DELETE"
                 className="w-full neu-card rounded-lg px-3 py-1.5 text-xs text-zeqon-ink outline-none"
               />
               <input
+                id="danger-delete-password"
+                name="deleteConfirmPassword"
                 type="password"
+                aria-label="Current password"
                 autoComplete="current-password"
                 value={deletePassword}
                 onChange={(e) => setDeletePassword(e.target.value)}
