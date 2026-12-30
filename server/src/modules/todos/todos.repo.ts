@@ -25,9 +25,9 @@ export async function createTodoEntity(
         : null;
 
   const insertRes = await query<{ id: string }>(
-    `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, sort_order)
+    `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, goal_id, sort_order)
      VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
        COALESCE((SELECT MIN(sort_order) - 1 FROM todos WHERE user_id = $2), 0)
      )
      ON CONFLICT (id) DO NOTHING
@@ -44,6 +44,7 @@ export async function createTodoEntity(
       todo.scheduledTime || null,
       todo.notes || null,
       resolvedMonthKey,
+      todo.goalId || null,
     ]
   );
   if ((insertRes.rowCount ?? 0) === 0) {
@@ -75,10 +76,11 @@ export async function patchTodoEntity(
     scheduled_time: string | null;
     notes: string | null;
     month_key: string | null;
+    goal_id: string | null;
   }>(
     `SELECT title, horizon, pillar, priority, done,
             TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
-            scheduled_time, notes, month_key
+            scheduled_time, notes, month_key, goal_id
      FROM todos WHERE id = $1 AND user_id = $2 LIMIT 1`,
     [id, uid]
   );
@@ -118,6 +120,13 @@ export async function patchTodoEntity(
         ? null
         : resolveMonthKey(patch.monthKey, nextDue);
 
+  const nextGoalId =
+    patch.goalId === undefined
+      ? row.goal_id
+      : patch.goalId === null || patch.goalId === ''
+        ? null
+        : patch.goalId;
+
   await query(
     `UPDATE todos
      SET title = $3,
@@ -128,7 +137,8 @@ export async function patchTodoEntity(
          due_date = $8,
          scheduled_time = $9,
          notes = $10,
-         month_key = $11
+         month_key = $11,
+         goal_id = $12
      WHERE id = $1 AND user_id = $2`,
     [
       id,
@@ -142,6 +152,7 @@ export async function patchTodoEntity(
       nextTime,
       nextNotes,
       nextMonthKey,
+      nextGoalId,
     ]
   );
   return { status: 200 };

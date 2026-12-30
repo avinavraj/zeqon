@@ -8,6 +8,7 @@ import { NeonRealtimeSync } from '../components/realtime/NeonRealtimeSync';
 import { ErrorPage } from '../components/ui/ErrorPage';
 import { AuthPage } from '../features/auth';
 import { DashboardModule } from '../features/dashboard';
+import { FocusDock } from '../features/focus/FocusDock';
 import { LegalPage } from '../features/legal';
 import type { ModuleId } from '../types/zeqon';
 import { ModuleErrorBoundary } from './ModuleErrorBoundary';
@@ -87,6 +88,21 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
   const publicProfileHandle = getPublicProfileHandle(pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+
+  useEffect(() => {
+    const goOnline = () => setIsOffline(false);
+    const goOffline = () => setIsOffline(true);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
 
   const navigateTo = useCallback((mod: ModuleId) => {
     navigateSpa(MODULE_PATHS[mod]);
@@ -195,7 +211,18 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
         open={paletteOpen}
         onClose={handleClosePalette}
         onNavigate={navigateTo}
+        onOpenFocus={() => setFocusOpen(true)}
       />
+      <FocusDock
+        open={focusOpen}
+        onOpen={() => setFocusOpen(true)}
+        onClose={() => setFocusOpen(false)}
+      />
+      {isOffline && (
+        <div className="fixed top-3 right-3 z-50 px-3 py-1.5 rounded-full liquid-glass-strong text-[11px] font-semibold text-zeqon-warm">
+          Offline — changes queued locally
+        </div>
+      )}
       <ToastBanner />
     </div>
   );

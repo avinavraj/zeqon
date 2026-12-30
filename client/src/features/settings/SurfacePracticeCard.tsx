@@ -129,9 +129,17 @@ export const SurfacePracticeCard: React.FC = () => {
         </div>
         <TactileToggle
           checked={state.settings.nudgeNotifications}
-          onChange={(nudgeNotifications) =>
-            updateSettings({ nudgeNotifications })
-          }
+          onChange={(nudgeNotifications) => {
+            updateSettings({ nudgeNotifications });
+            if (
+              nudgeNotifications &&
+              typeof window !== 'undefined' &&
+              'Notification' in window &&
+              Notification.permission === 'default'
+            ) {
+              Notification.requestPermission().catch(() => {});
+            }
+          }}
           label="Toggle squad nudge alerts"
         />
       </div>

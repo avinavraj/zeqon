@@ -8,3 +8,4 @@ vercel-env.txt
 *.log
 .DS_Store
 .neon
+backups/

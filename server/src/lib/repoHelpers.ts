@@ -23,7 +23,15 @@ export function resolveMonthKey(
 }
 
 export async function assertIdOwnedOrAvailable(
-  table: 'todos' | 'habits' | 'workouts' | 'goals' | 'benchmarks',
+  table:
+    | 'todos'
+    | 'habits'
+    | 'workouts'
+    | 'goals'
+    | 'benchmarks'
+    | 'focus_sessions'
+    | 'habit_triggers'
+    | 'urge_surfs',
   id: string,
   uid: string
 ): Promise<boolean> {

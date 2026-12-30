@@ -33,7 +33,8 @@ export const CommandPalette: React.FC<{
   open: boolean;
   onClose: () => void;
   onNavigate: (id: ModuleId) => void;
-}> = memo(({ open, onClose, onNavigate }) => {
+  onOpenFocus?: () => void;
+}> = memo(({ open, onClose, onNavigate, onOpenFocus }) => {
   const { state, pillars, toggleHabitToday, toggleTodo, updateSettings } = useZeqon();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -95,6 +96,20 @@ export const CommandPalette: React.FC<{
       });
     });
 
+    if (onOpenFocus) {
+      list.push({
+        id: 'act-focus',
+        group: 'Actions',
+        label: 'Open Focus / Deep Work Timer',
+        hint: 'Focus',
+        icon: 'sparkles',
+        run: () => {
+          onOpenFocus();
+          onClose();
+        },
+      });
+    }
+
     list.push({
       id: 'act-theme',
       group: 'Actions',
@@ -117,7 +132,7 @@ export const CommandPalette: React.FC<{
         item.label.toLowerCase().includes(q) ||
         (item.hint?.toLowerCase().includes(q) ?? false)
     );
-  }, [query, state.habits, state.todos, state.settings.theme, pillars, onNavigate, onClose, toggleHabitToday, toggleTodo, updateSettings]);
+  }, [query, state.habits, state.todos, state.settings.theme, pillars, onNavigate, onClose, onOpenFocus, toggleHabitToday, toggleTodo, updateSettings]);
 
   useEffect(() => {
     if (selectedIdx >= items.length) {

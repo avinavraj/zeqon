@@ -11,6 +11,8 @@ import {
 } from './middleware/security';
 import { authRouter } from './modules/auth/auth.routes';
 import { benchmarksRouter } from './modules/benchmarks/benchmarks.routes';
+import { calibrationRouter } from './modules/calibration/calibration.routes';
+import { focusRouter } from './modules/focus/focus.routes';
 import { goalsRouter } from './modules/goals/goals.routes';
 import { habitsRouter } from './modules/habits/habits.routes';
 import { leaderboardRouter } from './modules/leaderboard/leaderboard.routes';
@@ -110,6 +112,8 @@ app.use('/api/habits', requireAuth, entityWriteLimiter, habitsRouter);
 app.use('/api/workouts', requireAuth, entityWriteLimiter, workoutsRouter);
 app.use('/api/goals', requireAuth, entityWriteLimiter, goalsRouter);
 app.use('/api/benchmarks', requireAuth, entityWriteLimiter, benchmarksRouter);
+app.use('/api/calibration', requireAuth, entityWriteLimiter, calibrationRouter);
+app.use('/api/focus', requireAuth, entityWriteLimiter, focusRouter);
 app.use('/api/settings', requireAuth, entityWriteLimiter, settingsRouter);
 app.use('/api/pillars', requireAuth, entityWriteLimiter, pillarsRouter);
 

@@ -9,6 +9,7 @@ import { workspaceApi } from '../../lib/api';
 import { SquadMember } from '../../types/zeqon';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
+import { SquadQuestsCard } from './SquadQuestsCard';
 
 type LeaderboardScope = 'squad' | 'all';
 type SortMode = 'totalXp' | 'monthlyXp' | 'weeklyXp' | 'streakDays';
@@ -650,6 +651,8 @@ export const LeaderboardModule: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <SquadQuestsCard hasSquad={Boolean(squadInfo)} />
     </div>
   );
 };

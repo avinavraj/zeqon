@@ -11,6 +11,7 @@
     "typecheck": "./server/node_modules/.bin/tsc -p tsconfig.json --noEmit && npm --prefix server run typecheck && npm --prefix client run build",
     "test": "./server/node_modules/.bin/tsx --test shared/__tests__/*.test.ts",
     "db:migrate": "npm --prefix server run db:migrate",
+    "db:backup": "npm --prefix server run db:backup",
     "preview": "npm --prefix client run preview"
   },
   "dependencies": {

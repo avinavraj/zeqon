@@ -515,6 +515,49 @@ export const GoalsModule: React.FC = () => {
                   </button>
                 ))}
               </div>
+
+              {(() => {
+                const linkedHabits = state.habits.filter((h) => h.goalId === goal.id);
+                const linkedTodos = (state.todos ?? []).filter((t) => t.goalId === goal.id);
+                const linkedBench = state.benchmarks.filter((b) => b.goalId === goal.id);
+                if (
+                  linkedHabits.length === 0 &&
+                  linkedTodos.length === 0 &&
+                  linkedBench.length === 0
+                ) {
+                  return null;
+                }
+                return (
+                  <div className="mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex flex-wrap gap-1.5">
+                    {linkedHabits.map((h) => (
+                      <span
+                        key={h.id}
+                        className="neu-inset rounded-lg px-2 py-1 text-[10px] font-semibold text-zeqon-accent"
+                      >
+                        Habit: {h.title} ({h.streak}d)
+                      </span>
+                    ))}
+                    {linkedTodos.map((t) => (
+                      <span
+                        key={t.id}
+                        className={`neu-inset rounded-lg px-2 py-1 text-[10px] font-semibold ${
+                          t.done ? 'text-zeqon-subtle line-through' : 'text-zeqon-muted'
+                        }`}
+                      >
+                        Task: {t.title}
+                      </span>
+                    ))}
+                    {linkedBench.map((b) => (
+                      <span
+                        key={b.id}
+                        className="neu-inset rounded-lg px-2 py-1 text-[10px] font-semibold text-zeqon-warm"
+                      >
+                        Target: {b.current}/{b.target} {b.unit}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           );
         })}

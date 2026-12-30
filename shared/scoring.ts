@@ -1,8 +1,15 @@
-import { SQUAD_CROWN_BONUS_XP } from './constants';
+import {
+  MAX_STREAK_SHIELDS_PER_MONTH,
+  SHIELD_EARN_STREAK_DAYS,
+  SQUAD_CROWN_BONUS_XP,
+} from './constants';
 import type {
   AchievementCheckContext,
   AchievementDef,
+  CorrelationInsight,
+  DailyCalibration,
   DetectedGap,
+  Goal,
   Habit,
   LifePillar,
   SelfGapBenchmark,
@@ -860,33 +867,72 @@ export function detectSelfGaps(opts: {
   habits: Habit[];
   benchmarks: SelfGapBenchmark[];
   workouts: WorkoutSession[];
+  goals?: Goal[];
+  activePillars?: LifePillar[];
   weekKeys: Set<string>;
   windowDays: number;
   nowMs?: number;
 }): DetectedGap[] {
   const detected: DetectedGap[] = [];
   const denom = Math.max(1, opts.windowDays);
+  const now = opts.nowMs ?? Date.now();
+  const workoutPillarFallback =
+    opts.workouts[0]?.pillar ||
+    (opts.activePillars && opts.activePillars.includes('physical')
+      ? 'physical'
+      : opts.activePillars?.[0] ?? 'physical');
 
   for (const h of opts.habits) {
-    const hits = (h.completedDates ?? []).filter((d) =>
+    const protectedDays = new Set<string>([
+      ...(h.completedDates ?? []),
+      ...(h.floorDates ?? []),
+      ...(h.shieldDates ?? []),
+    ]);
+    const hits = Array.from(protectedDays).filter((d) =>
       opts.weekKeys.has(d)
     ).length;
     const minHitsNeeded = Math.min(denom, Math.max(3, h.targetDaysPerWeek - 2));
+
+    if (h.habitType === 'break' && (h.triggers?.length ?? 0) >= 2) {
+      const moodCounts = new Map<string, number>();
+      for (const tr of h.triggers ?? []) {
+        const key = (tr.mood || 'stressed').toLowerCase();
+        moodCounts.set(key, (moodCounts.get(key) ?? 0) + 1);
+      }
+      const top = Array.from(moodCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+      if (top) {
+        detected.push({
+          id: `leak-trig-${h.id}`,
+          pillar: h.pillar,
+          severity: top[1] >= 3 ? 'high' : 'medium',
+          source: 'trigger',
+          entityId: h.id,
+          title: `Loop Trigger: ${h.title}`,
+          detail: `"${top[0]}" sparked ${top[1]} of ${h.triggers?.length ?? 0} logged urges.`,
+          suggestedFix:
+            'Use the 60s Urge Surf pause timer next time this cue appears.',
+        });
+      }
+    }
+
     if (hits < minHitsNeeded) {
       detected.push({
         id: `leak-hab-${h.id}`,
         pillar: h.pillar,
         severity: hits <= 2 ? 'high' : 'medium',
         source: 'habit',
+        entityId: h.id,
         title: `Habit Drift: ${h.title}`,
         detail: `Hit ${hits}/${denom} days (${Math.round((hits / denom) * 100)}% consistency).`,
-        suggestedFix: h.completedToday
+        suggestedFix: h.completedToday || h.floorToday
           ? h.cue
-            ? `Done today. Keep tomorrow’s cue "${h.cue}" locked.`
-            : 'Done today — lock tomorrow’s check-in to build the streak.'
-          : h.cue
-            ? `Anchor to cue "${h.cue}" and lock today’s +${h.xp} XP.`
-            : 'Complete this habit today to stop the streak leak.',
+            ? `Protected today. Keep tomorrow’s cue "${h.cue}" locked.`
+            : 'Protected today — lock tomorrow’s check-in to build the streak.'
+          : h.floorVersion
+            ? `Short on time? Do the floor rep ("${h.floorVersion}") to save the streak.`
+            : h.cue
+              ? `Anchor to cue "${h.cue}" and lock today’s +${h.xp} XP.`
+              : 'Complete this habit today to stop the streak leak.',
       });
     }
   }
@@ -899,6 +945,7 @@ export function detectSelfGaps(opts: {
         pillar: b.pillar,
         severity: ratio < 0.45 ? 'high' : 'medium',
         source: 'pillar',
+        entityId: b.id,
         title: `Target Deficit: ${b.metric}`,
         detail: `Currently at ${b.current} ${b.unit} vs ${b.target} ${b.unit} target (${Math.round(
           ratio * 100
@@ -908,16 +955,42 @@ export function detectSelfGaps(opts: {
     }
   }
 
+  for (const g of opts.goals ?? []) {
+    if (g.status === 'completed') continue;
+    const totalMs = g.milestones.length;
+    if (totalMs === 0) continue;
+    const doneMs = g.milestones.filter((m) => m.done).length;
+    const pct = doneMs / totalMs;
+    const targetMs = new Date(`${g.targetDate}T23:59:59`).getTime();
+    const daysLeft = Number.isFinite(targetMs)
+      ? Math.ceil((targetMs - now) / 86400000)
+      : 30;
+    if (daysLeft <= 14 && pct < 0.7) {
+      detected.push({
+        id: `leak-goal-${g.id}`,
+        pillar: g.pillar,
+        severity: daysLeft <= 5 || pct < 0.35 ? 'high' : 'medium',
+        source: 'goal',
+        entityId: g.id,
+        title: `Goal At Risk: ${g.title}`,
+        detail: `${doneMs}/${totalMs} milestones done (${Math.round(
+          pct * 100
+        )}%) with ${daysLeft < 0 ? `${Math.abs(daysLeft)}d overdue` : `${daysLeft}d left`}.`,
+        suggestedFix:
+          'Schedule the next open milestone as a daily task or link a supporting habit.',
+      });
+    }
+  }
+
   const mostRecentWorkout = opts.workouts[0];
   if (mostRecentWorkout) {
-    const now = opts.nowMs ?? Date.now();
     const daysSince = Math.floor(
       (now - new Date(mostRecentWorkout.dateISO).getTime()) / 86400000
     );
     if (daysSince >= 2) {
       detected.push({
         id: 'leak-wo-gap',
-        pillar: 'physical',
+        pillar: workoutPillarFallback,
         severity: daysSince >= 4 ? 'high' : 'low',
         source: 'workout',
         title: `Training Gap: ${daysSince} Days Since Last Session`,
@@ -929,6 +1002,135 @@ export function detectSelfGaps(opts: {
   }
 
   return detected;
+}
+
+export function computeAvailableShields(habits: Habit[], monthKey: string): {
+  earned: number;
+  used: number;
+  available: number;
+} {
+  const bestStreak = habits.reduce((m, h) => Math.max(m, h.streak ?? 0), 0);
+  const earned = Math.min(
+    MAX_STREAK_SHIELDS_PER_MONTH,
+    Math.floor(bestStreak / SHIELD_EARN_STREAK_DAYS)
+  );
+  const used = habits.reduce(
+    (sum, h) =>
+      sum +
+      (h.shieldDates ?? []).filter((d) => d.startsWith(monthKey)).length,
+    0
+  );
+  return {
+    earned,
+    used,
+    available: Math.max(0, earned - used),
+  };
+}
+
+export function computeCorrelationInsights(opts: {
+  habits: Habit[];
+  workouts: WorkoutSession[];
+  calibrations: DailyCalibration[];
+}): CorrelationInsight[] {
+  const insights: CorrelationInsight[] = [];
+  if (opts.habits.length === 0) return insights;
+
+  const totalHabits = opts.habits.length;
+  const completionByDate = (dateKey: string): number => {
+    let done = 0;
+    for (const h of opts.habits) {
+      if (
+        (h.completedDates ?? []).includes(dateKey) ||
+        (h.floorDates ?? []).includes(dateKey)
+      ) {
+        done += 1;
+      }
+    }
+    return done / totalHabits;
+  };
+
+  // Sleep correlation (< 6h vs >= 6.5h)
+  const withSleep = opts.calibrations.filter(
+    (c) => typeof c.sleepHours === 'number' && c.sleepHours > 0
+  );
+  if (withSleep.length >= 2) {
+    const low = withSleep.filter((c) => (c.sleepHours ?? 0) < 6);
+    const high = withSleep.filter((c) => (c.sleepHours ?? 0) >= 6.5);
+    if (low.length >= 1 && high.length >= 1) {
+      const lowAvg = Math.round(
+        (low.reduce((s, c) => s + completionByDate(c.dateKey), 0) / low.length) *
+          100
+      );
+      const highAvg = Math.round(
+        (high.reduce((s, c) => s + completionByDate(c.dateKey), 0) /
+          high.length) *
+          100
+      );
+      const delta = highAvg - lowAvg;
+      if (Math.abs(delta) >= 10) {
+        insights.push({
+          id: 'corr-sleep',
+          title: delta > 0 ? 'Sleep fuels consistency' : 'Sleep pattern shift',
+          detail: `On days with ≥6.5h sleep you hit ${highAvg}% of habits vs ${lowAvg}% when under 6h.`,
+          tone: delta > 0 ? 'positive' : 'warning',
+          deltaPct: delta,
+        });
+      }
+    }
+  }
+
+  // Workout-day habit correlation
+  const workoutDates = new Set(opts.workouts.map((w) => w.dateISO));
+  if (workoutDates.size >= 1) {
+    const activeDates = new Set<string>();
+    for (const h of opts.habits) {
+      for (const d of h.completedDates ?? []) activeDates.add(d);
+    }
+    const woArr = Array.from(workoutDates);
+    const restArr = Array.from(activeDates).filter((d) => !workoutDates.has(d));
+    if (woArr.length >= 1 && restArr.length >= 1) {
+      const woAvg = Math.round(
+        (woArr.reduce((s, d) => s + completionByDate(d), 0) / woArr.length) * 100
+      );
+      const restAvg = Math.round(
+        (restArr.reduce((s, d) => s + completionByDate(d), 0) / restArr.length) *
+          100
+      );
+      const delta = woAvg - restAvg;
+      if (Math.abs(delta) >= 10) {
+        insights.push({
+          id: 'corr-workout',
+          title:
+            delta > 0
+              ? 'Training days lift all habits'
+              : 'Rest days outperform training days',
+          detail: `Habit completion averages ${woAvg}% on workout days vs ${restAvg}% on non-workout days.`,
+          tone: delta > 0 ? 'positive' : 'neutral',
+          deltaPct: delta,
+        });
+      }
+    }
+  }
+
+  // Low energy correlation
+  const withEnergy = opts.calibrations.filter(
+    (c) => typeof c.eveningEnergy === 'number'
+  );
+  if (withEnergy.length >= 2) {
+    const avgEnergy =
+      withEnergy.reduce((s, c) => s + (c.eveningEnergy ?? 0), 0) /
+      withEnergy.length;
+    insights.push({
+      id: 'corr-energy',
+      title: `Avg Energy: ${avgEnergy.toFixed(1)} / 5`,
+      detail: `Logged across ${withEnergy.length} evening ${
+        withEnergy.length === 1 ? 'shutdown' : 'shutdowns'
+      }.`,
+      tone: avgEnergy >= 3.5 ? 'positive' : avgEnergy >= 2.5 ? 'neutral' : 'warning',
+    });
+  }
+
+  return insights;
 }
 
 export function evaluateNonCrownBonusXp(

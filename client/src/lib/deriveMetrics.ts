@@ -1,7 +1,10 @@
 import {
   EPOCH_MONTH_KEY,
   EPOCH_START_KEY,
+  FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
+  FIXED_URGE_SURF_XP,
+  getFixedFocusXp,
 } from '../../../shared/constants';
 import {
   computeStreakFromDates,
@@ -13,6 +16,8 @@ import {
 } from '../../../shared/dateUtils';
 import {
   ACHIEVEMENTS,
+  computeAvailableShields,
+  computeCorrelationInsights,
   computePillarScores,
   detectSelfGaps,
   evaluateAchievementStatuses,
@@ -21,6 +26,7 @@ import {
 import { DEFAULT_PILLAR_CONFIGS } from './seedData';
 import type {
   AchievementDef,
+  CorrelationInsight,
   DetectedGap,
   ExerciseEntry,
   LifePillar,
@@ -56,6 +62,8 @@ export interface DerivedZeqonMetrics {
   currentUserMember: SquadMember;
   currentUserRank: number;
   detectedGaps: DetectedGap[];
+  correlationInsights: CorrelationInsight[];
+  streakShields: { earned: number; used: number; available: number };
   pillarScores: Record<LifePillar, number>;
   achievementStatuses: Array<{
     def: AchievementDef;
@@ -109,11 +117,20 @@ export function deriveZeqonMetrics(opts: {
     for (const d of h.completedDates ?? []) {
       if (d >= EPOCH_START_KEY) set.add(d);
     }
+    for (const d of h.floorDates ?? []) {
+      if (d >= EPOCH_START_KEY) set.add(d);
+    }
+    for (const d of h.shieldDates ?? []) {
+      if (d >= EPOCH_START_KEY) set.add(d);
+    }
     datesByLineage.set(lin, set);
   }
 
   const syncedAllHabits = state.habits.map((h) => {
     const dates = (h.completedDates ?? []).filter((d) => d >= EPOCH_START_KEY);
+    const floorDates = (h.floorDates ?? []).filter((d) => d >= EPOCH_START_KEY);
+    const shieldDates = (h.shieldDates ?? []).filter((d) => d >= EPOCH_START_KEY);
+    const protectedSet = new Set([...dates, ...floorDates, ...shieldDates]);
     const createdAt =
       h.createdAt && h.createdAt >= EPOCH_START_KEY ? h.createdAt : EPOCH_START_KEY;
     const habitMonthKey =
@@ -123,16 +140,20 @@ export function deriveZeqonMetrics(opts: {
           : h.monthKey
         : monthKeyFromDate(createdAt);
     const lineageId = h.lineageId || h.id;
-    const lineageDates = Array.from(datesByLineage.get(lineageId) ?? dates);
+    const lineageDates = Array.from(datesByLineage.get(lineageId) ?? protectedSet);
     const effectiveMissDates = getHabitEffectiveMissDates({
       completedDates: dates,
       missedDates: h.missedDates,
+      floorDates,
+      shieldDates,
       createdAt,
       monthKey: habitMonthKey,
       todayKey,
     });
-    const history7d = rolling.map((d) => dates.includes(d.key));
+    const history7d = rolling.map((d) => protectedSet.has(d.key));
     const completedToday = dates.includes(todayKey);
+    const floorToday = floorDates.includes(todayKey);
+    const shieldToday = shieldDates.includes(todayKey);
     const missedToday = effectiveMissDates.includes(todayKey);
     const calcStreak = computeStreakFromDates(lineageDates);
     return {
@@ -140,9 +161,13 @@ export function deriveZeqonMetrics(opts: {
       monthKey: habitMonthKey,
       lineageId,
       completedDates: dates,
+      floorDates,
+      shieldDates,
       effectiveMissDates,
       history7d,
       completedToday,
+      floorToday,
+      shieldToday,
       missedToday,
       streak: calcStreak,
     };
@@ -153,23 +178,42 @@ export function deriveZeqonMetrics(opts: {
   const currentBenchmarks = state.benchmarks.filter(
     (b) => (b.monthKey || EPOCH_MONTH_KEY) === monthKey
   );
+  const currentGoals = state.goals.filter(
+    (g) => (g.monthKey || EPOCH_MONTH_KEY) === monthKey
+  );
 
   const completedHabitsToday = syncedHabits.filter((h) => h.completedToday);
+  const floorHabitsToday = syncedHabits.filter((h) => h.floorToday);
   const missedHabitsToday = syncedHabits.filter((h) => h.missedToday);
   const todayHabitXp =
-    completedHabitsToday.reduce((acc, h) => acc + h.xp, 0) -
+    completedHabitsToday.reduce((acc, h) => acc + h.xp, 0) +
+    floorHabitsToday.length * FIXED_HABIT_FLOOR_XP -
     missedHabitsToday.length * FIXED_HABIT_MISS_XP;
+
+  const urgeSurfsAll = syncedAllHabits.flatMap((h) => h.urgeSurfs ?? []);
+  const focusAll = state.focusSessions ?? [];
+
+  const todayUrgeXp = urgeSurfsAll.filter((u) => u.dateKey === todayKey).length * FIXED_URGE_SURF_XP;
+  const monthUrgeXp = urgeSurfsAll.filter((u) => u.dateKey.startsWith(monthKey)).length * FIXED_URGE_SURF_XP;
+  const weekUrgeXp = urgeSurfsAll.filter((u) => weekKeySet.has(u.dateKey)).length * FIXED_URGE_SURF_XP;
+  const totalUrgeXp = urgeSurfsAll.length * FIXED_URGE_SURF_XP;
+
+  const todayFocusXp = focusAll.filter((f) => f.dateKey === todayKey).reduce((s, f) => s + getFixedFocusXp(f.durationMin), 0);
+  const monthFocusXp = focusAll.filter((f) => f.dateKey.startsWith(monthKey)).reduce((s, f) => s + getFixedFocusXp(f.durationMin), 0);
+  const weekFocusXp = focusAll.filter((f) => weekKeySet.has(f.dateKey)).reduce((s, f) => s + getFixedFocusXp(f.durationMin), 0);
+  const totalFocusXp = focusAll.reduce((s, f) => s + getFixedFocusXp(f.durationMin), 0);
 
   const todayWorkoutXp = state.workouts
     .filter((w) => w.dateISO === todayKey)
     .reduce((acc, w) => acc + w.xpEarned, 0);
 
-  const todayXpEarned = todayHabitXp + todayWorkoutXp;
+  const todayXpEarned = todayHabitXp + todayWorkoutXp + todayUrgeXp + todayFocusXp;
 
   const monthlyHabitXp = syncedAllHabits.reduce(
     (sum, h) =>
       sum +
-      h.completedDates.filter((d) => d.startsWith(monthKey)).length * h.xp -
+      h.completedDates.filter((d) => d.startsWith(monthKey)).length * h.xp +
+      h.floorDates.filter((d) => d.startsWith(monthKey)).length * FIXED_HABIT_FLOOR_XP -
       h.effectiveMissDates.filter((d) => d.startsWith(monthKey)).length *
         FIXED_HABIT_MISS_XP,
     0
@@ -186,20 +230,19 @@ export function deriveZeqonMetrics(opts: {
     (acc, g) => acc + g.milestones.filter((m) => m.done).length * 25,
     0
   );
-  const monthlyGoalXp = state.goals
-    .filter((g) => (g.monthKey || EPOCH_MONTH_KEY) === monthKey)
-    .reduce(
-      (acc, g) =>
-        acc +
-        (g.status === 'completed' ? g.xpReward : 0) +
-        g.milestones.filter((m) => m.done).length * 25,
-      0
-    );
+  const monthlyGoalXp = currentGoals.reduce(
+    (acc, g) =>
+      acc +
+      (g.status === 'completed' ? g.xpReward : 0) +
+      g.milestones.filter((m) => m.done).length * 25,
+    0
+  );
 
   const habitTotalXp = syncedAllHabits.reduce(
     (sum, h) =>
       sum +
-      h.completedDates.length * h.xp -
+      h.completedDates.length * h.xp +
+      h.floorDates.length * FIXED_HABIT_FLOOR_XP -
       h.effectiveMissDates.length * FIXED_HABIT_MISS_XP,
     0
   );
@@ -212,34 +255,54 @@ export function deriveZeqonMetrics(opts: {
           todayHabitXp +
           workoutTotalXp +
           completedGoalsXp +
-          milestoneXp -
+          milestoneXp +
+          totalUrgeXp +
+          totalFocusXp -
           320
       )
-    : habitTotalXp + workoutTotalXp + completedGoalsXp + milestoneXp;
+    : habitTotalXp +
+      workoutTotalXp +
+      completedGoalsXp +
+      milestoneXp +
+      totalUrgeXp +
+      totalFocusXp;
   const baseMonthlyUserXp = hasBaseline
     ? Math.max(
         0,
         (state.baseMonthlyXp ?? 0) +
           monthlyHabitXp +
           monthlyWorkoutXp +
-          monthlyGoalXp -
+          monthlyGoalXp +
+          monthUrgeXp +
+          monthFocusXp -
           320
       )
-    : monthlyHabitXp + monthlyWorkoutXp + monthlyGoalXp;
+    : monthlyHabitXp +
+      monthlyWorkoutXp +
+      monthlyGoalXp +
+      monthUrgeXp +
+      monthFocusXp;
   const userWeeklyXp =
     (state.baseWeeklyXp ?? 0) +
     syncedAllHabits.reduce(
       (sum, h) =>
         sum +
-        h.completedDates.filter((d) => weekKeySet.has(d)).length * h.xp -
+        h.completedDates.filter((d) => weekKeySet.has(d)).length * h.xp +
+        h.floorDates.filter((d) => weekKeySet.has(d)).length * FIXED_HABIT_FLOOR_XP -
         h.effectiveMissDates.filter((d) => weekKeySet.has(d)).length *
           FIXED_HABIT_MISS_XP,
       0
     ) +
     state.workouts
       .filter((w) => weekKeySet.has(w.dateISO))
-      .reduce((sum, w) => sum + w.xpEarned, 0);
-  const allHabitDates = syncedAllHabits.flatMap((h) => h.completedDates);
+      .reduce((sum, w) => sum + w.xpEarned, 0) +
+    weekUrgeXp +
+    weekFocusXp;
+  const allHabitDates = syncedAllHabits.flatMap((h) => [
+    ...h.completedDates,
+    ...h.floorDates,
+    ...h.shieldDates,
+  ]);
   const userStreak =
     state.baseStreak > 0
       ? state.baseStreak + (completedHabitsToday.length >= 2 ? 1 : 0)
@@ -349,9 +412,19 @@ export function deriveZeqonMetrics(opts: {
     habits: syncedHabits,
     benchmarks: currentBenchmarks,
     workouts: state.workouts,
+    goals: currentGoals,
+    activePillars: state.settings.activePillars,
     weekKeys: weekKeySet,
     windowDays,
   });
+
+  const correlationInsights = computeCorrelationInsights({
+    habits: syncedHabits,
+    workouts: state.workouts,
+    calibrations: state.calibrations ?? [],
+  });
+
+  const streakShields = computeAvailableShields(syncedHabits, monthKey);
 
   const nonCrownBonusXp = evaluateNonCrownBonusXp({
     habits: syncedHabits,
@@ -465,6 +538,8 @@ export function deriveZeqonMetrics(opts: {
     currentUserMember,
     currentUserRank,
     detectedGaps,
+    correlationInsights,
+    streakShields,
     pillarScores,
     achievementStatuses,
   };

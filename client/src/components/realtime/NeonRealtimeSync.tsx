@@ -12,7 +12,7 @@ const NudgeSubscriber: React.FC<{
   sealedQuery: SealedLiveQuery<LiveNudgeRow>;
   refreshQuery: () => Promise<SealedLiveQuery<LiveNudgeRow>>;
 }> = ({ sealedQuery, refreshQuery }) => {
-  const { setRealtimeStatus } = useZeqon();
+  const { state, setRealtimeStatus, refreshSquad } = useZeqon();
   const { data, status } = useLiveQuery(sealedQuery, { refreshQuery });
   const prevCountRef = useRef<number | null>(null);
 
@@ -24,11 +24,26 @@ const NudgeSubscriber: React.FC<{
     if (data !== undefined) {
       setRealtimeStatus('live', data.length);
       if (prevCountRef.current !== null && data.length > prevCountRef.current) {
-        // Real-time notification handled via status update
+        void refreshSquad();
+        if (
+          state.settings.nudgeNotifications &&
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted'
+        ) {
+          try {
+            new Notification('Zeqon Squad Nudge', {
+              body: 'A teammate just sent you an accountability nudge. Keep your streak alive!',
+              icon: '/favicon.svg',
+            });
+          } catch {
+            // ignore notification errors in restricted contexts
+          }
+        }
       }
       prevCountRef.current = data.length;
     }
-  }, [data, status, setRealtimeStatus]);
+  }, [data, status, setRealtimeStatus, refreshSquad, state.settings.nudgeNotifications]);
 
   return null;
 };

@@ -4,7 +4,9 @@ import {
   getFixedWorkoutXp,
 } from '../../../../shared/constants';
 import {
+  computeStreakFromDates,
   formatMonthKeyLabel,
+  getRolling7Days,
   monthKeyFromDate,
   toDateKey,
   toMonthKey,
@@ -37,11 +39,48 @@ export function usePlannerActions(deps: {
     const id = `wo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const serverPayload: Omit<WorkoutSession, 'xpEarned'> = { ...workout, id };
     const created: WorkoutSession = { ...serverPayload, xpEarned };
+    const woMonth = workout.dateISO.slice(0, 7);
+    const todayKey = toDateKey();
+    let autoCheckedCount = 0;
     setState((prev) => ({
       ...prev,
       workouts: [created, ...prev.workouts],
+      habits: prev.habits.map((h) => {
+        if (
+          h.linkedWorkoutCategory !== workout.category ||
+          (h.monthKey || toMonthKey()) !== woMonth
+        ) {
+          return h;
+        }
+        const dates = h.completedDates ?? [];
+        if (dates.includes(workout.dateISO)) return h;
+        autoCheckedCount += 1;
+        const nextDates = [...dates, workout.dateISO].sort();
+        const nextMissed = (h.missedDates ?? []).filter((d) => d !== workout.dateISO);
+        const nextFloors = (h.floorDates ?? []).filter((d) => d !== workout.dateISO);
+        const nextShields = (h.shieldDates ?? []).filter((d) => d !== workout.dateISO);
+        const protectedSet = new Set([...nextDates, ...nextFloors, ...nextShields]);
+        const rolling = getRolling7Days();
+        return {
+          ...h,
+          completedDates: nextDates,
+          floorDates: nextFloors,
+          shieldDates: nextShields,
+          missedDates: nextMissed,
+          completedToday: nextDates.includes(todayKey),
+          floorToday: nextFloors.includes(todayKey),
+          shieldToday: nextShields.includes(todayKey),
+          missedToday: nextMissed.includes(todayKey),
+          history7d: rolling.map((d) => protectedSet.has(d.key)),
+          streak: computeStreakFromDates(Array.from(protectedSet)),
+        };
+      }),
     }));
-    notify(`+${xpEarned} XP • Workout "${workout.title}" logged!`);
+    notify(
+      autoCheckedCount > 0
+        ? `+${xpEarned} XP • Workout logged & ${autoCheckedCount} linked habit auto-checked!`
+        : `+${xpEarned} XP • Workout "${workout.title}" logged!`
+    );
     enqueueSync(() => entitiesApi.createWorkout(serverPayload), true);
   };
 
@@ -348,6 +387,7 @@ export function usePlannerActions(deps: {
         notes: patch.notes === undefined ? undefined : patch.notes || null,
         monthKey:
           patch.monthKey === undefined ? undefined : patch.monthKey || null,
+        goalId: patch.goalId === undefined ? undefined : patch.goalId || null,
       })
     );
   };

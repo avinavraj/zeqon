@@ -4,9 +4,12 @@ import {
   EPOCH_MONTH_KEY,
   EPOCH_START_KEY,
   FIXED_GOAL_XP,
+  FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
   FIXED_MILESTONE_XP,
+  FIXED_URGE_SURF_XP,
+  getFixedFocusXp,
   getFixedWorkoutXp,
   SQUAD_CROWN_BONUS_XP,
 } from '../../../../shared/constants';
@@ -82,6 +85,10 @@ export async function buildMemberStatsForUsers(
     habRes,
     logRes,
     missRes,
+    floorRes,
+    shieldRes,
+    urgeRes,
+    focusRes,
     woRes,
     goalRes,
     benchRes,
@@ -119,6 +126,26 @@ export async function buildMemberStatsForUsers(
     query<{ user_id: string; habit_id: string; dt: string }>(
       `SELECT user_id, habit_id, TO_CHAR(missed_date, 'YYYY-MM-DD') AS dt
        FROM habit_misses WHERE user_id = ANY($1::uuid[]) AND missed_date >= $2`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{ user_id: string; habit_id: string; dt: string }>(
+      `SELECT user_id, habit_id, TO_CHAR(completed_date, 'YYYY-MM-DD') AS dt
+       FROM habit_floor_logs WHERE user_id = ANY($1::uuid[]) AND completed_date >= $2`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{ user_id: string; habit_id: string; dt: string }>(
+      `SELECT user_id, habit_id, TO_CHAR(shield_date, 'YYYY-MM-DD') AS dt
+       FROM habit_shield_logs WHERE user_id = ANY($1::uuid[]) AND shield_date >= $2`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{ user_id: string; dt: string }>(
+      `SELECT user_id, TO_CHAR(date_key, 'YYYY-MM-DD') AS dt
+       FROM urge_surfs WHERE user_id = ANY($1::uuid[]) AND date_key >= $2`,
+      [userIds, EPOCH_START_KEY]
+    ),
+    query<{ user_id: string; duration_min: number; dt: string }>(
+      `SELECT user_id, duration_min, TO_CHAR(date_key, 'YYYY-MM-DD') AS dt
+       FROM focus_sessions WHERE user_id = ANY($1::uuid[]) AND date_key >= $2`,
       [userIds, EPOCH_START_KEY]
     ),
     query<{
@@ -205,6 +232,10 @@ export async function buildMemberStatsForUsers(
   const habitsByUser = groupByUser(habRows);
   const logsByUser = groupByUser(logRows);
   const missesByUser = groupByUser(missRows);
+  const floorsByUser = groupByUser(floorRes.rows);
+  const shieldsByUser = groupByUser(shieldRes.rows);
+  const urgesByUser = groupByUser(urgeRes.rows);
+  const focusByUser = groupByUser(focusRes.rows);
   const workoutsByUser = groupByUser(woRows);
   const goalsByUser = groupByUser(goalRows);
   const benchmarksByUser = groupByUser(benchRows);
@@ -216,6 +247,10 @@ export async function buildMemberStatsForUsers(
     const rawHabits = habitsByUser.get(m.id) ?? [];
     const userLogs = logsByUser.get(m.id) ?? [];
     const userMisses = missesByUser.get(m.id) ?? [];
+    const userFloors = floorsByUser.get(m.id) ?? [];
+    const userShields = shieldsByUser.get(m.id) ?? [];
+    const userUrges = urgesByUser.get(m.id) ?? [];
+    const userFocus = focusByUser.get(m.id) ?? [];
     const rawWorkouts = workoutsByUser.get(m.id) ?? [];
     const rawGoals = goalsByUser.get(m.id) ?? [];
     const rawBenchmarks = benchmarksByUser.get(m.id) ?? [];
@@ -241,6 +276,20 @@ export async function buildMemberStatsForUsers(
       else missesByHabit.set(row.habit_id, [row.dt]);
     }
 
+    const floorsByHabit = new Map<string, string[]>();
+    for (const row of userFloors) {
+      const list = floorsByHabit.get(row.habit_id);
+      if (list) list.push(row.dt);
+      else floorsByHabit.set(row.habit_id, [row.dt]);
+    }
+
+    const shieldsByHabit = new Map<string, string[]>();
+    for (const row of userShields) {
+      const list = shieldsByHabit.get(row.habit_id);
+      if (list) list.push(row.dt);
+      else shieldsByHabit.set(row.habit_id, [row.dt]);
+    }
+
     const allDates: string[] = [];
     let habitTotalXp = 0;
     let habitMonthXp = 0;
@@ -255,11 +304,23 @@ export async function buildMemberStatsForUsers(
       for (const dt of logsByHabit.get(h.id) ?? []) {
         if (dt >= EPOCH_START_KEY) set.add(dt);
       }
+      for (const dt of floorsByHabit.get(h.id) ?? []) {
+        if (dt >= EPOCH_START_KEY) set.add(dt);
+      }
+      for (const dt of shieldsByHabit.get(h.id) ?? []) {
+        if (dt >= EPOCH_START_KEY) set.add(dt);
+      }
       datesByLineage.set(lin, set);
     }
 
     const allHabits: Habit[] = rawHabits.map((h) => {
       const completed = (logsByHabit.get(h.id) ?? []).filter(
+        (d) => d >= EPOCH_START_KEY
+      );
+      const floorDates = (floorsByHabit.get(h.id) ?? []).filter(
+        (d) => d >= EPOCH_START_KEY
+      );
+      const shieldDates = (shieldsByHabit.get(h.id) ?? []).filter(
         (d) => d >= EPOCH_START_KEY
       );
       const explicitMisses = (missesByHabit.get(h.id) ?? []).filter(
@@ -274,6 +335,8 @@ export async function buildMemberStatsForUsers(
       const effectiveMisses = getHabitEffectiveMissDates({
         completedDates: completed,
         missedDates: explicitMisses,
+        floorDates,
+        shieldDates,
         createdAt,
         monthKey,
         todayKey: tKey,
@@ -281,6 +344,7 @@ export async function buildMemberStatsForUsers(
 
       if (monthKey === monthPrefix) {
         if (completed.includes(tKey)) todayHabitXp += FIXED_HABIT_XP;
+        else if (floorDates.includes(tKey)) todayHabitXp += FIXED_HABIT_FLOOR_XP;
         if (effectiveMisses.includes(tKey)) todayHabitXp -= FIXED_HABIT_MISS_XP;
       }
 
@@ -293,6 +357,22 @@ export async function buildMemberStatsForUsers(
           habitWeekXp += FIXED_HABIT_XP;
           weekChecks++;
         }
+      }
+
+      for (const dt of floorDates) {
+        if (dt < monthStart || dt > monthEnd) continue;
+        allDates.push(dt);
+        habitTotalXp += FIXED_HABIT_FLOOR_XP;
+        if (dt.startsWith(monthPrefix)) habitMonthXp += FIXED_HABIT_FLOOR_XP;
+        if (weekKeys.has(dt)) {
+          habitWeekXp += FIXED_HABIT_FLOOR_XP;
+          weekChecks++;
+        }
+      }
+
+      for (const dt of shieldDates) {
+        if (dt < monthStart || dt > monthEnd) continue;
+        allDates.push(dt);
       }
 
       for (const dt of effectiveMisses) {
@@ -309,16 +389,41 @@ export async function buildMemberStatsForUsers(
         streak: computeStreakFromDates(lineageDates, userToday),
         targetDaysPerWeek: h.target_days_per_week ?? 6,
         completedToday: completed.includes(tKey),
+        floorToday: floorDates.includes(tKey),
+        shieldToday: shieldDates.includes(tKey),
         missedToday: effectiveMisses.includes(tKey),
         completedDates: completed,
+        floorDates,
+        shieldDates,
         missedDates: explicitMisses,
         createdAt,
         monthKey,
         lineageId,
-        history7d: rolling.map((d) => completed.includes(d.key)),
+        history7d: rolling.map(
+          (d) =>
+            completed.includes(d.key) ||
+            floorDates.includes(d.key) ||
+            shieldDates.includes(d.key)
+        ),
         cue: h.cue ?? undefined,
       };
     });
+
+    const urgeTotalXp = userUrges.length * FIXED_URGE_SURF_XP;
+    const urgeMonthXp = userUrges.filter((u) => u.dt.startsWith(monthPrefix)).length * FIXED_URGE_SURF_XP;
+    const urgeWeekXp = userUrges.filter((u) => weekKeys.has(u.dt)).length * FIXED_URGE_SURF_XP;
+    const urgeTodayXp = userUrges.filter((u) => u.dt === tKey).length * FIXED_URGE_SURF_XP;
+
+    const focusTotalXp = userFocus.reduce((s, f) => s + getFixedFocusXp(f.duration_min), 0);
+    const focusMonthXp = userFocus
+      .filter((f) => f.dt.startsWith(monthPrefix))
+      .reduce((s, f) => s + getFixedFocusXp(f.duration_min), 0);
+    const focusWeekXp = userFocus
+      .filter((f) => weekKeys.has(f.dt))
+      .reduce((s, f) => s + getFixedFocusXp(f.duration_min), 0);
+    const focusTodayXp = userFocus
+      .filter((f) => f.dt === tKey)
+      .reduce((s, f) => s + getFixedFocusXp(f.duration_min), 0);
 
     // Current-month active habits drive live gap detection, daily rate, and pillar scores
     const habits = allHabits.filter((h) => h.monthKey === monthPrefix);
@@ -401,16 +506,26 @@ export async function buildMemberStatsForUsers(
     }));
     const benchmarks = allBenchmarks.filter((b) => b.monthKey === monthPrefix);
 
-    const baseTotalXp = habitTotalXp + workoutTotalXp + goalXp;
-    const baseMonthlyXp = habitMonthXp + workoutMonthXp + goalMonthXp;
-    const weeklyXp = habitWeekXp + workoutWeekXp;
-    const todayXp = todayHabitXp + todayWorkoutXp;
+    const baseTotalXp =
+      habitTotalXp + workoutTotalXp + goalXp + urgeTotalXp + focusTotalXp;
+    const baseMonthlyXp =
+      habitMonthXp + workoutMonthXp + goalMonthXp + urgeMonthXp + focusMonthXp;
+    const weeklyXp =
+      habitWeekXp + workoutWeekXp + urgeWeekXp + focusWeekXp;
+    const todayXp =
+      todayHabitXp + todayWorkoutXp + urgeTodayXp + focusTodayXp;
     const streakDays = computeStreakFromDates(allDates, userToday);
 
+    const activePillars =
+      userSet?.pillar_configs && typeof userSet.pillar_configs === 'object'
+        ? Object.keys(userSet.pillar_configs)
+        : [];
     const detectedGaps = detectSelfGaps({
       habits,
       benchmarks,
       workouts,
+      goals: goals.filter((g) => g.monthKey === monthPrefix),
+      activePillars,
       weekKeys,
       windowDays,
     });

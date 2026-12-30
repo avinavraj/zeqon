@@ -2,18 +2,29 @@
 
 import type { SealedLiveQuery } from '@neon/realtime/client';
 import type {
+  DailyCalibration,
+  FocusSession,
   GoalMilestone,
   Habit,
+  HabitType,
   PillarConfig,
+  RoutinePhase,
   SelfGapBenchmark,
   SocialLink,
+  SquadActivityItem,
   SquadMember,
+  SquadQuest,
   TodoHorizon,
   TodoItem,
   UserSettings,
   WorkoutSession,
   ZeqonState,
 } from '../types/zeqon';
+import {
+  enqueueOfflineMutation,
+  flushOfflineMutations,
+  isQueueableMutation,
+} from './offlineQueue';
 
 export interface PublicDailyActivity {
   dateKey: string;
@@ -170,6 +181,16 @@ async function request<T>(
 
   let res: Response;
   try {
+    if (
+      isMutation &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false &&
+      isQueueableMutation(path, method) &&
+      !retried
+    ) {
+      await enqueueOfflineMutation({ path, method, body: options.body });
+      return { ok: true, queuedOffline: true } as T;
+    }
     res = await fetch(`${getApiBase()}${path}`, {
       method,
       headers,
@@ -178,6 +199,16 @@ async function request<T>(
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch (err) {
+    if (isMutation && isQueueableMutation(path, method) && !retried) {
+      const queued = await enqueueOfflineMutation({
+        path,
+        method,
+        body: options.body,
+      });
+      if (queued) {
+        return { ok: true, queuedOffline: true } as T;
+      }
+    }
     const errName = (err as { name?: string } | null)?.name;
     if (errName === 'TimeoutError' || errName === 'AbortError') {
       throw new ApiError('Request timed out. Please try again.', 0);
@@ -330,6 +361,72 @@ export const workspaceApi = {
       method: 'POST',
       body: { toUserId },
     }),
+  squadQuests: () =>
+    request<{ quests: SquadQuest[]; activity: SquadActivityItem[] }>(
+      '/api/squad/quests'
+    ),
+  createSquadQuest: (payload: {
+    id: string;
+    title: string;
+    metricType: SquadQuest['metricType'];
+    targetValue: number;
+  }) =>
+    request<{ quests: SquadQuest[]; activity: SquadActivityItem[] }>(
+      '/api/squad/quests',
+      { method: 'POST', body: payload }
+    ),
+  deleteSquadQuest: (id: string) =>
+    request<{ ok: boolean }>(`/api/squad/quests/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  listBackups: () =>
+    request<{
+      backups: Array<{
+        id: string;
+        reason: string;
+        schemaVersion: number;
+        summary: {
+          habits: number;
+          workouts: number;
+          goals: number;
+          benchmarks: number;
+          todos: number;
+          calibrations: number;
+          focusSessions: number;
+          byteSize: number;
+        };
+        createdAt: string;
+      }>;
+    }>('/api/workspace/backups'),
+  createBackup: () =>
+    request<{
+      ok: boolean;
+      backup: {
+        id: string;
+        reason: string;
+        schemaVersion: number;
+        summary: {
+          habits: number;
+          workouts: number;
+          goals: number;
+          benchmarks: number;
+          todos: number;
+          calibrations: number;
+          focusSessions: number;
+          byteSize: number;
+        };
+        createdAt: string;
+      };
+    }>('/api/workspace/backups', { method: 'POST' }),
+  getBackup: (id: string) =>
+    request<{ metadata: { id: string; createdAt: string }; payload: unknown }>(
+      `/api/workspace/backups/${encodeURIComponent(id)}`
+    ),
+  restoreBackup: (id: string) =>
+    request<{ ok: boolean; restoredAt: string }>(
+      `/api/workspace/backups/${encodeURIComponent(id)}/restore`,
+      { method: 'POST' }
+    ),
 };
 
 export const entitiesApi = {
@@ -350,6 +447,7 @@ export const entitiesApi = {
       scheduledTime: string | null;
       notes: string | null;
       monthKey: string | null;
+      goalId: string | null;
     }>
   ) =>
     request<{ ok: boolean }>(`/api/todos/${encodeURIComponent(id)}`, {
@@ -388,6 +486,12 @@ export const entitiesApi = {
       pillar: string;
       targetDaysPerWeek: number;
       cue: string | null;
+      habitType: HabitType;
+      floorVersion: string | null;
+      phase: RoutinePhase;
+      anchorHabitId: string | null;
+      goalId: string | null;
+      linkedWorkoutCategory: 'calisthenics' | 'yoga' | null;
     }>
   ) =>
     request<{ ok: boolean }>(`/api/habits/${encodeURIComponent(id)}`, {
@@ -400,7 +504,7 @@ export const entitiesApi = {
     }),
   toggleHabitDate: (
     id: string,
-    payload: { dateKey: string; mode: 'complete' | 'miss'; active: boolean }
+    payload: { dateKey: string; mode: 'complete' | 'miss' | 'floor' | 'shield'; active: boolean }
   ) =>
     request<{ ok: boolean }>(
       `/api/habits/${encodeURIComponent(id)}/toggle-date`,
@@ -408,6 +512,22 @@ export const entitiesApi = {
         method: 'POST',
         body: payload,
       }
+    ),
+  logHabitTrigger: (
+    id: string,
+    payload: { id: string; dateKey: string; mood: string; cueNote?: string }
+  ) =>
+    request<{ ok: boolean; id: string }>(
+      `/api/habits/${encodeURIComponent(id)}/trigger`,
+      { method: 'POST', body: payload }
+    ),
+  logUrgeSurf: (
+    id: string,
+    payload: { id: string; dateKey: string; durationSec: number }
+  ) =>
+    request<{ ok: boolean; id: string; xpEarned: number }>(
+      `/api/habits/${encodeURIComponent(id)}/urge-surf`,
+      { method: 'POST', body: payload }
     ),
   checkAllHabits: (dateKey: string, monthKey?: string) =>
     request<{ ok: boolean }>('/api/habits/check-all', {
@@ -486,11 +606,25 @@ export const entitiesApi = {
     }),
   patchBenchmark: (
     id: string,
-    patch: Partial<{ current: number; target: number; actionStep: string }>
+    patch: Partial<{ current: number; target: number; actionStep: string; goalId: string | null }>
   ) =>
     request<{ ok: boolean }>(`/api/benchmarks/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: patch,
+    }),
+  upsertCalibration: (payload: DailyCalibration) =>
+    request<{ ok: boolean; calibration: DailyCalibration }>('/api/calibration', {
+      method: 'PUT',
+      body: payload,
+    }),
+  createFocusSession: (
+    payload: Omit<FocusSession, 'xpEarned' | 'completedAt'> & {
+      markLinkedComplete?: boolean;
+    }
+  ) =>
+    request<{ ok: boolean; id: string; xpEarned: number }>('/api/focus', {
+      method: 'POST',
+      body: payload,
     }),
   deleteBenchmark: (id: string) =>
     request<{ ok: boolean }>(`/api/benchmarks/${encodeURIComponent(id)}`, {
@@ -562,3 +696,12 @@ export const profileApi = {
     );
   },
 };
+
+export async function replayOfflineQueue(): Promise<{
+  flushed: number;
+  remaining: number;
+}> {
+  return flushOfflineMutations(async (item) => {
+    await request(item.path, { method: item.method, body: item.body }, true);
+  });
+}

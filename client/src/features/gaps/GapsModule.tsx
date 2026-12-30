@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
+  addDaysToKey,
   formatMonthKeyLabel,
   shiftMonthKey,
+  toDateKey,
   toMonthKey,
 } from '../../../../shared/dateUtils';
 import {
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
-import { LifePillar, ModuleId } from '../../types/zeqon';
+import { DetectedGap, LifePillar, ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
@@ -19,12 +21,15 @@ interface GapsModuleProps {
 }
 
 export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
-  const { state, pillarList, detectedGaps } = useZeqonData();
+  const { state, pillarList, detectedGaps, correlationInsights } = useZeqonData();
   const {
     updateBenchmark,
     addBenchmark,
     copyBenchmarksFromMonth,
     deleteBenchmark,
+    addTodo,
+    addHabit,
+    toggleHabitFloorDate,
   } = useZeqonActions();
 
   const currentMonthKey = useMemo(() => toMonthKey(), []);
@@ -58,6 +63,44 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
   const [current, setCurrent] = useState(0);
   const [target, setTarget] = useState(10);
   const [actionStep, setActionStep] = useState('');
+  const [goalId, setGoalId] = useState('');
+
+  const monthGoals = useMemo(
+    () =>
+      state.goals.filter(
+        (g) => (g.monthKey || EPOCH_MONTH_KEY) === selectedMonth
+      ),
+    [state.goals, selectedMonth]
+  );
+
+  const handleScheduleTomorrow = (gap: DetectedGap) => {
+    const tomorrow = addDaysToKey(toDateKey(), 1);
+    addTodo({
+      title: `Recover: ${gap.title.replace(/^[^:]+:\s*/, '')}`,
+      horizon: 'daily',
+      pillar: gap.pillar,
+      priority: gap.severity === 'high' ? 'high' : 'medium',
+      dueDate: tomorrow,
+      notes: gap.suggestedFix,
+      goalId: gap.source === 'goal' ? gap.entityId : undefined,
+      monthKey: tomorrow.slice(0, 7),
+    });
+  };
+
+  const handleTurnIntoHabit = (gap: DetectedGap) => {
+    const bench = state.benchmarks.find((b) => b.id === gap.entityId);
+    const title = bench ? `Daily step: ${bench.metric}` : gap.title.replace(/^[^:]+:\s*/, '');
+    addHabit({
+      title: title.slice(0, 100),
+      pillar: gap.pillar,
+      targetDaysPerWeek: 6,
+      cue: bench?.actionStep ? bench.actionStep.slice(0, 60) : undefined,
+      goalId: bench?.goalId,
+      monthKey: toMonthKey(),
+      habitType: 'build',
+      phase: 'anytime',
+    });
+  };
 
   const avgAlignment =
     monthBenchmarks.length > 0
@@ -85,9 +128,11 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
         actionStep.trim() ||
         'Take one small daily step to close this gap.',
       monthKey: selectedMonth,
+      goalId: goalId || undefined,
     });
     setMetric('');
     setActionStep('');
+    setGoalId('');
     setCurrent(0);
     setTarget(10);
     setShowAdd(false);
@@ -217,7 +262,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             />
           </div>
 
-          <div className="md:col-span-9">
+          <div className="md:col-span-6">
             <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
               Next Step to Close It
             </label>
@@ -229,6 +274,23 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
               className="w-full neu-inset rounded-xl px-3.5 py-2 text-xs text-zeqon-ink outline-none"
             />
           </div>
+          <div className="md:col-span-3">
+            <label className="block text-[10.5px] font-semibold uppercase tracking-wider text-zeqon-subtle mb-1">
+              Link Goal (Optional)
+            </label>
+            <select
+              value={goalId}
+              onChange={(e) => setGoalId(e.target.value)}
+              className="w-full neu-inset rounded-xl px-3 py-2 text-xs text-zeqon-ink outline-none"
+            >
+              <option value="">No linked goal</option>
+              {monthGoals.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.title}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="md:col-span-3 flex items-end">
             <button
               type="submit"
@@ -238,6 +300,34 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             </button>
           </div>
         </form>
+      )}
+
+      {/* Correlation Insights Strip */}
+      {correlationInsights.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+          {correlationInsights.map((ins) => (
+            <div
+              key={ins.id}
+              className="neu-card rounded-2xl p-3.5 flex items-start gap-2.5"
+            >
+              <span
+                className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
+                  ins.tone === 'positive'
+                    ? 'bg-zeqon-accent'
+                    : ins.tone === 'warning'
+                      ? 'bg-zeqon-warm'
+                      : 'bg-zeqon-subtle'
+                }`}
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-zeqon-ink">{ins.title}</p>
+                <p className="text-[11px] text-zeqon-muted mt-0.5 leading-relaxed">
+                  {ins.detail}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
@@ -424,18 +514,28 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
             </div>
           ) : (
             detectedGaps.map((gap) => {
+              const linkedHabit =
+                gap.source === 'habit' && gap.entityId
+                  ? state.habits.find((h) => h.id === gap.entityId)
+                  : undefined;
               const actionTarget: ModuleId | null =
-                gap.source === 'habit'
+                gap.source === 'habit' || gap.source === 'trigger'
                   ? 'habits'
                   : gap.source === 'workout'
-                  ? 'workouts'
-                  : null;
+                    ? 'workouts'
+                    : gap.source === 'goal'
+                      ? 'goals'
+                      : null;
               const actionLabel =
                 gap.source === 'habit'
-                  ? 'Open Habit Tracker'
-                  : gap.source === 'workout'
-                  ? 'Log Practice'
-                  : null;
+                  ? 'Open Habits'
+                  : gap.source === 'trigger'
+                    ? 'Urge Surf'
+                    : gap.source === 'workout'
+                      ? 'Log Practice'
+                      : gap.source === 'goal'
+                        ? 'Open Goals'
+                        : null;
 
               return (
                 <div
@@ -467,16 +567,45 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
                     {gap.suggestedFix}
                   </div>
 
-                  {actionTarget && actionLabel && onNavigate && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(actionTarget)}
-                      className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-accent inline-flex items-center gap-1.5"
-                    >
-                      {actionLabel}
-                      <GlossIcon name="arrow-right" size={12} />
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {actionTarget && actionLabel && onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(actionTarget)}
+                        className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-accent inline-flex items-center gap-1.5"
+                      >
+                        {actionLabel}
+                        <GlossIcon name="arrow-right" size={12} />
+                      </button>
+                    )}
+                    {(gap.source === 'habit' || gap.source === 'goal' || gap.source === 'pillar') && (
+                      <button
+                        type="button"
+                        onClick={() => handleScheduleTomorrow(gap)}
+                        className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink inline-flex items-center gap-1"
+                      >
+                        + Schedule Tomorrow
+                      </button>
+                    )}
+                    {gap.source === 'pillar' && (
+                      <button
+                        type="button"
+                        onClick={() => handleTurnIntoHabit(gap)}
+                        className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink inline-flex items-center gap-1"
+                      >
+                        + Make Daily Habit
+                      </button>
+                    )}
+                    {linkedHabit?.floorVersion && !linkedHabit.completedToday && !linkedHabit.floorToday && (
+                      <button
+                        type="button"
+                        onClick={() => toggleHabitFloorDate(linkedHabit.id, toDateKey())}
+                        className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-accent inline-flex items-center gap-1"
+                      >
+                        Floor Rep (+10 XP)
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })

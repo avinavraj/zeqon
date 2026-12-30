@@ -21,11 +21,11 @@ export async function createBenchmarkEntity(
   }
   const monthKey = resolveMonthKey(b.monthKey);
   const insertRes = await query<{ id: string }>(
-    `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key, goal_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (id) DO NOTHING
      RETURNING id`,
-    [b.id, uid, b.pillar, b.metric, b.unit, b.current, b.target, b.actionStep, monthKey]
+    [b.id, uid, b.pillar, b.metric, b.unit, b.current, b.target, b.actionStep, monthKey, b.goalId || null]
   );
   if ((insertRes.rowCount ?? 0) === 0) {
     const existing = await query<{ user_id: string }>(
@@ -122,17 +122,25 @@ export async function patchBenchmarkEntity(
     current_value: number;
     target_value: number;
     action_step: string;
+    goal_id: string | null;
   }>(
-    `SELECT current_value, target_value, action_step
+    `SELECT current_value, target_value, action_step, goal_id
      FROM benchmarks WHERE id = $1 AND user_id = $2 LIMIT 1`,
     [id, uid]
   );
   const row = res.rows[0];
   if (!row) return { status: 404, error: 'Benchmark not found.' };
 
+  const nextGoalId =
+    patch.goalId === undefined
+      ? row.goal_id
+      : patch.goalId === null || patch.goalId === ''
+        ? null
+        : patch.goalId;
+
   await query(
     `UPDATE benchmarks
-     SET current_value = $3, target_value = $4, action_step = $5
+     SET current_value = $3, target_value = $4, action_step = $5, goal_id = $6
      WHERE id = $1 AND user_id = $2`,
     [
       id,
@@ -140,6 +148,7 @@ export async function patchBenchmarkEntity(
       patch.current ?? row.current_value,
       patch.target ?? row.target_value,
       patch.actionStep ?? row.action_step,
+      nextGoalId,
     ]
   );
   serverCache.invalidatePrefix('leaderboard:');

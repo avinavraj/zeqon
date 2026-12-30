@@ -264,6 +264,8 @@ export function getActiveDatesBetween(
 export function getHabitEffectiveMissDates(opts: {
   completedDates?: string[];
   missedDates?: string[];
+  floorDates?: string[];
+  shieldDates?: string[];
   createdAt?: string;
   monthKey?: string;
   todayKey?: string;
@@ -288,13 +290,20 @@ export function getHabitEffectiveMissDates(opts: {
     return [];
   }
 
-  const completedSet = new Set(
-    (opts.completedDates ?? []).filter((d) => d >= EPOCH_START_KEY)
-  );
+  const protectedSet = new Set<string>();
+  for (const d of opts.completedDates ?? []) {
+    if (d >= EPOCH_START_KEY) protectedSet.add(d);
+  }
+  for (const d of opts.floorDates ?? []) {
+    if (d >= EPOCH_START_KEY) protectedSet.add(d);
+  }
+  for (const d of opts.shieldDates ?? []) {
+    if (d >= EPOCH_START_KEY) protectedSet.add(d);
+  }
   const missedSet = new Set<string>();
 
   for (const dt of opts.missedDates ?? []) {
-    if (dt >= activeStart && dt <= activeEnd && !completedSet.has(dt)) {
+    if (dt >= activeStart && dt <= activeEnd && !protectedSet.has(dt)) {
       missedSet.add(dt);
     }
   }
@@ -303,7 +312,7 @@ export function getHabitEffectiveMissDates(opts: {
   const pastExclusiveEnd =
     bounds && bounds.end < tKey ? addDaysToKey(bounds.end, 1) : tKey;
   for (const pastKey of getActiveDatesBetween(activeStart, pastExclusiveEnd)) {
-    if (!completedSet.has(pastKey)) {
+    if (!protectedSet.has(pastKey)) {
       missedSet.add(pastKey);
     }
   }

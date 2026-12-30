@@ -46,6 +46,12 @@ export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
       for (const dt of rawDates) {
         if (dt >= EPOCH_START_KEY) set.add(dt);
       }
+      for (const dt of Array.isArray(h.floorDates) ? h.floorDates : []) {
+        if (dt >= EPOCH_START_KEY) set.add(dt);
+      }
+      for (const dt of Array.isArray(h.shieldDates) ? h.shieldDates : []) {
+        if (dt >= EPOCH_START_KEY) set.add(dt);
+      }
       datesByLineage.set(lin, set);
     }
   }
@@ -58,10 +64,16 @@ export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
             ? rolling.filter((_, i) => h.history7d[i]).map((d) => d.key)
             : [];
         const completedDates = rawDates.filter((d) => d >= EPOCH_START_KEY);
-        const completedSet = new Set(completedDates);
+        const floorDates = (Array.isArray(h.floorDates) ? h.floorDates : []).filter(
+          (d) => d >= EPOCH_START_KEY
+        );
+        const shieldDates = (Array.isArray(h.shieldDates) ? h.shieldDates : []).filter(
+          (d) => d >= EPOCH_START_KEY
+        );
+        const protectedSet = new Set([...completedDates, ...floorDates, ...shieldDates]);
         const rawMissed = Array.isArray(h.missedDates) ? h.missedDates : [];
         const missedDates = rawMissed.filter(
-          (d) => d >= EPOCH_START_KEY && !completedSet.has(d)
+          (d) => d >= EPOCH_START_KEY && !protectedSet.has(d)
         );
         const createdAt =
           h.createdAt && h.createdAt >= EPOCH_START_KEY ? h.createdAt : todayKey;
@@ -73,19 +85,30 @@ export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
             : monthKeyFromDate(createdAt);
         const lineageId = h.lineageId || h.id;
         const lineageDates = Array.from(
-          datesByLineage.get(lineageId) ?? completedSet
+          datesByLineage.get(lineageId) ?? protectedSet
         );
         return {
           ...h,
           xp: FIXED_HABIT_XP,
           completedDates,
+          floorDates,
+          shieldDates,
           missedDates,
+          triggers: Array.isArray(h.triggers) ? h.triggers : [],
+          urgeSurfs: Array.isArray(h.urgeSurfs) ? h.urgeSurfs : [],
+          habitType: h.habitType === 'break' ? ('break' as const) : ('build' as const),
+          phase:
+            h.phase === 'morning' || h.phase === 'work' || h.phase === 'evening'
+              ? h.phase
+              : ('anytime' as const),
           createdAt,
           monthKey: resolvedMonth,
           lineageId,
           completedToday: completedDates.includes(todayKey),
+          floorToday: floorDates.includes(todayKey),
+          shieldToday: shieldDates.includes(todayKey),
           missedToday: missedDates.includes(todayKey),
-          history7d: rolling.map((d) => completedDates.includes(d.key)),
+          history7d: rolling.map((d) => protectedSet.has(d.key)),
           streak:
             lineageDates.length > 0 ? computeStreakFromDates(lineageDates) : 0,
         };
@@ -162,6 +185,7 @@ export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
           scheduledTime: t.scheduledTime || undefined,
           notes: t.notes || undefined,
           monthKey: resolvedMonth,
+          goalId: t.goalId || undefined,
         };
       })
     : fresh.todos;
@@ -186,6 +210,8 @@ export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
     goals: hydratedGoals,
     benchmarks: hydratedBenchmarks,
     todos: hydratedTodos,
+    calibrations: Array.isArray(parsed.calibrations) ? parsed.calibrations : [],
+    focusSessions: Array.isArray(parsed.focusSessions) ? parsed.focusSessions : [],
     baseXp: typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
     baseMonthlyXp:
       typeof parsed.baseMonthlyXp === 'number'

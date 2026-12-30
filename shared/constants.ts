@@ -7,13 +7,27 @@ export const EPOCH_START_KEY = '2026-12-21';
 export const EPOCH_MONTH_KEY = EPOCH_START_KEY.slice(0, 7);
 
 export const FIXED_HABIT_XP = 25;
+export const FIXED_HABIT_FLOOR_XP = 10;
+export const FIXED_URGE_SURF_XP = 15;
+export const FIXED_FOCUS_MIN_XP = 15;
+export const FIXED_FOCUS_MAX_XP = 60;
 export const HABIT_MISS_MULTIPLIER = 1.5;
 export const FIXED_HABIT_MISS_XP = Math.round(
   FIXED_HABIT_XP * HABIT_MISS_MULTIPLIER
 );
+export const MAX_STREAK_SHIELDS_PER_MONTH = 2;
+export const SHIELD_EARN_STREAK_DAYS = 7;
 export const FIXED_MILESTONE_XP = 25;
 export const FIXED_GOAL_XP = 150;
 export const SQUAD_CROWN_BONUS_XP = 50;
+
+export function getFixedFocusXp(durationMin: number): number {
+  const safe = Math.max(5, Math.min(180, Math.round(durationMin || 25)));
+  return Math.max(
+    FIXED_FOCUS_MIN_XP,
+    Math.min(FIXED_FOCUS_MAX_XP, Math.round(safe * 0.8))
+  );
+}
 
 export function getFixedWorkoutXp(
   intensity: WorkoutSession['intensity'] | string

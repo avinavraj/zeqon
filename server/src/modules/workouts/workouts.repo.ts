@@ -54,6 +54,53 @@ export async function createWorkoutEntity(
     }
     return { status: 409, error: 'Resource identifier conflict.' };
   }
+
+  // Auto-check any habits in the same month linked to this workout category
+  const woMonth = w.dateISO.slice(0, 7);
+  await query(
+    `DELETE FROM habit_misses hm
+     USING habits h
+     WHERE hm.habit_id = h.id
+       AND hm.user_id = $1
+       AND h.user_id = $1
+       AND h.month_key = $2
+       AND h.linked_workout_category = $3
+       AND hm.missed_date = $4`,
+    [uid, woMonth, w.category, w.dateISO]
+  );
+  await query(
+    `DELETE FROM habit_floor_logs hf
+     USING habits h
+     WHERE hf.habit_id = h.id
+       AND hf.user_id = $1
+       AND h.user_id = $1
+       AND h.month_key = $2
+       AND h.linked_workout_category = $3
+       AND hf.completed_date = $4`,
+    [uid, woMonth, w.category, w.dateISO]
+  );
+  await query(
+    `DELETE FROM habit_shield_logs hs
+     USING habits h
+     WHERE hs.habit_id = h.id
+       AND hs.user_id = $1
+       AND h.user_id = $1
+       AND h.month_key = $2
+       AND h.linked_workout_category = $3
+       AND hs.shield_date = $4`,
+    [uid, woMonth, w.category, w.dateISO]
+  );
+  await query(
+    `INSERT INTO habit_logs (habit_id, user_id, completed_date)
+     SELECT id, $1, $4::date
+     FROM habits
+     WHERE user_id = $1
+       AND month_key = $2
+       AND linked_workout_category = $3
+     ON CONFLICT DO NOTHING`,
+    [uid, woMonth, w.category, w.dateISO]
+  );
+
   serverCache.invalidatePrefix('leaderboard:');
   return { status: 201 };
 }

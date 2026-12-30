@@ -1,5 +1,6 @@
 import React, { memo } from 'react';
 import {
+  FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
 } from '../../app/providers/ZeqonContext';
@@ -22,7 +23,11 @@ interface HabitRowProps {
   effectiveViewMode: 'week' | 'month';
   days: HabitDayCell[];
   dateSet: ReadonlySet<string>;
+  floorSet: ReadonlySet<string>;
+  shieldSet: ReadonlySet<string>;
   effectiveMissSet: ReadonlySet<string>;
+  anchorTitle?: string;
+  shieldsAvailable: number;
   ratePct: number;
   pillarList: PillarMeta[];
   visibleIds: string[];
@@ -39,6 +44,9 @@ interface HabitRowProps {
   onSaveEdit: () => void;
   onCancelEdit: () => void;
   onToggleDate: (id: string, dateKey: string) => void;
+  onToggleFloorToday: (id: string) => void;
+  onToggleShieldToday: (id: string) => void;
+  onOpenUrgeSurf: (habit: Habit) => void;
   onToggleMissDate: (id: string, dateKey: string) => void;
   onToggleMissToday: (id: string) => void;
   onMove: (id: string, direction: 'up' | 'down', visibleIds: string[]) => void;
@@ -57,7 +65,11 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
   effectiveViewMode,
   days,
   dateSet,
+  floorSet,
+  shieldSet,
   effectiveMissSet,
+  anchorTitle,
+  shieldsAvailable,
   ratePct,
   pillarList,
   visibleIds,
@@ -74,6 +86,9 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
   onSaveEdit,
   onCancelEdit,
   onToggleDate,
+  onToggleFloorToday,
+  onToggleShieldToday,
+  onOpenUrgeSurf,
   onToggleMissDate,
   onToggleMissToday,
   onMove,
@@ -143,18 +158,46 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
           />
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={`text-[13px] font-medium ${
-              habit.completedToday ? 'text-zeqon-muted' : 'text-zeqon-ink'
-            }`}
-          >
-            {habit.title}
-          </span>
-          {habit.cue && (
-            <span className="text-[10px] text-zeqon-subtle hidden sm:inline flex-shrink-0">
-              {habit.cue}
+        <div className="space-y-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 min-w-0">
+              {habit.habitType === 'break' && (
+                <span className="px-1.5 py-0.5 rounded bg-zeqon-warm/15 text-zeqon-warm text-[9px] font-bold uppercase tracking-wider flex-shrink-0">
+                  Break
+                </span>
+              )}
+              <span
+                className={`text-[13px] font-medium truncate ${
+                  habit.completedToday || habit.floorToday ? 'text-zeqon-muted' : 'text-zeqon-ink'
+                }`}
+              >
+                {habit.title}
+              </span>
             </span>
+            {habit.cue && (
+              <span className="text-[10px] text-zeqon-subtle hidden sm:inline flex-shrink-0">
+                {habit.cue}
+              </span>
+            )}
+          </div>
+          {(anchorTitle || habit.floorVersion || habit.linkedWorkoutCategory) && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] text-zeqon-subtle">
+              {anchorTitle && (
+                <span className="px-1.5 py-0.5 rounded neu-inset">
+                  After: {anchorTitle}
+                </span>
+              )}
+              {habit.floorVersion && (
+                <span className="px-1.5 py-0.5 rounded neu-inset text-zeqon-accent/90">
+                  Floor: {habit.floorVersion}
+                </span>
+              )}
+              {habit.linkedWorkoutCategory && (
+                <span className="px-1.5 py-0.5 rounded neu-inset capitalize">
+                  Auto: {habit.linkedWorkoutCategory}
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -188,7 +231,9 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
     {effectiveViewMode === 'week'
       ? days.map((d) => {
           const checked = dateSet.has(d.key);
-          const missed = !checked && effectiveMissSet.has(d.key);
+          const floored = !checked && floorSet.has(d.key);
+          const shielded = !checked && !floored && shieldSet.has(d.key);
+          const missed = !checked && !floored && !shielded && effectiveMissSet.has(d.key);
           return (
             <td
               key={d.key}
@@ -204,13 +249,17 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
                   onToggleMissDate(habit.id, d.key);
                 }}
                 title={
-                  missed
-                    ? `Missed (−${FIXED_HABIT_MISS_XP} XP) • Click to check off`
-                    : checked
-                      ? `Checked (+${FIXED_HABIT_XP} XP)`
-                      : d.isToday
-                        ? `Click to check (+${FIXED_HABIT_XP} XP) • Right-click to mark missed (−${FIXED_HABIT_MISS_XP} XP)`
-                        : d.key
+                  floored
+                    ? `Floor rep (+${FIXED_HABIT_FLOOR_XP} XP, streak protected)`
+                    : shielded
+                      ? 'Streak Shield active (0 penalty)'
+                      : missed
+                        ? `Missed (−${FIXED_HABIT_MISS_XP} XP) • Click to check off`
+                        : checked
+                          ? `Checked (+${FIXED_HABIT_XP} XP)`
+                          : d.isToday
+                            ? `Click to check (+${FIXED_HABIT_XP} XP) • Right-click to mark missed (−${FIXED_HABIT_MISS_XP} XP)`
+                            : d.key
                 }
                 aria-label={`${habit.title} — ${d.key}`}
                 className={`w-7 h-7 mx-auto rounded-lg flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${
@@ -218,15 +267,23 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
                     ? d.isToday
                       ? 'habit-checked-today'
                       : 'habit-checked-past'
-                    : missed
-                      ? 'habit-missed'
-                      : d.isToday
-                        ? 'neu-btn text-transparent hover:border-zeqon-accent'
-                        : 'neu-inset text-transparent opacity-70 hover:opacity-100'
+                    : floored
+                      ? 'border border-zeqon-accent/70 text-zeqon-accent bg-zeqon-accent/10'
+                      : shielded
+                        ? 'border border-sky-400/60 text-sky-400 bg-sky-400/10'
+                        : missed
+                          ? 'habit-missed'
+                          : d.isToday
+                            ? 'neu-btn text-transparent hover:border-zeqon-accent'
+                            : 'neu-inset text-transparent opacity-70 hover:opacity-100'
                 }`}
               >
                 {checked ? (
                   <GlossIcon name="check" size={15} strokeWidth={15} />
+                ) : floored ? (
+                  <span className="text-[10px] font-bold">½</span>
+                ) : shielded ? (
+                  <GlossIcon name="shield-check" size={13} />
                 ) : missed ? (
                   <GlossIcon name="close" size={13} strokeWidth={15} />
                 ) : null}
@@ -236,7 +293,9 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
         })
       : days.map((d) => {
           const checked = dateSet.has(d.key);
-          const missed = !d.isFuture && !checked && effectiveMissSet.has(d.key);
+          const floored = !checked && floorSet.has(d.key);
+          const shielded = !checked && !floored && shieldSet.has(d.key);
+          const missed = !d.isFuture && !checked && !floored && !shielded && effectiveMissSet.has(d.key);
           return (
             <td
               key={d.key}
@@ -254,7 +313,13 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
                   onToggleMissDate(habit.id, d.key);
                 }}
                 title={
-                  missed ? `Missed (−${FIXED_HABIT_MISS_XP} XP)` : d.key
+                  floored
+                    ? `Floor rep (+${FIXED_HABIT_FLOOR_XP} XP)`
+                    : shielded
+                      ? 'Streak Shield active'
+                      : missed
+                        ? `Missed (−${FIXED_HABIT_MISS_XP} XP)`
+                        : d.key
                 }
                 aria-label={`${habit.title} — ${d.key}`}
                 className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center active:scale-90 transition-[transform,background-color,color] duration-150 ${
@@ -264,15 +329,23 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
                       ? d.isToday
                         ? 'habit-checked-today'
                         : 'habit-checked-past'
-                      : missed
-                        ? 'habit-missed'
-                        : d.isToday
-                          ? 'neu-btn text-transparent'
-                          : 'neu-inset text-transparent opacity-65 hover:opacity-100'
+                      : floored
+                        ? 'border border-zeqon-accent/70 text-zeqon-accent bg-zeqon-accent/10'
+                        : shielded
+                          ? 'border border-sky-400/60 text-sky-400 bg-sky-400/10'
+                          : missed
+                            ? 'habit-missed'
+                            : d.isToday
+                              ? 'neu-btn text-transparent'
+                              : 'neu-inset text-transparent opacity-65 hover:opacity-100'
                 }`}
               >
                 {checked ? (
                   <GlossIcon name="check" size={12} strokeWidth={16} />
+                ) : floored ? (
+                  <span className="text-[9px] font-bold">½</span>
+                ) : shielded ? (
+                  <GlossIcon name="shield-check" size={10} />
                 ) : missed ? (
                   <GlossIcon name="close" size={10} strokeWidth={16} />
                 ) : null}
@@ -324,6 +397,48 @@ export const HabitRow: React.FC<HabitRowProps> = memo(({
           </>
         ) : (
           <>
+            {habit.habitType === 'break' && (
+              <button
+                type="button"
+                onClick={() => onOpenUrgeSurf(habit)}
+                className="px-2 py-1 rounded-lg text-[10px] font-semibold text-zeqon-accent neu-btn flex-shrink-0"
+                title="Open 60s Urge Surf pause timer & trigger logger"
+              >
+                Surf
+              </button>
+            )}
+            {habit.habitType !== 'break' && !habit.completedToday && (
+              <button
+                type="button"
+                onClick={() => onToggleFloorToday(habit.id)}
+                className={`px-1.5 py-1 rounded-lg text-[10px] font-semibold transition-opacity duration-100 ${
+                  habit.floorToday
+                    ? 'text-zeqon-accent bg-zeqon-accent/15'
+                    : 'text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-zeqon-accent'
+                }`}
+                title={
+                  habit.floorVersion
+                    ? `Floor rep: "${habit.floorVersion}" (+${FIXED_HABIT_FLOOR_XP} XP)`
+                    : `Minimum viable floor rep (+${FIXED_HABIT_FLOOR_XP} XP, protects streak)`
+                }
+              >
+                ½
+              </button>
+            )}
+            {(habit.shieldToday || shieldsAvailable > 0) && !habit.completedToday && !habit.floorToday && (
+              <button
+                type="button"
+                onClick={() => onToggleShieldToday(habit.id)}
+                className={`px-1.5 py-1 rounded-lg text-[10px] font-semibold transition-opacity duration-100 ${
+                  habit.shieldToday
+                    ? 'text-sky-400 bg-sky-400/15'
+                    : 'text-zeqon-subtle opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 hover:text-sky-400'
+                }`}
+                title="Apply Streak Shield (0 penalty, protects streak)"
+              >
+                <GlossIcon name="shield-check" size={12} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onToggleMissToday(habit.id)}
