@@ -24,6 +24,7 @@ export function subscribeQuickAction(
   opts?: { consumePending?: 'workout' | 'focus' }
 ): () => void {
   if (typeof window === 'undefined') return () => {};
+  let active = true;
   const listener = (e: Event) => {
     const detail = (e as CustomEvent<ZeqonQuickAction>).detail;
     if (!detail) return;
@@ -39,9 +40,14 @@ export function subscribeQuickAction(
   if (opts?.consumePending === 'workout' && pendingWorkoutAction) {
     const queued = pendingWorkoutAction;
     pendingWorkoutAction = null;
-    queueMicrotask(() => handler(queued));
+    queueMicrotask(() => {
+      if (active) handler(queued);
+    });
   }
-  return () => window.removeEventListener(EVENT_NAME, listener);
+  return () => {
+    active = false;
+    window.removeEventListener(EVENT_NAME, listener);
+  };
 }
 
 /**

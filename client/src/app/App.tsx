@@ -255,11 +255,14 @@ export function App() {
 const AppGate: React.FC = () => {
   const { authMode } = useZeqonData();
   const [routePath, setRoutePath] = useState<string>(() =>
-    typeof window === 'undefined' ? '/' : window.location.pathname
+    typeof window === 'undefined'
+      ? '/'
+      : `${window.location.pathname}${window.location.search}`
   );
 
   useEffect(() => {
-    const onPop = () => setRoutePath(window.location.pathname);
+    const onPop = () =>
+      setRoutePath(`${window.location.pathname}${window.location.search}`);
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -276,7 +279,7 @@ const AppGate: React.FC = () => {
   }
 
   const routeError = getRouteErrorCode(routePath);
-  if (routeError !== null) {
+  if (routeError === 403 || routeError === 500) {
     return (
       <ErrorPage
         code={routeError}
@@ -306,6 +309,20 @@ const AppGate: React.FC = () => {
         <AuthPage />
         <ToastBanner />
       </>
+    );
+  }
+
+  if (routeError !== null) {
+    return (
+      <ErrorPage
+        code={routeError}
+        path={routePath}
+        primaryLabel="Back to Zeqon"
+        onPrimary={() => {
+          window.history.replaceState(null, '', '/');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }}
+      />
     );
   }
 

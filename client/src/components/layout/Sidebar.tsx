@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
-import { toMonthKey } from '../../../../shared/dateUtils';
 import {
   getRankTitle,
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { ModuleId } from '../../types/zeqon';
+import { useClock } from '../../hooks/useClock';
 import { getPaletteShortcutLabel } from '../../lib/quickActions';
 import { GlossIcon } from '../icons/GlossIcon';
 import { GlossIconName } from '../icons/glosslineData';
@@ -59,7 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const collapsed = state.settings.compactSidebar;
   const rank = getRankTitle(userTotalXp);
-  const currentMonthKey = toMonthKey();
+  const { currentMonthKey } = useClock();
   const { remainingHabits, openTodos, weeklyPulse } = useMemo(() => {
     const currentHabits = state.habits.filter(
       (h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey

@@ -38,7 +38,8 @@ export const LEGAL_PATHS: Record<string, LegalDocId> = {
 };
 
 export function normalizePathname(pathname: string): string {
-  return pathname.replace(/\/+$/, '') || '/';
+  const pathOnly = pathname.split(/[?#]/, 1)[0] || '/';
+  return pathOnly.replace(/\/+$/, '') || '/';
 }
 
 export function getModuleFromPath(pathname: string): ModuleId {
@@ -91,9 +92,23 @@ export function navigateSpa(path: string): void {
   if (typeof window === 'undefined') return;
   const trimmed = path.trim();
   if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return;
-  const target = normalizePathname(trimmed);
-  if (normalizePathname(window.location.pathname) !== target) {
-    window.history.pushState(null, '', target);
+
+  const hashIdx = trimmed.indexOf('#');
+  const beforeHash = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
+  const hash = hashIdx >= 0 ? trimmed.slice(hashIdx) : '';
+  const queryIdx = beforeHash.indexOf('?');
+  const rawPathname = queryIdx >= 0 ? beforeHash.slice(0, queryIdx) : beforeHash;
+  const search = queryIdx >= 0 ? beforeHash.slice(queryIdx) : '';
+
+  const targetPathname = normalizePathname(rawPathname);
+  const nextUrl = `${targetPathname}${search}${hash}`;
+  const currentPathname = normalizePathname(window.location.pathname);
+  const currentSearch = window.location.search;
+
+  if (currentPathname !== targetPathname || currentSearch !== search) {
+    window.history.pushState(null, '', nextUrl);
     window.dispatchEvent(new PopStateEvent('popstate'));
+  } else if (hash && window.location.hash !== hash) {
+    window.history.pushState(null, '', nextUrl);
   }
 }

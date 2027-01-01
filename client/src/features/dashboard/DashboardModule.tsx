@@ -12,13 +12,12 @@ import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
 import { UserAvatar } from '../../components/ui/UserAvatar';
 import { WeeklyPlanCard } from '../workouts/WeeklyPlanCard';
+import { useClock } from '../../hooks/useClock';
 import { dispatchQuickAction } from '../../lib/quickActions';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   formatMonthKeyLabel,
   monthKeyFromDate,
-  toDateKey,
-  toMonthKey,
 } from '../../../../shared/dateUtils';
 
 export const DashboardModule: React.FC<{
@@ -45,10 +44,11 @@ export const DashboardModule: React.FC<{
     void refreshSquad();
   }, [refreshSquad]);
 
+  const { todayKey, currentMonthKey, isEvening } = useClock();
   const [pinnedPillar, setPinnedPillar] = useState<LifePillar | null>(null);
   const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [calibrationMode, setCalibrationMode] = useState<'morning' | 'evening'>(
-    () => (new Date().getHours() >= 17 ? 'evening' : 'morning')
+    () => (isEvening ? 'evening' : 'morning')
   );
   const [todoHorizon, setTodoHorizon] = useState<TodoHorizon>('daily');
   const [quickTodoTitle, setQuickTodoTitle] = useState('');
@@ -57,9 +57,6 @@ export const DashboardModule: React.FC<{
   const [squadInput, setSquadInput] = useState('');
   const [squadBusy, setSquadBusy] = useState(false);
   const [squadErr, setSquadErr] = useState('');
-
-  const todayKey = toDateKey();
-  const currentMonthKey = toMonthKey();
   const allTodos = state.todos ?? [];
   const currentMonthGoals = state.goals.filter(
     (g) => (g.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
@@ -150,18 +147,16 @@ export const DashboardModule: React.FC<{
             <button
               type="button"
               onClick={() => {
-                setCalibrationMode(
-                  new Date().getHours() >= 17 ? 'evening' : 'morning'
-                );
+                setCalibrationMode(isEvening ? 'evening' : 'morning');
                 setCalibrationOpen(true);
               }}
               className="neu-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-zeqon-accent flex items-center gap-1.5"
             >
               <GlossIcon
-                name={new Date().getHours() >= 17 ? 'moon' : 'sun'}
+                name={isEvening ? 'moon' : 'sun'}
                 size={14}
               />
-              {new Date().getHours() >= 17 ? 'Evening Shutdown' : 'Morning Check-in'}
+              {isEvening ? 'Evening Shutdown' : 'Morning Check-in'}
             </button>
             <button
               onClick={() => onNavigate('workouts')}
@@ -183,38 +178,50 @@ export const DashboardModule: React.FC<{
           compact
           practice={state.settings.primaryPractice ?? 'both'}
           onStartLive={() => {
+            dispatchQuickAction({ type: 'workout:live' });
             onNavigate('workouts');
-            window.setTimeout(
-              () => dispatchQuickAction({ type: 'workout:live' }),
-              60
-            );
           }}
           onStartYogaFlow={() => {
+            dispatchQuickAction({ type: 'workout:yoga-flow' });
             onNavigate('workouts');
-            window.setTimeout(
-              () => dispatchQuickAction({ type: 'workout:yoga-flow' }),
-              60
-            );
           }}
           onOpenWorkouts={() => onNavigate('workouts')}
         />
         {(() => {
           const todayWorkouts = state.workouts.filter((w) => w.dateISO === todayKey);
-          const linkedDone = state.habits.filter(
-            (h) =>
-              (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey &&
-              h.linkedWorkoutCategory &&
-              h.completedToday
-          );
-          if (todayWorkouts.length === 0 || linkedDone.length === 0) return null;
+          if (todayWorkouts.length === 0) return null;
+          const workoutByCategory = new Map<string, (typeof todayWorkouts)[number]>();
+          for (const w of todayWorkouts) {
+            if (!workoutByCategory.has(w.category)) {
+              workoutByCategory.set(w.category, w);
+            }
+          }
+          const syncedGroups = Array.from(workoutByCategory.entries())
+            .map(([category, workout]) => ({
+              category,
+              workoutTitle: workout.title,
+              habits: state.habits.filter(
+                (h) =>
+                  (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey &&
+                  h.linkedWorkoutCategory === category &&
+                  h.completedToday
+              ),
+            }))
+            .filter((group) => group.habits.length > 0);
+          if (syncedGroups.length === 0) return null;
           return (
             <div className="neu-inset rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-2 text-[11px] text-zeqon-muted">
               <span className="font-semibold text-zeqon-accent">Synced today</span>
               <span>
-                {todayWorkouts[0].title} auto-checked{' '}
-                <span className="font-medium text-zeqon-ink">
-                  {linkedDone.map((h) => h.title).join(', ')}
-                </span>
+                {syncedGroups.map((group, idx) => (
+                  <React.Fragment key={group.category}>
+                    {idx > 0 ? ' · ' : ''}
+                    {group.workoutTitle} auto-checked{' '}
+                    <span className="font-medium text-zeqon-ink">
+                      {group.habits.map((h) => h.title).join(', ')}
+                    </span>
+                  </React.Fragment>
+                ))}
               </span>
             </div>
           );

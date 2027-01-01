@@ -284,8 +284,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       const savedSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (savedSettings) {
-        const parsed = JSON.parse(savedSettings) as Partial<UserSettings>;
-        return hydrateWorkspaceState({ settings: parsed as UserSettings });
+        const parsed = JSON.parse(savedSettings) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const mergedSettings: UserSettings = {
+            ...fresh.settings,
+            ...(parsed as Partial<UserSettings>),
+          };
+          return hydrateWorkspaceState({ settings: mergedSettings });
+        }
       }
     } catch {
       // ignore corrupted storage
@@ -534,19 +540,41 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         const res = await replayOfflineQueue();
         if (sessionEpochRef.current !== epoch) return;
-        if (res.flushed > 0) {
+
+        if (res.dropped > 0) {
+          notify(
+            res.flushed > 0
+              ? `Synced ${res.flushed} offline ${
+                  res.flushed === 1 ? 'change' : 'changes'
+                } (${res.dropped} rejected — reloading workspace)`
+              : `${res.dropped} offline ${
+                  res.dropped === 1 ? 'change was' : 'changes were'
+                } rejected — reloading workspace`
+          );
+          try {
+            const ws = await queryClient.fetchQuery({
+              queryKey: ['workspace'],
+              queryFn: () => workspaceApi.load(),
+              staleTime: 0,
+            });
+            if (sessionEpochRef.current !== epoch) return;
+            setSquadInfo(ws.squad);
+            setLiveFriends(null);
+            setState(hydrateWorkspaceState(ws.state));
+            setLastSyncedAt(new Date().toISOString());
+          } catch {
+            if (sessionEpochRef.current !== epoch) return;
+            setSyncStatus('error');
+          }
+          if (sessionEpochRef.current !== epoch) return;
+          void refreshSquad();
+        } else if (res.flushed > 0) {
           notify(
             `Synced ${res.flushed} offline ${
               res.flushed === 1 ? 'change' : 'changes'
-            }${res.dropped > 0 ? ` (${res.dropped} rejected)` : ''}`
+            }`
           );
           void refreshSquad();
-        } else if (res.dropped > 0) {
-          notify(
-            `${res.dropped} offline ${
-              res.dropped === 1 ? 'change was' : 'changes were'
-            } rejected — tap Sync Now in Settings`
-          );
         }
       } catch {
         // ignore flush failure while offline
@@ -555,7 +583,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     void flush();
     window.addEventListener('online', flush);
     return () => window.removeEventListener('online', flush);
-  }, [authMode, notify, refreshSquad]);
+  }, [authMode, notify, queryClient, refreshSquad]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -686,7 +714,22 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       });
       if (sessionEpochRef.current !== epoch) return;
       setSquadInfo(ws.squad);
+      setLiveFriends(null);
       setState(hydrateWorkspaceState(ws.state));
+
+      const sq = await queryClient
+        .fetchQuery({
+          queryKey: ['squad'],
+          queryFn: () => workspaceApi.squad(),
+          staleTime: 0,
+        })
+        .catch(() => null);
+      if (sessionEpochRef.current !== epoch) return;
+      if (sq) {
+        setSquadInfo(sq.squad);
+        setLiveFriends(sq.friends);
+      }
+
       setSyncStatus('synced');
       setLastSyncedAt(new Date().toISOString());
       notify('Workspace synced');
