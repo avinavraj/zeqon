@@ -4,7 +4,7 @@
 
 **This tool is made for a simple purpose: help you transform yourself and rewire your brain.**
 
-[![Launch App](https://shields.io)](https://zeqon.vercel.app/)
+[![Launch App](https://img.shields.io/badge/Launch_App-Zeqon_%7C_Rewire_OS-0ea5a4?style=for-the-badge)](https://zeqon.vercel.app/)
 
 </div>
 
@@ -29,7 +29,7 @@ Built as a personal operating system for mental clarity, habit architecture, and
 
 ## 🖼️ Preview
 
-> <img width="1832" height="894" alt="image" src="https://github.com/user-attachments/assets/2c9e1a3b-64ec-4b04-a07e-a7923e82b535" />
+> <img width="1832" height="894" alt="Zeqon Rewire OS preview" src="docs/preview.png" />
 
 
 ---
