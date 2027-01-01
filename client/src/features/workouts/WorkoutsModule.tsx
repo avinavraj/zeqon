@@ -38,12 +38,14 @@ import { subscribeQuickAction } from '../../lib/quickActions';
 function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
   return exercises
     .filter((ex) => ex.name.trim())
+    .slice(0, 40)
     .map((ex, idx) => {
+      const cleanName = ex.name.trim().slice(0, 80);
       if (ex.setEntries && ex.setEntries.length > 0) {
-        const cleanSets = ex.setEntries.map((s) => ({
+        const cleanSets = ex.setEntries.slice(0, 30).map((s) => ({
           value: Math.max(0, Math.min(2000, Math.round(Number(s.value) || 0))),
           weightKg:
-            typeof s.weightKg === 'number' && s.weightKg > 0
+            typeof s.weightKg === 'number' && Number.isFinite(s.weightKg) && s.weightKg > 0
               ? Math.min(500, s.weightKg)
               : undefined,
           completed: Boolean(s.completed),
@@ -59,12 +61,12 @@ function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
         const summaryPool = completedSets.length > 0 ? completedSets : cleanSets;
         const peakAmount = Math.max(
           1,
-          ...summaryPool.map((s) => s.value || 0)
+          Math.min(2000, Math.round(Math.max(0, ...summaryPool.map((s) => s.value || 0))))
         );
         return {
           id: `ex-${Date.now()}-${idx}`,
-          name: ex.name.trim(),
-          sets: Math.max(1, completedSets.length || cleanSets.length),
+          name: cleanName,
+          sets: Math.max(1, Math.min(100, completedSets.length || cleanSets.length)),
           amount: peakAmount,
           unit: ex.unit,
           setEntries: cleanSets,
@@ -74,9 +76,9 @@ function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
 
       return {
         ...ex,
-        name: ex.name.trim(),
-        sets: Math.max(1, Number(ex.sets) || 1),
-        amount: Math.max(1, Number(ex.amount) || 1),
+        name: cleanName,
+        sets: Math.max(1, Math.min(100, Math.round(Number(ex.sets) || 1))),
+        amount: Math.max(1, Math.min(2000, Math.round(Number(ex.amount) || 1))),
         id: `ex-${Date.now()}-${idx}`,
       };
     });
@@ -91,7 +93,7 @@ export const WorkoutsModule: React.FC = () => {
     personalBests,
     workoutPrExerciseIds,
   } = useZeqonData();
-  const { addWorkout, updateWorkout, deleteWorkout } = useZeqonActions();
+  const { addWorkout, updateWorkout, deleteWorkout, notify } = useZeqonActions();
 
   const currentMonthKey = useMemo(() => toMonthKey(), []);
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
@@ -134,7 +136,7 @@ export const WorkoutsModule: React.FC = () => {
     useState<WorkoutTemplate | null>(null);
   const [seedExercise, setSeedExercise] = useState<{
     name: string;
-    unit: 'reps' | 'sec';
+    unit: 'reps' | 'sec' | 'min';
     category?: WorkoutSession['category'];
   } | null>(null);
   const [browseLibraryOpen, setBrowseLibraryOpen] = useState(false);
@@ -327,10 +329,16 @@ export const WorkoutsModule: React.FC = () => {
       notes: notes.trim() || undefined,
     };
     setTemplates((prev) => [tpl, ...prev]);
+    if (authMode !== 'authenticated') {
+      notify(`Saved template "${tpl.name}" locally`);
+      return;
+    }
     try {
       await entitiesApi.createWorkoutTemplate(tpl);
-    } catch {
+      notify(`Saved template "${tpl.name}"`);
+    } catch (err) {
       setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+      notify(err instanceof Error ? err.message : 'Failed to save template.');
     }
   };
 
@@ -346,10 +354,16 @@ export const WorkoutsModule: React.FC = () => {
       notes: wo.notes,
     };
     setTemplates((prev) => [tpl, ...prev]);
+    if (authMode !== 'authenticated') {
+      notify(`Saved template "${tpl.name}" locally`);
+      return;
+    }
     try {
       await entitiesApi.createWorkoutTemplate(tpl);
-    } catch {
+      notify(`Saved template "${tpl.name}"`);
+    } catch (err) {
       setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+      notify(err instanceof Error ? err.message : 'Failed to save template.');
     }
   };
 
@@ -374,10 +388,12 @@ export const WorkoutsModule: React.FC = () => {
   const handleDeleteTemplate = async (id: string) => {
     const prevSnapshot = templates;
     setTemplates((prev) => prev.filter((t) => t.id !== id));
+    if (authMode !== 'authenticated') return;
     try {
       await entitiesApi.deleteWorkoutTemplate(id);
-    } catch {
+    } catch (err) {
       setTemplates(prevSnapshot);
+      notify(err instanceof Error ? err.message : 'Failed to delete template.');
     }
   };
 
@@ -398,7 +414,12 @@ export const WorkoutsModule: React.FC = () => {
         notes: session.notes,
       };
       setTemplates((prev) => [tpl, ...prev]);
-      void entitiesApi.createWorkoutTemplate(tpl).catch(() => {});
+      if (authMode === 'authenticated') {
+        void entitiesApi.createWorkoutTemplate(tpl).catch((err) => {
+          setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
+          notify(err instanceof Error ? err.message : 'Failed to save template.');
+        });
+      }
     }
     setActiveWorkoutTemplate(null);
   };
@@ -870,7 +891,7 @@ export const WorkoutsModule: React.FC = () => {
         onLogPose={(name, unit) => {
           setYogaTreesOpen(false);
           setActiveWorkoutTemplate(null);
-          setSeedExercise({ name, unit: unit === 'min' ? 'sec' : unit, category: 'yoga' });
+          setSeedExercise({ name, unit, category: 'yoga' });
           setActiveWorkoutOpen(true);
         }}
       />
@@ -890,9 +911,9 @@ export const WorkoutsModule: React.FC = () => {
       <ExerciseLibraryDrawer
         open={browseLibraryOpen}
         initialQuery={browseLibraryQuery}
-        initialScope={practiceMode === 'yoga' ? 'all' : 'calisthenics'}
+        initialScope={practiceMode === 'yoga' || yogaFlowOpen ? 'all' : 'calisthenics'}
         practice={practiceMode}
-        mode="pick"
+        mode={yogaFlowOpen ? 'browse' : 'pick'}
         onClose={() => setBrowseLibraryOpen(false)}
         onSelectExercise={handleAddFromBrowseLibrary}
       />

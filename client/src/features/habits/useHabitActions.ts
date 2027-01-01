@@ -1,11 +1,13 @@
 import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
+  EPOCH_MONTH_KEY,
   EPOCH_START_KEY,
   FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
   FIXED_URGE_SURF_XP,
   MAX_STREAK_SHIELDS_PER_MONTH,
+  SHIELD_EARN_STREAK_DAYS,
 } from '../../../../shared/constants';
 import {
   computeStreakFromDates,
@@ -273,7 +275,7 @@ export function useHabitActions(deps: {
     const rolling = getRolling7Days();
     const pending = stateRef.current.habits.filter(
       (h) =>
-        (h.monthKey || toMonthKey()) === targetMonth &&
+        (h.monthKey || EPOCH_MONTH_KEY) === targetMonth &&
         !(h.completedDates ?? []).includes(todayKey)
     ).length;
     if (pending === 0) return;
@@ -281,7 +283,7 @@ export function useHabitActions(deps: {
     notify(`Locked ${pending} remaining habits for today!`);
     setState((prev) => {
       const updated = prev.habits.map((h) => {
-        if ((h.monthKey || toMonthKey()) !== targetMonth) return h;
+        if ((h.monthKey || EPOCH_MONTH_KEY) !== targetMonth) return h;
         const existing = h.completedDates ?? [];
         const nextMissed = (h.missedDates ?? []).filter((d) => d !== todayKey);
         const nextFloors = (h.floorDates ?? []).filter((d) => d !== todayKey);
@@ -501,6 +503,18 @@ export function useHabitActions(deps: {
       );
       if (usedThisMonth >= MAX_STREAK_SHIELDS_PER_MONTH) {
         notify(`Monthly shield limit (${MAX_STREAK_SHIELDS_PER_MONTH}) reached`);
+        return;
+      }
+      const bestStreak = stateRef.current.habits.reduce(
+        (m, h) => Math.max(m, h.streak ?? 0),
+        0
+      );
+      const earned = Math.min(
+        MAX_STREAK_SHIELDS_PER_MONTH,
+        Math.floor(bestStreak / SHIELD_EARN_STREAK_DAYS)
+      );
+      if (usedThisMonth >= earned) {
+        notify(`Build a ${SHIELD_EARN_STREAK_DAYS}-day streak to earn a streak shield`);
         return;
       }
     }

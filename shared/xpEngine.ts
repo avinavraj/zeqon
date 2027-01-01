@@ -125,15 +125,17 @@ export function computeUserXpSnapshot(opts: {
   const datesByLineage = new Map<string, Set<string>>();
   for (const h of opts.habits) {
     const lin = h.lineageId || h.id;
+    const hMonth = h.monthKey || EPOCH_MONTH_KEY;
+    const { start: mStart, end: mEnd } = getMonthBounds(hMonth);
     const set = datesByLineage.get(lin) ?? new Set<string>();
     for (const dt of h.completedDates) {
-      if (dt >= EPOCH_START_KEY) set.add(dt);
+      if (dt >= EPOCH_START_KEY && dt >= mStart && dt <= mEnd) set.add(dt);
     }
     for (const dt of h.floorDates ?? []) {
-      if (dt >= EPOCH_START_KEY) set.add(dt);
+      if (dt >= EPOCH_START_KEY && dt >= mStart && dt <= mEnd) set.add(dt);
     }
     for (const dt of h.shieldDates ?? []) {
-      if (dt >= EPOCH_START_KEY) set.add(dt);
+      if (dt >= EPOCH_START_KEY && dt >= mStart && dt <= mEnd) set.add(dt);
     }
     datesByLineage.set(lin, set);
   }
@@ -271,13 +273,14 @@ export function computeUserXpSnapshot(opts: {
     );
   }, 0);
 
-  const urgeTotalXp = opts.urgeDates.length * FIXED_URGE_SURF_XP;
+  const validUrgeDates = opts.urgeDates.filter((d) => d >= EPOCH_START_KEY);
+  const urgeTotalXp = validUrgeDates.length * FIXED_URGE_SURF_XP;
   const urgeMonthXp =
-    opts.urgeDates.filter((d) => d.startsWith(monthKey)).length * FIXED_URGE_SURF_XP;
+    validUrgeDates.filter((d) => d.startsWith(monthKey)).length * FIXED_URGE_SURF_XP;
   const urgeWeekXp =
-    opts.urgeDates.filter((d) => weekKeys.has(d)).length * FIXED_URGE_SURF_XP;
+    validUrgeDates.filter((d) => weekKeys.has(d)).length * FIXED_URGE_SURF_XP;
   const urgeTodayXp =
-    opts.urgeDates.filter((d) => d === todayKey).length * FIXED_URGE_SURF_XP;
+    validUrgeDates.filter((d) => d === todayKey).length * FIXED_URGE_SURF_XP;
 
   const focusTotalXp = opts.focusSessions.reduce(
     (s, f) => s + getFixedFocusXp(f.durationMin),
@@ -309,6 +312,7 @@ export function computeUserXpSnapshot(opts: {
     activePillars,
     weekKeys,
     windowDays,
+    todayKey,
   });
 
   // Evaluate lifetime achievements across ALL history so month rollover never wipes earned XP
@@ -323,6 +327,7 @@ export function computeUserXpSnapshot(opts: {
     dailyXpTarget: Math.max(1, dailyXpTarget),
     detectedGapCount: detectedGaps.length,
     pillarCount: Math.max(1, pillarCount),
+    currentMonthKey: monthKey,
   });
 
   const nonCrownXp = baseTotalXp + nonCrownBonusXp;

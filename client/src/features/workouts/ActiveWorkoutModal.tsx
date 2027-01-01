@@ -43,7 +43,7 @@ import { getLastExercisePerformance } from './workoutUtils';
 export const ActiveWorkoutModal: React.FC<{
   open: boolean;
   initialTemplate?: WorkoutTemplate | null;
-  seedExercise?: { name: string; unit: 'reps' | 'sec'; category?: WorkoutSession['category'] } | null;
+  seedExercise?: { name: string; unit: 'reps' | 'sec' | 'min'; category?: WorkoutSession['category'] } | null;
   allWorkouts: WorkoutSession[];
   pillarList: PillarMeta[];
   defaultPillar: LifePillar;
@@ -125,7 +125,7 @@ export const ActiveWorkoutModal: React.FC<{
   const dialogRef = useRef<HTMLDivElement>(null);
   const allWorkoutsRef = useRef(allWorkouts);
   allWorkoutsRef.current = allWorkouts;
-  useDialogA11y(open && !libraryOpen && !sharePreviewOpen, onClose, dialogRef);
+  useDialogA11y(open, onClose, dialogRef);
 
   useEffect(() => {
     return () => {
@@ -262,7 +262,7 @@ export const ActiveWorkoutModal: React.FC<{
         allWorkoutsRef.current
       );
       const defaultVal =
-        last?.peakValue || (seedExercise.unit === 'sec' ? 30 : 8);
+        last?.peakValue || (seedExercise.unit === 'sec' ? 30 : seedExercise.unit === 'min' ? 5 : 8);
       setStartedAt(now);
       setElapsedSec(0);
       setNotes('');
@@ -384,16 +384,6 @@ export const ActiveWorkoutModal: React.FC<{
     return () => window.clearInterval(id);
   }, [open, phase, startedAt]);
 
-  // Lock background scroll while fullscreen live modal is open
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
-
   const metrics = useMemo(() => {
     let completedSets = 0;
     let totalReps = 0;
@@ -408,8 +398,10 @@ export const ActiveWorkoutModal: React.FC<{
           if (s.weightKg && s.weightKg > 0) tonnageKg += s.value * s.weightKg;
         } else if (ex.unit === 'sec') {
           totalHoldSec += s.value;
-        } else {
+        } else if (ex.unit === 'min') {
           totalHoldSec += s.value * 60;
+        } else if (ex.unit === 'kg' && s.value > 0) {
+          tonnageKg += s.value;
         }
       }
     }
@@ -585,38 +577,42 @@ export const ActiveWorkoutModal: React.FC<{
     const workoutHasCheckedSets = exercises.some((ex) =>
       ex.sets.some((s) => s.completed && s.value > 0)
     );
-    const activeExercises = exercises.filter((ex) => {
-      if (ex.sets.length === 0) return false;
-      if (!workoutHasCheckedSets) return true;
-      return ex.sets.some((s) => s.completed && s.value > 0);
-    });
+    const activeExercises = exercises
+      .slice(0, 40)
+      .filter((ex) => {
+        if (ex.sets.length === 0) return false;
+        if (!workoutHasCheckedSets) return true;
+        return ex.sets.some((s) => s.completed && s.value > 0);
+      });
     const cleanExercises: ExerciseEntry[] = activeExercises
       .map((ex, idx) => {
         const exId = `ex-${Date.now()}-${idx}`;
+        const cleanName = ex.name.trim().slice(0, 80) || 'Movement';
         const doneSets = ex.sets.filter((s) => s.completed && s.value > 0);
-        const pool = doneSets.length > 0 ? doneSets : ex.sets;
-        const peak = Math.max(1, ...pool.map((s) => s.value || 0));
+        const pool = (doneSets.length > 0 ? doneSets : ex.sets).slice(0, 30);
+        const peak = Math.max(1, Math.min(2000, Math.round(Math.max(0, ...pool.map((s) => s.value || 0)))));
         const prevBest = bestScoreMap.get(
-          `${ex.name.trim().toLowerCase()}::${ex.unit}`
+          `${cleanName.toLowerCase()}::${ex.unit}`
         );
         if (
           prevBest &&
           doneSets.some((s) => {
-            const score =
-              s.weightKg && s.weightKg > 0 && ex.unit === 'reps'
-                ? computeE1Rm(s.weightKg, s.value)
-                : s.value;
-            return prevBest.weighted
-              ? Boolean(s.weightKg && s.weightKg > 0 && score > prevBest.score)
-              : score > prevBest.score;
+            const isWeighted = Boolean(s.weightKg && s.weightKg > 0 && ex.unit === 'reps');
+            const score = isWeighted
+              ? computeE1Rm(s.weightKg!, s.value)
+              : s.value;
+            if (isWeighted) {
+              return !prevBest.weighted || score > prevBest.score;
+            }
+            return !prevBest.weighted && score > prevBest.score;
           })
         ) {
           livePrIds.push(exId);
         }
         return {
           id: exId,
-          name: ex.name,
-          sets: Math.max(1, pool.length),
+          name: cleanName,
+          sets: Math.max(1, Math.min(100, pool.length)),
           amount: peak,
           unit: ex.unit,
           supersetGroup: ex.supersetGroup,
@@ -636,14 +632,18 @@ export const ActiveWorkoutModal: React.FC<{
         };
       });
 
-    const durationMin = Math.max(1, Math.round(elapsedSec / 60) || 1);
+    const durationMin = Math.max(1, Math.min(600, Math.round(elapsedSec / 60) || 1));
+    const safeTitle = (
+      title.trim() || (category === 'yoga' ? 'Yoga Session' : 'Calisthenics Session')
+    ).slice(0, 100);
+    const safeNotes = notes.trim().slice(0, 400) || undefined;
     return {
       cleanExercises,
       durationMin,
       livePrIds,
       draftSession: {
         id: 'preview',
-        title: title.trim() || (category === 'yoga' ? 'Yoga Session' : 'Calisthenics Session'),
+        title: safeTitle,
         category,
         pillar,
         dateISO: toDateKey(),
@@ -651,24 +651,24 @@ export const ActiveWorkoutModal: React.FC<{
         intensity,
         xpEarned: getFixedWorkoutXp(intensity),
         exercises: cleanExercises,
-        notes: notes.trim() || undefined,
+        notes: safeNotes,
       },
     };
   };
 
   const handleSaveWorkout = () => {
-    const { cleanExercises, durationMin } = buildDraftWorkout();
+    const { cleanExercises, durationMin, draftSession } = buildDraftWorkout();
     clearDraftStorage();
     onComplete(
       {
-        title: title.trim() || (category === 'yoga' ? 'Yoga Session' : 'Calisthenics Session'),
+        title: draftSession.title,
         category,
         pillar,
         dateISO: toDateKey(),
         durationMin,
         intensity,
         exercises: cleanExercises,
-        notes: notes.trim() || undefined,
+        notes: draftSession.notes,
       },
       saveAsTemplate
     );
@@ -1127,17 +1127,19 @@ export const ActiveWorkoutModal: React.FC<{
                             const prevBest = bestScoreMap.get(
                               `${ex.name.trim().toLowerCase()}::${ex.unit}`
                             );
-                            const currentScore =
+                            const isWeightedSet = Boolean(
                               s.weightKg && s.weightKg > 0 && ex.unit === 'reps'
-                                ? s.weightKg * (1 + s.value / 30)
-                                : s.value;
+                            );
+                            const currentScore = isWeightedSet
+                              ? computeE1Rm(s.weightKg!, s.value)
+                              : s.value;
                             const isLivePr =
                               s.completed &&
                               s.value > 0 &&
                               Boolean(prevBest) &&
-                              (prevBest!.weighted
-                                ? Boolean(s.weightKg && s.weightKg > 0 && currentScore > prevBest!.score)
-                                : currentScore > prevBest!.score);
+                              (isWeightedSet
+                                ? !prevBest!.weighted || currentScore > prevBest!.score
+                                : !prevBest!.weighted && currentScore > prevBest!.score);
 
                             return (
                               <div

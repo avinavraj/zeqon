@@ -797,7 +797,7 @@ export async function restoreUserBackup(
           typeof s.nudgeNotifications === 'boolean' ? s.nudgeNotifications : true,
           typeof s.compactSidebar === 'boolean' ? s.compactSidebar : false,
           typeof s.timezone === 'string' && s.timezone ? s.timezone : null,
-          typeof s.bio === 'string' ? s.bio.slice(0, 500) : null,
+          typeof s.bio === 'string' ? s.bio.slice(0, 400) : null,
           JSON.stringify(Array.isArray(s.socialLinks) ? s.socialLinks : []),
         ]
       );

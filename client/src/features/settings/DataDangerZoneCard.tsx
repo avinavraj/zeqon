@@ -10,6 +10,7 @@ export const DataDangerZoneCard: React.FC = () => {
     deleteAccount,
   } = useZeqonActions();
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [deleteText, setDeleteText] = useState('');
@@ -48,14 +49,41 @@ export const DataDangerZoneCard: React.FC = () => {
       </p>
 
       <div className="space-y-2.5 pt-1">
-        <button
-          type="button"
-          onClick={resetProgressKeepHabits}
-          className="w-full neu-action py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
-        >
-          <GlossIcon name="refresh" size={14} />
-          Reset XP &amp; Activity (Keep Habits)
-        </button>
+        {!confirmReset ? (
+          <button
+            type="button"
+            onClick={() => setConfirmReset(true)}
+            className="w-full neu-action py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2"
+          >
+            <GlossIcon name="refresh" size={14} />
+            Reset XP &amp; Activity (Keep Habits)
+          </button>
+        ) : (
+          <div className="neu-inset rounded-xl p-3 space-y-2.5">
+            <p className="text-[11px] font-medium text-zeqon-ink text-center">
+              Reset all XP, streaks, workouts, goals &amp; check-ins while keeping your Habit rows?
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="neu-btn py-2 rounded-lg text-xs font-semibold text-zeqon-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmReset(false);
+                  resetProgressKeepHabits();
+                }}
+                className="py-2 rounded-lg text-xs font-semibold neu-action"
+              >
+                Confirm Reset
+              </button>
+            </div>
+          </div>
+        )}
 
         {!confirmWipe ? (
           <button

@@ -433,26 +433,65 @@ export function usePlannerActions(deps: {
   };
 
   const updateTodo = (id: string, patch: Partial<Omit<TodoItem, 'id'>>) => {
+    const existing = (stateRef.current.todos ?? []).find((t) => t.id === id);
+    const nextHorizon = patch.horizon ?? existing?.horizon ?? 'daily';
+    const nextDue =
+      patch.dueDate !== undefined ? patch.dueDate : existing?.dueDate;
+    const isUnscoped = nextHorizon === 'yearly' || nextHorizon === 'lifetime';
+    const computedMonthKey =
+      patch.monthKey !== undefined
+        ? patch.monthKey
+        : patch.dueDate !== undefined || patch.horizon !== undefined
+          ? isUnscoped
+            ? undefined
+            : nextDue
+              ? monthKeyFromDate(nextDue)
+              : existing?.monthKey
+          : undefined;
+    const effectivePatch: Partial<Omit<TodoItem, 'id'>> = {
+      ...patch,
+      ...(patch.dueDate !== undefined ||
+      patch.horizon !== undefined ||
+      patch.monthKey !== undefined
+        ? { monthKey: computedMonthKey }
+        : {}),
+    };
+
     setState((prev) => ({
       ...prev,
       todos: (prev.todos ?? []).map((t) =>
-        t.id === id ? { ...t, ...patch } : t
+        t.id === id ? { ...t, ...effectivePatch } : t
       ),
     }));
     enqueueSync(() =>
       entitiesApi.patchTodo(id, {
-        title: patch.title,
-        horizon: patch.horizon,
-        pillar: patch.pillar,
-        priority: patch.priority,
-        done: patch.done,
-        dueDate: patch.dueDate === undefined ? undefined : patch.dueDate || null,
+        title: effectivePatch.title,
+        horizon: effectivePatch.horizon,
+        pillar: effectivePatch.pillar,
+        priority: effectivePatch.priority,
+        done: effectivePatch.done,
+        dueDate:
+          effectivePatch.dueDate === undefined
+            ? undefined
+            : effectivePatch.dueDate || null,
         scheduledTime:
-          patch.scheduledTime === undefined ? undefined : patch.scheduledTime || null,
-        notes: patch.notes === undefined ? undefined : patch.notes || null,
+          effectivePatch.scheduledTime === undefined
+            ? undefined
+            : effectivePatch.scheduledTime || null,
+        notes:
+          effectivePatch.notes === undefined
+            ? undefined
+            : effectivePatch.notes || null,
         monthKey:
-          patch.monthKey === undefined ? undefined : patch.monthKey || null,
-        goalId: patch.goalId === undefined ? undefined : patch.goalId || null,
+          patch.monthKey === undefined &&
+          patch.dueDate === undefined &&
+          patch.horizon === undefined
+            ? undefined
+            : computedMonthKey || null,
+        goalId:
+          effectivePatch.goalId === undefined
+            ? undefined
+            : effectivePatch.goalId || null,
       })
     );
   };
@@ -528,11 +567,17 @@ export function usePlannerActions(deps: {
     ).length;
     if (movedCount === 0) return;
 
+    const nextMonthKey = monthKeyFromDate(toDate);
     setState((prev) => ({
       ...prev,
       todos: (prev.todos ?? []).map((t) =>
         !t.done && t.dueDate === fromDate
-          ? { ...t, horizon: 'daily' as const, dueDate: toDate }
+          ? {
+              ...t,
+              horizon: 'daily' as const,
+              dueDate: toDate,
+              monthKey: nextMonthKey,
+            }
           : t
       ),
     }));

@@ -28,12 +28,12 @@ declare global {
 }
 
 export function getAllowedOrigins(): string[] {
-  const configured =
-    process.env.CLIENT_ORIGINS || process.env.CLIENT_ORIGIN || '';
+  const rawOrigins = process.env.CLIENT_ORIGINS?.trim();
+  const configured = rawOrigins || process.env.CLIENT_ORIGIN?.trim() || '';
   const origins = new Set(
     configured
       .split(',')
-      .map((s) => s.trim())
+      .map((s) => s.trim().replace(/\/+$/, ''))
       .filter(Boolean)
   );
 
@@ -44,7 +44,9 @@ export function getAllowedOrigins(): string[] {
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
   ]) {
     if (host && host.trim()) {
-      origins.add(`https://${host.trim().replace(/^https?:\/\//, '')}`);
+      origins.add(
+        `https://${host.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
+      );
     }
   }
 
@@ -72,8 +74,9 @@ export function securityHeaders(
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
   );
+  res.setHeader('Cache-Control', 'no-store');
   if (process.env.NODE_ENV === 'production' || req.secure) {
     res.setHeader(
       'Strict-Transport-Security',
@@ -85,6 +88,55 @@ export function securityHeaders(
 
 const MEMORY_LIMITER_MAX_KEYS = 5000;
 
+/** Normalize IPv4, IPv4-mapped IPv6, and compressed/uncompressed IPv6 into canonical /64 buckets. */
+export function normalizeRateLimitIp(rawIp: string): string {
+  const trimmed = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!trimmed || !trimmed.includes(':')) return trimmed || 'unknown';
+
+  const mappedMatch = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(trimmed);
+  if (mappedMatch) return mappedMatch[1];
+
+  // Handle mixed IPv4-in-IPv6 tail (e.g. 2001:db8::192.0.2.1)
+  const clean = trimmed.split('%')[0];
+  const halves = clean.split('::');
+  if (halves.length > 2) return clean;
+
+  const parseSide = (side: string): string[] =>
+    side
+      ? side
+          .split(':')
+          .filter(Boolean)
+          .flatMap((part) => {
+            if (part.includes('.')) {
+              const octets = part.split('.').map(Number);
+              if (
+                octets.length === 4 &&
+                octets.every((o) => Number.isInteger(o) && o >= 0 && o <= 255)
+              ) {
+                return [
+                  ((octets[0] << 8) | octets[1]).toString(16).padStart(4, '0'),
+                  ((octets[2] << 8) | octets[3]).toString(16).padStart(4, '0'),
+                ];
+              }
+            }
+            return [part.padStart(4, '0')];
+          })
+      : [];
+
+  let groups: string[];
+  if (halves.length === 2) {
+    const left = parseSide(halves[0]);
+    const right = parseSide(halves[1]);
+    const missing = Math.max(0, 8 - left.length - right.length);
+    groups = [...left, ...Array<string>(missing).fill('0000'), ...right];
+  } else {
+    groups = parseSide(clean);
+  }
+
+  if (groups.length !== 8) return clean;
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
+
 export function createRateLimiter(options: {
   windowMs: number;
   max: number;
@@ -93,6 +145,7 @@ export function createRateLimiter(options: {
   store?: 'db' | 'memory';
 }) {
   const memoryHits = new Map<string, number[]>();
+  let lastSweepAt = 0;
 
   const checkMemoryLimit = (
     key: string
@@ -101,6 +154,9 @@ export function createRateLimiter(options: {
     const cutoff = now - options.windowMs;
     const recent = (memoryHits.get(key) ?? []).filter((ts) => ts > cutoff);
     if (recent.length >= options.max) {
+      // Refresh LRU position so blocked keys cannot be evicted early to reset their limit
+      memoryHits.delete(key);
+      memoryHits.set(key, recent);
       const oldest = recent[0] ?? now;
       return {
         limited: true,
@@ -117,9 +173,12 @@ export function createRateLimiter(options: {
     memoryHits.set(key, recent);
 
     if (memoryHits.size > MEMORY_LIMITER_MAX_KEYS) {
-      for (const [k, timestamps] of memoryHits.entries()) {
-        if (!timestamps.some((t) => t > cutoff)) {
-          memoryHits.delete(k);
+      if (now - lastSweepAt >= 10_000) {
+        lastSweepAt = now;
+        for (const [k, timestamps] of memoryHits.entries()) {
+          if (!timestamps.some((t) => t > cutoff)) {
+            memoryHits.delete(k);
+          }
         }
       }
       // Hard cap: evict oldest inserted keys if still above ceiling
@@ -143,9 +202,7 @@ export function createRateLimiter(options: {
     next: NextFunction
   ): Promise<void> => {
     const rawIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const ip = rawIp.includes(':')
-      ? `${rawIp.split(':').slice(0, 4).join(':')}::/64`
-      : rawIp;
+    const ip = normalizeRateLimitIp(rawIp);
     const subject =
       options.keyBy === 'user' && req.user?.id ? `u:${req.user.id}` : `ip:${ip}`;
     const key = `${options.keyPrefix}:${subject}`;
@@ -183,6 +240,7 @@ export function createRateLimiter(options: {
 
         const row = result.rows[0];
         if (row) {
+          res.setHeader('X-RateLimit-Limit', String(options.max));
           if (row.hits > options.max) {
             res.setHeader('Retry-After', String(row.ttl_sec));
             res.setHeader('X-RateLimit-Remaining', '0');
@@ -251,8 +309,8 @@ export async function requireAuth(
   const cookies = parseCookies(req);
   const cookieToken = cookies[SESSION_COOKIE_NAME] || '';
   const authHeader = req.headers.authorization || '';
-  const bearerToken = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
+  const bearerToken = /^Bearer\s+/i.test(authHeader)
+    ? authHeader.replace(/^Bearer\s+/i, '').trim()
     : '';
 
   const rawToken = cookieToken || bearerToken;
@@ -297,7 +355,9 @@ export async function requireAuth(
         res.status(403).json({ error: 'Origin not allowed' });
         return;
       }
-      if (!reqOrigin && process.env.COOKIE_SAMESITE === 'none') {
+      const sameSiteNone =
+        (process.env.COOKIE_SAMESITE || '').trim().toLowerCase() === 'none';
+      if (!reqOrigin && sameSiteNone) {
         res.status(403).json({ error: 'Origin header required' });
         return;
       }

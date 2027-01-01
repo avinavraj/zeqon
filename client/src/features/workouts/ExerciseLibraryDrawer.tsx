@@ -34,6 +34,12 @@ export const RepDbFramePlayer: React.FC<{
 
   useEffect(() => {
     if (!playing || frames.length < 2) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
     const id = window.setInterval(() => {
       setFrameIdx((prev) => (prev + 1) % frames.length);
     }, 1150);
@@ -131,6 +137,8 @@ export const ExerciseLibraryDrawer: React.FC<{
     if (!open) return;
     setQuery(initialQuery);
     setScope(initialScope);
+    setMuscleFilter('all');
+    setDifficultyFilter('all');
     setSelected(null);
     if (!initialQuery) {
       setMobileDetailOpen(false);
@@ -196,7 +204,7 @@ export const ExerciseLibraryDrawer: React.FC<{
         selected && filtered.some((ex) => ex.id === selected.id);
       if (!stillVisible) {
         setSelected(filtered[0]);
-        if (mode === 'browse') setMobileDetailOpen(true);
+        if (mode === 'browse' && initialQuery) setMobileDetailOpen(true);
       }
     }
   }, [open, query, filtered, selected, mode]);

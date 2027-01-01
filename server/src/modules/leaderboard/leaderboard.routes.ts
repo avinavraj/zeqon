@@ -40,7 +40,15 @@ leaderboardRouter.get('/all', leaderboardLimiter, async (req: Request, res: Resp
            FROM (
              SELECT user_id, completed_date AS dt FROM habit_logs WHERE completed_date >= $1
              UNION ALL
+             SELECT user_id, completed_date AS dt FROM habit_floor_logs WHERE completed_date >= $1
+             UNION ALL
+             SELECT user_id, date_key AS dt FROM urge_surfs WHERE date_key >= $1
+             UNION ALL
+             SELECT user_id, date_key AS dt FROM focus_sessions WHERE date_key >= $1
+             UNION ALL
              SELECT user_id, date_iso AS dt FROM workouts WHERE date_iso >= $1
+             UNION ALL
+             SELECT user_id, (created_at AT TIME ZONE 'UTC')::date AS dt FROM goals WHERE (created_at AT TIME ZONE 'UTC')::date >= $1
            ) a
            GROUP BY user_id
          )

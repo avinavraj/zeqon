@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { safeTimeZone } from '../../../../shared/dateUtils';
 import {
   HEX_COLOR_REGEX,
   safeIdSchema,
   safeText,
+  strictNumber,
 } from '../../lib/validationHelpers';
 
 export const pillarConfigSchema = z.object({
@@ -40,13 +42,22 @@ export const settingsSchema = z.object({
   handle: safeText(1, 40).optional(),
   squadName: safeText(1, 50).optional(),
   theme: z.enum(['light', 'dark']).default('dark'),
-  dailyXpTarget: z.coerce.number().int().min(50).max(2000).default(240),
+  dailyXpTarget: strictNumber({ int: true, min: 50, max: 2000 }).default(240),
   primaryPractice: z.enum(['calisthenics', 'yoga', 'both']).default('both'),
   activePillars: z.array(safeIdSchema).max(20).default([]),
   pillarConfigs: pillarConfigsRecordSchema.default({}),
   nudgeNotifications: z.boolean().default(true),
   compactSidebar: z.boolean().default(false),
-  timezone: safeText(1, 64).optional(),
+  timezone: z
+    .union([
+      safeText(1, 64).refine(
+        (tz) => safeTimeZone(tz) !== null,
+        'Invalid IANA timezone identifier.'
+      ),
+      z.literal(''),
+      z.null(),
+    ])
+    .optional(),
   bio: safeText(0, 400).optional(),
   socialLinks: z.array(socialLinkSchema).max(6, 'Maximum 6 quick links allowed.').optional(),
 });

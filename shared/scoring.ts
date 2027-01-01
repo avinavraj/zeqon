@@ -20,8 +20,22 @@ function getUniqueHabitCount(habits: Habit[]): number {
   return new Set(habits.map((h) => h.lineageId || h.id)).size;
 }
 
-function getLatestMonthHabits(habits: Habit[]): Habit[] {
+function getLatestMonthHabits(habits: Habit[], currentMonthKey?: string): Habit[] {
   if (habits.length === 0) return [];
+  if (currentMonthKey) {
+    const exact = habits.filter((h) => (h.monthKey || '') === currentMonthKey);
+    if (exact.length > 0) return exact;
+    const upTo = habits.filter((h) => (h.monthKey || '') <= currentMonthKey);
+    if (upTo.length > 0) {
+      let latest = '';
+      for (const h of upTo) {
+        const mk = h.monthKey || '';
+        if (mk > latest) latest = mk;
+      }
+      return latest ? upTo.filter((h) => (h.monthKey || '') === latest) : upTo;
+    }
+    return [];
+  }
   let latest = '';
   for (const h of habits) {
     const mk = h.monthKey || '';
@@ -75,7 +89,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach-total-checks-5',
     title: 'Five Checks In',
-    description: 'Log 5 total habit check-ins this month.',
+    description: 'Log 5 total lifetime habit check-ins.',
     category: 'small-wins',
     rarity: 'Common',
     xpBonus: 40,
@@ -145,8 +159,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'small-wins',
     rarity: 'Common',
     xpBonus: 45,
-    check: ({ habits }) => {
-      const active = getLatestMonthHabits(habits);
+    check: ({ habits, currentMonthKey }) => {
+      const active = getLatestMonthHabits(habits, currentMonthKey);
       const total = active.length;
       const done = active.filter((h) => h.completedToday).length;
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -204,8 +218,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'habits',
     rarity: 'Rare',
     xpBonus: 110,
-    check: ({ habits }) => {
-      const active = getLatestMonthHabits(habits);
+    check: ({ habits, currentMonthKey }) => {
+      const active = getLatestMonthHabits(habits, currentMonthKey);
       const total = active.length;
       const done = active.filter((h) => h.completedToday).length;
       return {
@@ -226,7 +240,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       const count = getUniqueHabitCount(habits);
       return {
         unlocked:
-          count >= 10 && habits.some((h) => h.completedDates.length > 0),
+          count >= 10 && habits.some((h) => (h.completedDates?.length ?? 0) > 0),
         progress: Math.min(count, 10),
         max: 10,
       };
@@ -843,7 +857,9 @@ export function computePillarScores(opts: {
   for (const pillar of opts.pillarIds) {
     const pHabits = opts.habits.filter((h) => h.pillar === pillar);
     const pBench = opts.benchmarks.filter((b) => b.pillar === pillar);
-    const pWorkouts = opts.workouts.filter((w) => w.pillar === pillar).length;
+    const pWorkouts = opts.workouts.filter(
+      (w) => w.pillar === pillar && opts.weekKeys.has(w.dateISO)
+    ).length;
 
     if (pHabits.length === 0 && pBench.length === 0 && pWorkouts === 0) {
       scores[pillar] = 0;
@@ -853,10 +869,17 @@ export function computePillarScores(opts: {
     const habitConsistency =
       pHabits.length > 0
         ? pHabits.reduce((sum, h) => {
-            const hits = (h.completedDates ?? []).filter((d) =>
-              opts.weekKeys.has(d)
-            ).length;
-            return sum + (hits / denom) * 100;
+            const hitSet = new Set<string>();
+            for (const d of h.completedDates ?? []) {
+              if (opts.weekKeys.has(d)) hitSet.add(d);
+            }
+            for (const d of h.floorDates ?? []) {
+              if (opts.weekKeys.has(d)) hitSet.add(d);
+            }
+            for (const d of h.shieldDates ?? []) {
+              if (opts.weekKeys.has(d)) hitSet.add(d);
+            }
+            return sum + (hitSet.size / denom) * 100;
           }, 0) / pHabits.length
         : 0;
 
@@ -894,6 +917,7 @@ export function detectSelfGaps(opts: {
   weekKeys: Set<string>;
   windowDays: number;
   nowMs?: number;
+  todayKey?: string;
 }): DetectedGap[] {
   const detected: DetectedGap[] = [];
   const denom = Math.max(1, opts.windowDays);
@@ -977,16 +1001,26 @@ export function detectSelfGaps(opts: {
     }
   }
 
+  const todayUtcKey =
+    opts.todayKey && /^\d{4}-\d{2}-\d{2}/.test(opts.todayKey)
+      ? opts.todayKey.slice(0, 10)
+      : new Date(now).toISOString().slice(0, 10);
+  const keyToUtcDays = (key: string): number | null => {
+    const clean = key.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return null;
+    const [y, m, d] = clean.split('-').map(Number);
+    return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+  };
+  const todayDays = keyToUtcDays(todayUtcKey) ?? Math.floor(now / 86400000);
+
   for (const g of opts.goals ?? []) {
     if (g.status === 'completed') continue;
     const totalMs = g.milestones.length;
     if (totalMs === 0) continue;
     const doneMs = g.milestones.filter((m) => m.done).length;
     const pct = doneMs / totalMs;
-    const targetMs = new Date(`${g.targetDate}T23:59:59`).getTime();
-    const daysLeft = Number.isFinite(targetMs)
-      ? Math.ceil((targetMs - now) / 86400000)
-      : 30;
+    const targetDays = keyToUtcDays(g.targetDate);
+    const daysLeft = targetDays !== null ? targetDays - todayDays : 30;
     if (daysLeft <= 14 && pct < 0.7) {
       detected.push({
         id: `leak-goal-${g.id}`,
@@ -1009,10 +1043,8 @@ export function detectSelfGaps(opts: {
     null
   );
   if (mostRecentWorkout) {
-    const workoutDateMs = new Date(`${mostRecentWorkout.dateISO}T00:00:00`).getTime();
-    const daysSince = Number.isFinite(workoutDateMs)
-      ? Math.floor((now - workoutDateMs) / 86400000)
-      : 0;
+    const workoutDays = keyToUtcDays(mostRecentWorkout.dateISO);
+    const daysSince = workoutDays !== null ? Math.max(0, todayDays - workoutDays) : 0;
     if (daysSince >= 2) {
       detected.push({
         id: 'leak-wo-gap',
@@ -1105,8 +1137,13 @@ export function computeCorrelationInsights(opts: {
     }
   }
 
-  // Workout-day habit correlation
-  const workoutDates = new Set(opts.workouts.map((w) => w.dateISO));
+  // Workout-day habit correlation (scoped to active dates within same months as opts.habits)
+  const habitMonths = new Set(opts.habits.map((h) => h.monthKey).filter(Boolean));
+  const workoutDates = new Set(
+    opts.workouts
+      .filter((w) => habitMonths.size === 0 || habitMonths.has(w.dateISO.slice(0, 7)))
+      .map((w) => w.dateISO)
+  );
   if (workoutDates.size >= 1) {
     const activeDates = new Set<string>();
     for (const h of opts.habits) {

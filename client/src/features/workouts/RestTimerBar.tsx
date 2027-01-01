@@ -16,7 +16,7 @@ function playRestChime() {
       sharedRestAudioCtx = new AudioCtx();
     }
     const ctx = sharedRestAudioCtx;
-    void ctx.resume();
+    ctx.resume().catch(() => {});
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -26,6 +26,10 @@ function playRestChime() {
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
     osc.start();
     osc.stop(ctx.currentTime + 0.45);
   } catch {

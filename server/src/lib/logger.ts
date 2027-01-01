@@ -11,18 +11,46 @@ declare global {
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
+const SENSITIVE_LOG_KEYS = /(password|token|cookie|secret|authorization|apikey|api_key)/i;
+
+function sanitizeLogMeta(meta: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(meta)) {
+    if (SENSITIVE_LOG_KEYS.test(k)) {
+      out[k] = '[REDACTED]';
+    } else if (typeof v === 'bigint') {
+      out[k] = v.toString();
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export function logEvent(
   level: LogLevel,
   event: string,
   meta: Record<string, unknown> = {}
 ): void {
   const payload = {
-    ...meta,
+    ...sanitizeLogMeta(meta),
     ts: new Date().toISOString(),
     level,
     event,
   };
-  const line = JSON.stringify(payload);
+  let line: string;
+  try {
+    line = JSON.stringify(payload, (_k, v) =>
+      typeof v === 'bigint' ? v.toString() : v
+    );
+  } catch {
+    line = JSON.stringify({
+      ts: payload.ts,
+      level,
+      event,
+      serializationError: true,
+    });
+  }
   if (level === 'error') {
     console.error(line);
   } else if (level === 'warn') {

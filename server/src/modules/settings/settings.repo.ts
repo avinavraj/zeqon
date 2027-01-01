@@ -39,6 +39,32 @@ export async function patchSettingsEntity(
         uid,
       ]);
     }
+    if (patch.handle) {
+      const normalizedHandle = patch.handle
+        .trim()
+        .toLowerCase()
+        .replace(/^@+/, '')
+        .replace(/[^a-z0-9._-]/g, '');
+      if (normalizedHandle.length < 3 || normalizedHandle.length > 32) {
+        throw Object.assign(
+          new Error('Handle must be 3–32 characters (letters, numbers, ".", "_", or "-").'),
+          { statusCode: 400 }
+        );
+      }
+      const taken = await client.query<{ id: string }>(
+        'SELECT id FROM users WHERE LOWER(handle) = LOWER($1) AND id <> $2 LIMIT 1',
+        [normalizedHandle, uid]
+      );
+      if (taken.rows.length > 0) {
+        throw Object.assign(new Error('Handle is already in use.'), {
+          statusCode: 409,
+        });
+      }
+      await client.query('UPDATE users SET handle = $1 WHERE id = $2', [
+        normalizedHandle,
+        uid,
+      ]);
+    }
     if (patch.squadName && patch.squadName !== 'Solo Mode') {
       await client.query(
         `UPDATE squads SET name = $1
@@ -110,7 +136,11 @@ export async function patchSettingsEntity(
         JSON.stringify(nextConfigs),
         patch.nudgeNotifications ?? cur?.nudge_notifications ?? true,
         patch.compactSidebar ?? cur?.compact_sidebar ?? false,
-        patch.timezone ?? cur?.timezone ?? null,
+        patch.timezone === undefined
+          ? cur?.timezone ?? null
+          : patch.timezone === null || patch.timezone === ''
+            ? null
+            : patch.timezone,
         patch.bio !== undefined ? patch.bio : cur?.bio ?? null,
         JSON.stringify(
           patch.socialLinks !== undefined
@@ -136,16 +166,8 @@ export async function deletePillarEntity(
   pillarId: string,
   input: DeletePillarInput
 ): Promise<void> {
-  if (
-    input.fallbackPillar === pillarId ||
-    !Object.prototype.hasOwnProperty.call(
-      input.pillarConfigs,
-      input.fallbackPillar
-    ) ||
-    input.activePillars.includes(pillarId) ||
-    Object.prototype.hasOwnProperty.call(input.pillarConfigs, pillarId)
-  ) {
-    throw Object.assign(new Error('Invalid fallback pillar.'), {
+  if (input.fallbackPillar === pillarId) {
+    throw Object.assign(new Error('Fallback pillar must differ from removed pillar.'), {
       statusCode: 400,
     });
   }
@@ -153,6 +175,41 @@ export async function deletePillarEntity(
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const curRes = await client.query<{
+      active_pillars: string[];
+      pillar_configs: Record<string, unknown>;
+    }>(
+      'SELECT active_pillars, pillar_configs FROM user_settings WHERE user_id = $1 LIMIT 1 FOR UPDATE',
+      [uid]
+    );
+    const cur = curRes.rows[0];
+    const baseConfigs =
+      cur?.pillar_configs && Object.keys(cur.pillar_configs).length > 0
+        ? { ...cur.pillar_configs }
+        : { ...input.pillarConfigs };
+    const baseActive =
+      Array.isArray(cur?.active_pillars) && cur.active_pillars.length > 0
+        ? [...cur.active_pillars]
+        : [...input.activePillars];
+
+    if (
+      !Object.prototype.hasOwnProperty.call(baseConfigs, input.fallbackPillar) ||
+      input.fallbackPillar === pillarId
+    ) {
+      throw Object.assign(new Error('Invalid fallback pillar.'), {
+        statusCode: 400,
+      });
+    }
+
+    delete baseConfigs[pillarId];
+    const nextActive = baseActive.filter((p) => p !== pillarId);
+    if (nextActive.length === 0) {
+      throw Object.assign(new Error('At least one pillar must remain active.'), {
+        statusCode: 400,
+      });
+    }
+
     for (const table of [
       'habits',
       'workouts',
@@ -174,11 +231,7 @@ export async function deletePillarEntity(
          active_pillars = EXCLUDED.active_pillars,
          pillar_configs = EXCLUDED.pillar_configs,
          updated_at = NOW()`,
-      [
-        uid,
-        JSON.stringify(input.activePillars),
-        JSON.stringify(input.pillarConfigs),
-      ]
+      [uid, JSON.stringify(nextActive), JSON.stringify(baseConfigs)]
     );
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');

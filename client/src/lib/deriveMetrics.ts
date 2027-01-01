@@ -92,9 +92,11 @@ export function deriveZeqonMetrics(opts: {
       ? state.settings.pillarConfigs
       : DEFAULT_PILLAR_CONFIGS;
 
-  const pillars = {} as Record<LifePillar, PillarMeta>;
+  const pillars: Record<LifePillar, PillarMeta> = Object.create(null);
   Object.keys(rawConfigs).forEach((pid) => {
+    if (pid === '__proto__' || pid === 'constructor' || pid === 'prototype') return;
     const cfg = rawConfigs[pid];
+    if (!cfg || typeof cfg !== 'object') return;
     pillars[pid] = {
       id: pid,
       label: cfg.label,
@@ -330,17 +332,18 @@ export function deriveZeqonMetrics(opts: {
         );
         if (doneSets.length === 0) continue;
         for (const s of doneSets) {
-          if (s.value > candidateAmount) candidateAmount = s.value;
           const load = typeof s.weightKg === 'number' && s.weightKg > 0 ? s.weightKg : 0;
-          if (load > 0) {
-            if (candidateWeightKg === undefined || load > candidateWeightKg) {
+          if (load > 0 && ex.unit === 'reps') {
+            const e1rm = computeE1Rm(load, s.value);
+            if (candidate1Rm === undefined || e1rm > candidate1Rm) {
+              candidate1Rm = e1rm;
               candidateWeightKg = load;
+              candidateAmount = s.value;
             }
-            if (ex.unit === 'reps') {
-              const e1rm = computeE1Rm(load, s.value);
-              if (candidate1Rm === undefined || e1rm > candidate1Rm) {
-                candidate1Rm = e1rm;
-              }
+          } else if (candidate1Rm === undefined) {
+            if (s.value > candidateAmount) {
+              candidateAmount = s.value;
+              candidateWeightKg = load > 0 ? load : undefined;
             }
           }
         }
@@ -417,6 +420,7 @@ export function deriveZeqonMetrics(opts: {
     activePillars: state.settings.activePillars,
     weekKeys: weekKeySet,
     windowDays,
+    todayKey,
   });
 
   const correlationInsights = computeCorrelationInsights({
@@ -439,6 +443,7 @@ export function deriveZeqonMetrics(opts: {
     dailyXpTarget: state.settings.dailyXpTarget,
     detectedGapCount: detectedGaps.length,
     pillarCount: pillarList.length,
+    currentMonthKey: monthKey,
   });
 
   const myNonCrownXp = baseUserXp + nonCrownBonusXp;
@@ -468,6 +473,7 @@ export function deriveZeqonMetrics(opts: {
     detectedGapCount: detectedGaps.length,
     squadRank: effectiveSquadRank,
     pillarCount: pillarList.length,
+    currentMonthKey: monthKey,
   });
 
   const achievementBonusXp =
@@ -494,7 +500,7 @@ export function deriveZeqonMetrics(opts: {
     weeklyXp: userWeeklyXp,
     nonCrownXp: myNonCrownXp,
     streakDays: userStreak,
-    workoutsThisWeek: state.workouts.length,
+    workoutsThisWeek: state.workouts.filter((w) => weekKeySet.has(w.dateISO)).length,
     habitRatePct,
     lastAction:
       completedHabitsToday.length > 0
@@ -503,11 +509,12 @@ export function deriveZeqonMetrics(opts: {
     pillarScores,
   };
 
-  const squadLeaderboard = [currentUserMember, ...activeFriends]
-    .sort((a, b) => b.totalXp - a.totalXp)
-    .slice(0, 4);
+  const fullSquadSorted = [currentUserMember, ...activeFriends].sort(
+    (a, b) => b.totalXp - a.totalXp
+  );
   const currentUserRank =
-    squadLeaderboard.findIndex((m) => m.isCurrentUser) + 1;
+    fullSquadSorted.findIndex((m) => m.isCurrentUser) + 1;
+  const squadLeaderboard = fullSquadSorted.slice(0, 4);
 
   const achievementStatuses = ACHIEVEMENTS.map((def) => {
     const res = def.check({
@@ -522,6 +529,7 @@ export function deriveZeqonMetrics(opts: {
       detectedGapCount: detectedGaps.length,
       squadRank: effectiveSquadRank,
       pillarCount: pillarList.length,
+      currentMonthKey: monthKey,
     });
     return { def, ...res };
   });

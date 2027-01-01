@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zeqon-shell-v2';
+const CACHE_NAME = 'zeqon-shell-v3';
 const SHELL_ASSETS = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
 const SHELL_PATHS = new Set(SHELL_ASSETS);
 
@@ -35,6 +35,7 @@ self.addEventListener('fetch', (event) => {
   // Never cache API, analytics, realtime, immutable hashed bundles, or cross-origin requests
   if (
     url.origin !== self.location.origin ||
+    url.pathname === '/api' ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/_vercel/') ||
     url.pathname.startsWith('/assets/')
@@ -42,10 +43,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for navigations so users always get fresh app builds
+  // Network-first for navigations so users always get fresh app builds, refreshing cached shell
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('/index.html'))
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)).catch(() => {})
+            );
+          }
+          return res;
+        })
+        .catch(async () => {
+          const fallback = await caches.match('/index.html');
+          return (
+            fallback ||
+            new Response('Offline — please reconnect and retry.', {
+              status: 503,
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            })
+          );
+        })
     );
     return;
   }
@@ -55,18 +75,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets
   event.respondWith(
     caches.match(req).then((cached) => {
       const network = fetch(req)
         .then((res) => {
           if (res && res.ok && res.type === 'basic') {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {})
+            );
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(
+          () =>
+            cached ||
+            new Response('Offline', {
+              status: 503,
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            })
+        );
       return cached || network;
     })
   );

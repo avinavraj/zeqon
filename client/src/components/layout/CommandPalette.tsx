@@ -54,6 +54,7 @@ export const CommandPalette: React.FC<{
   }, [open]);
 
   const items: CommandItem[] = useMemo(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
     const list: CommandItem[] = [];
 
@@ -223,7 +224,7 @@ export const CommandPalette: React.FC<{
         item.label.toLowerCase().includes(q) ||
         (item.hint?.toLowerCase().includes(q) ?? false)
     );
-  }, [query, state.habits, state.todos, state.settings.theme, state.settings.primaryPractice, pillars, onNavigate, onClose, onOpenFocus, toggleHabitToday, toggleTodo, updateSettings]);
+  }, [open, query, state.habits, state.todos, state.settings.theme, state.settings.primaryPractice, pillars, onNavigate, onClose, onOpenFocus, toggleHabitToday, toggleTodo, updateSettings]);
 
   useEffect(() => {
     if (selectedIdx >= items.length) {
@@ -242,10 +243,7 @@ export const CommandPalette: React.FC<{
   if (!open) return null;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIdx((i) => Math.min(items.length - 1, i + 1));
     } else if (e.key === 'ArrowUp') {
@@ -263,6 +261,7 @@ export const CommandPalette: React.FC<{
       onKeyDown={handleKeyDown}
     >
       <div
+        aria-hidden="true"
         className="fixed inset-0 bg-black/45 animate-fade-in"
         onClick={onClose}
       />

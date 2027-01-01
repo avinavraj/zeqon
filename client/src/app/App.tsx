@@ -118,6 +118,7 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (
         (e.metaKey || e.ctrlKey) &&
         !e.altKey &&
@@ -186,6 +187,7 @@ const ZeqonShell: React.FC<{ pathname: string }> = ({ pathname }) => {
         <header className="lg:hidden sticky top-0 z-30 px-4 py-3 flex items-center justify-between liquid-glass-strong [transform:translateZ(0)]">
           <div className="flex items-center gap-2.5">
             <button
+              type="button"
               onClick={() => setMobileOpen(true)}
               className="w-9 h-9 rounded-xl neu-btn flex items-center justify-center text-zeqon-ink"
               aria-label="Open navigation"

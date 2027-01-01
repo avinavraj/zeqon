@@ -130,10 +130,11 @@ export async function getPublicProfileByHandle(
       bio: string | null;
       social_links: unknown;
       daily_xp_target: number;
+      active_pillars: unknown;
       pillar_configs: Record<string, unknown>;
       timezone: string | null;
     }>(
-      `SELECT bio, social_links, daily_xp_target, pillar_configs, timezone
+      `SELECT bio, social_links, daily_xp_target, active_pillars, pillar_configs, timezone
        FROM user_settings WHERE user_id = $1 LIMIT 1`,
       [uid]
     ),
@@ -210,11 +211,12 @@ export async function getPublicProfileByHandle(
     query<{
       id: string;
       pillar: string;
+      target_dt: string | null;
       status: string;
       milestones: unknown;
       month_key: string;
     }>(
-      `SELECT id, pillar, status, milestones,
+      `SELECT id, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_dt, status, milestones,
               COALESCE(NULLIF(month_key, ''), $2) AS month_key
        FROM goals WHERE user_id = $1`,
       [uid, EPOCH_MONTH_KEY]
@@ -291,7 +293,7 @@ export async function getPublicProfileByHandle(
       pillar: w.pillar || 'physical',
       dateISO: w.dt,
       durationMin: Number(w.duration_min) || 0,
-      intensity: (w.intensity === 'max' ? 'max' : w.intensity === 'high' ? 'high' : 'moderate') as 'moderate' | 'high' | 'max',
+      intensity: (w.intensity === 'max' || w.intensity === 'peak' ? w.intensity : w.intensity === 'high' ? 'high' : 'moderate') as WorkoutSession['intensity'],
       xpEarned,
       exercises: [],
     };
@@ -310,7 +312,7 @@ export async function getPublicProfileByHandle(
       id: g.id,
       title: '',
       pillar: g.pillar,
-      targetDate: todayKey,
+      targetDate: g.target_dt || todayKey,
       xpReward: FIXED_GOAL_XP,
       milestones: ms,
       status: doneAll ? 'completed' : 'active',
@@ -365,6 +367,9 @@ export async function getPublicProfileByHandle(
     weekKeys,
     dailyXpTarget,
     pillarCount,
+    activePillars: Array.isArray(userSet?.active_pillars)
+      ? (userSet.active_pillars as string[])
+      : undefined,
     pillarIds: Array.from(CANONICAL_PILLARS),
   });
 

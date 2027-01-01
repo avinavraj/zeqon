@@ -190,16 +190,32 @@ export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
       })
     : fresh.todos;
 
-  const resolvedPillarConfigs =
+  const rawConfigs =
     parsed.settings?.pillarConfigs &&
-    Object.keys(parsed.settings.pillarConfigs).length > 0
+    typeof parsed.settings.pillarConfigs === 'object' &&
+    !Array.isArray(parsed.settings.pillarConfigs)
       ? parsed.settings.pillarConfigs
-      : DEFAULT_PILLAR_CONFIGS;
+      : null;
+  const safeConfigs: Record<string, (typeof DEFAULT_PILLAR_CONFIGS)[string]> = {};
+  if (rawConfigs) {
+    for (const [k, v] of Object.entries(rawConfigs)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      if (v && typeof v === 'object' && typeof v.label === 'string' && typeof v.color === 'string') {
+        safeConfigs[k] = v;
+      }
+    }
+  }
+  const resolvedPillarConfigs =
+    Object.keys(safeConfigs).length > 0 ? safeConfigs : DEFAULT_PILLAR_CONFIGS;
 
   const resolvedActivePillars =
     Array.isArray(parsed.settings?.activePillars) &&
-    parsed.settings.activePillars.some((pid) => Boolean(resolvedPillarConfigs[pid]))
-      ? parsed.settings.activePillars.filter((pid) => Boolean(resolvedPillarConfigs[pid]))
+    parsed.settings.activePillars.some((pid) =>
+      Object.prototype.hasOwnProperty.call(resolvedPillarConfigs, pid)
+    )
+      ? parsed.settings.activePillars.filter((pid) =>
+          Object.prototype.hasOwnProperty.call(resolvedPillarConfigs, pid)
+        )
       : Object.keys(resolvedPillarConfigs);
 
   return {
@@ -210,8 +226,15 @@ export function hydrateWorkspaceState(parsed: Partial<ZeqonState>): ZeqonState {
     goals: hydratedGoals,
     benchmarks: hydratedBenchmarks,
     todos: hydratedTodos,
-    calibrations: Array.isArray(parsed.calibrations) ? parsed.calibrations : [],
-    focusSessions: Array.isArray(parsed.focusSessions) ? parsed.focusSessions : [],
+    calibrations: Array.isArray(parsed.calibrations)
+      ? parsed.calibrations.filter((c) => c && typeof c === 'object')
+      : [],
+    focusSessions: Array.isArray(parsed.focusSessions)
+      ? parsed.focusSessions.filter((f) => f && typeof f === 'object')
+      : [],
+    nudgedFriendIds: Array.isArray(parsed.nudgedFriendIds)
+      ? parsed.nudgedFriendIds.filter((id): id is string => typeof id === 'string')
+      : [],
     baseXp: typeof parsed.baseXp === 'number' ? parsed.baseXp : fresh.baseXp,
     baseMonthlyXp:
       typeof parsed.baseMonthlyXp === 'number'

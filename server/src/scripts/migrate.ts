@@ -2,6 +2,7 @@ import '../lib/env';
 import pg from 'pg';
 import { applyPendingMigrations, MIGRATIONS } from '../lib/migrator';
 import { formatConnectionString, isLocalDbUrl } from '../lib/db';
+import { logEvent } from '../lib/logger';
 
 const { Client } = pg;
 
@@ -18,6 +19,7 @@ async function main() {
   const client = new Client({
     connectionString,
     ssl: isLocal ? false : { rejectUnauthorized: true },
+    connectionTimeoutMillis: 15000,
   });
 
   await client.connect();
@@ -35,11 +37,13 @@ async function main() {
       })
     );
   } finally {
-    await client.end();
+    await client.end().catch(() => {});
   }
 }
 
 main().catch((err) => {
-  console.error('Migration failed:', err);
+  logEvent('error', 'migration_failed', {
+    message: err instanceof Error ? err.message : String(err),
+  });
   process.exit(1);
 });

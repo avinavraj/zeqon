@@ -126,6 +126,28 @@ export const ContributionHeatmap: React.FC<ContributionHeatmapProps> = memo(({
           cur.xp += h.xp;
           habitMap.set(dt, cur);
         }
+        for (const dt of h.floorDates ?? []) {
+          const cur = habitMap.get(dt) ?? { count: 0, xp: 0 };
+          cur.count += 1;
+          cur.xp += 10;
+          habitMap.set(dt, cur);
+        }
+        for (const dt of h.shieldDates ?? []) {
+          const cur = habitMap.get(dt) ?? { count: 0, xp: 0 };
+          cur.count += 1;
+          habitMap.set(dt, cur);
+        }
+        for (const u of h.urgeSurfs ?? []) {
+          const cur = habitMap.get(u.dateKey) ?? { count: 0, xp: 0 };
+          cur.xp += u.xpEarned || 15;
+          habitMap.set(u.dateKey, cur);
+        }
+      }
+
+      for (const f of state.focusSessions ?? []) {
+        const cur = habitMap.get(f.dateKey) ?? { count: 0, xp: 0 };
+        cur.xp += f.xpEarned || 0;
+        habitMap.set(f.dateKey, cur);
       }
 
       for (const w of state.workouts) {

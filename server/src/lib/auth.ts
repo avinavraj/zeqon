@@ -33,8 +33,19 @@ function scryptAsync(
   });
 }
 
-// Precomputed dummy hash used to equalize login latency for non-existent emails
-const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
+// Lazily computed dummy hash to equalize login latency without blocking module import / cold start
+let dummyPasswordHashPromise: Promise<string> | null = null;
+function getDummyPasswordHash(): Promise<string> {
+  if (!dummyPasswordHashPromise) {
+    dummyPasswordHashPromise = hashPasswordAsync(
+      crypto.randomBytes(16).toString('hex')
+    ).catch((err) => {
+      dummyPasswordHashPromise = null;
+      throw err;
+    });
+  }
+  return dummyPasswordHashPromise;
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -70,9 +81,11 @@ function parseStoredHash(storedHash: string): {
       !Number.isInteger(n) ||
       n < 1024 ||
       n > 131072 ||
+      (n & (n - 1)) !== 0 ||
       !Number.isInteger(r) ||
       r < 1 ||
       r > 32 ||
+      128 * n * r > SCRYPT_MAXMEM ||
       !Number.isInteger(p) ||
       p < 1 ||
       p > 8 ||
@@ -88,8 +101,15 @@ function parseStoredHash(storedHash: string): {
     };
   }
   // Legacy format: `${salt}:${derivedHex}`
-  const [salt, expectedHex] = storedHash.split(':');
-  if (!salt || !expectedHex || !/^[a-f0-9]{128}$/.test(expectedHex)) {
+  const legacyParts = storedHash.split(':');
+  if (legacyParts.length !== 2) return null;
+  const [salt, expectedHex] = legacyParts;
+  if (
+    !salt ||
+    !/^[a-f0-9]{16,128}$/.test(salt) ||
+    !expectedHex ||
+    !/^[a-f0-9]{128}$/.test(expectedHex)
+  ) {
     return null;
   }
   return { salt, expectedHex, opts: SCRYPT_PARAMS };
@@ -135,7 +155,8 @@ export async function verifyPasswordAsync(
 }
 
 export async function verifyDummyPasswordAsync(password: string): Promise<void> {
-  await verifyPasswordAsync(password, DUMMY_PASSWORD_HASH);
+  const dummyHash = await getDummyPasswordHash();
+  await verifyPasswordAsync(password, dummyHash);
 }
 
 export function hashOpaqueToken(rawToken: string): string {
@@ -153,8 +174,8 @@ export function safeEqualStrings(a: string, b: string): boolean {
 /** RFC 6265 first-wins cookie parsing to resist duplicate cookie shadowing */
 export function parseCookies(req: Request): Record<string, string> {
   const header = req.headers.cookie;
-  if (!header) return {};
-  const cookies: Record<string, string> = {};
+  const cookies: Record<string, string> = Object.create(null);
+  if (!header) return cookies;
   for (const part of header.split(';')) {
     const eqIdx = part.indexOf('=');
     if (eqIdx <= 0) continue;
@@ -174,6 +195,13 @@ function isSecureCookieRequest(req: Request): boolean {
   return process.env.NODE_ENV === 'production' || Boolean(req.secure);
 }
 
+function resolveCookieSameSite(secure: boolean): 'none' | 'lax' {
+  return (process.env.COOKIE_SAMESITE || '').trim().toLowerCase() === 'none' &&
+    secure
+    ? 'none'
+    : 'lax';
+}
+
 export function setAuthCookies(
   req: Request,
   res: Response,
@@ -181,7 +209,7 @@ export function setAuthCookies(
   csrfToken: string
 ): void {
   const secure = isSecureCookieRequest(req);
-  const sameSite = process.env.COOKIE_SAMESITE === 'none' && secure ? 'none' : 'lax';
+  const sameSite = resolveCookieSameSite(secure);
 
   res.cookie(SESSION_COOKIE_NAME, rawSessionToken, {
     httpOnly: true,
@@ -202,7 +230,7 @@ export function setAuthCookies(
 
 export function clearAuthCookies(req: Request, res: Response): void {
   const secure = isSecureCookieRequest(req);
-  const sameSite = process.env.COOKIE_SAMESITE === 'none' && secure ? 'none' : 'lax';
+  const sameSite = resolveCookieSameSite(secure);
   res.clearCookie(SESSION_COOKIE_NAME, { httpOnly: true, secure, sameSite, path: '/' });
   res.clearCookie(CSRF_COOKIE_NAME, { httpOnly: false, secure, sameSite, path: '/' });
 }
@@ -270,6 +298,7 @@ export async function recordFailedLoginAttempt(
   await query(
     `UPDATE users
      SET failed_login_attempts = CASE
+           WHEN locked_until IS NOT NULL AND locked_until > NOW() THEN failed_login_attempts
            WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
            ELSE failed_login_attempts + 1
          END,

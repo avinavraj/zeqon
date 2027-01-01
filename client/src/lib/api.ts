@@ -170,9 +170,10 @@ async function request<T>(
 ): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
   const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (isMutation) {
     const csrf = memoryCsrfToken || readCsrfCookie();
@@ -201,15 +202,27 @@ async function request<T>(
       }
       throw new ApiError('Offline storage unavailable — change not saved.', 0);
     }
-    res = await fetch(`${getApiBase()}${path}`, {
-      method,
-      headers,
-      credentials: 'include',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort('TimeoutError'), REQUEST_TIMEOUT_MS);
+    try {
+      res = await fetch(`${getApiBase()}${path}`, {
+        method,
+        headers,
+        credentials: 'include',
+        signal: controller.signal,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
   } catch (err) {
     if (err instanceof ApiError) throw err;
+    const errName = (err as { name?: string } | null)?.name;
+    const isTimeoutOrAbort = errName === 'TimeoutError' || errName === 'AbortError';
+    if (isTimeoutOrAbort) {
+      // Do NOT enqueue offline on timeout: the server may already have committed the write
+      throw new ApiError('Request timed out. Please try again.', 0);
+    }
     if (
       isMutation &&
       isQueueableMutation(path, method) &&
@@ -224,10 +237,6 @@ async function request<T>(
       if (queued) {
         return { ok: true, queuedOffline: true } as T;
       }
-    }
-    const errName = (err as { name?: string } | null)?.name;
-    if (errName === 'TimeoutError' || errName === 'AbortError') {
-      throw new ApiError('Request timed out. Please try again.', 0);
     }
     throw new ApiError('Unable to reach Zeqon API server.', 0);
   }
@@ -265,7 +274,11 @@ async function request<T>(
           setCsrfToken(refreshed.csrfToken);
           return request<T>(path, options, true);
         }
-      } catch {
+      } catch (refreshErr) {
+        // Propagate 401 so expired sessions cleanly log out instead of surfacing a confusing CSRF 403
+        if (refreshErr instanceof ApiError && refreshErr.status === 401) {
+          throw refreshErr;
+        }
         // Fall through to throw the original 403 error
       }
     }
@@ -748,6 +761,7 @@ export const profileApi = {
 export async function replayOfflineQueue(): Promise<{
   flushed: number;
   remaining: number;
+  dropped: number;
 }> {
   return flushOfflineMutations(async (item) => {
     await request(

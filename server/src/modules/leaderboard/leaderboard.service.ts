@@ -395,14 +395,25 @@ export async function buildMemberStatsForUsers(
   });
 
   // Pass 2: determine each real squad's (>= 2 members) top non-crown XP leader for Squad #1 Crown
+  const squadIds = Array.from(
+    new Set(computed.map((c) => c.squadId).filter((s): s is string => Boolean(s)))
+  );
   const squadMemberCounts = new Map<string, number>();
+  if (squadIds.length > 0) {
+    const cntRes = await query<{ squad_id: string; cnt: number }>(
+      `SELECT squad_id, COUNT(*)::int AS cnt
+       FROM squad_members
+       WHERE squad_id = ANY($1::uuid[])
+       GROUP BY squad_id`,
+      [squadIds]
+    );
+    for (const r of cntRes.rows) {
+      squadMemberCounts.set(r.squad_id, r.cnt);
+    }
+  }
   const squadTopXp = new Map<string, number>();
   for (const c of computed) {
     if (!c.squadId) continue;
-    squadMemberCounts.set(
-      c.squadId,
-      (squadMemberCounts.get(c.squadId) ?? 0) + 1
-    );
     if (c.baseTotalXp <= 0) continue;
     const prev = squadTopXp.get(c.squadId);
     if (prev === undefined || c.nonCrownXp > prev) {

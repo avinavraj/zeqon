@@ -8,8 +8,10 @@ import {
 import {
   computeStreakFromDates,
   dateFromKey,
+  formatTime12h,
   getHabitEffectiveMissDates,
   getMonthBounds,
+  parseMonthKey,
   safeTimeZone,
   shiftMonthKey,
   toDateKeyInTimeZone,
@@ -26,6 +28,9 @@ import {
   getRankTitle,
 } from '../scoring';
 import { computeE1Rm, computeUserXpSnapshot } from '../xpEngine';
+import { normalizeRateLimitIp } from '../../server/src/middleware/security';
+import { strictNumber, validIdParam } from '../../server/src/lib/validationHelpers';
+import { resolveMonthKey } from '../../server/src/lib/repoHelpers';
 import type { Goal, Habit } from '../types';
 
 test('shiftMonthKey crosses year boundaries cleanly', () => {
@@ -471,4 +476,129 @@ test('computeUserXpSnapshot keeps monthlyXp isolated from lifetime trophies', ()
   // Lifetime non-crown XP includes December checks AND lifetime trophy bonuses
   assert.ok(snap.nonCrownXp > snap.baseTotalXp);
   assert.equal(snap.streakDays, 4);
+});
+
+test('normalizeRateLimitIp canonicalizes IPv6 compression, padding, and IPv4-mapped addresses', () => {
+  assert.equal(
+    normalizeRateLimitIp('2001:db8::a:1'),
+    '2001:0db8:0000:0000::/64'
+  );
+  assert.equal(
+    normalizeRateLimitIp('2001:0DB8:0000:0000:0000:0000:000b:0001'),
+    '2001:0db8:0000:0000::/64'
+  );
+  assert.equal(normalizeRateLimitIp('::ffff:192.0.2.1'), '192.0.2.1');
+  assert.equal(
+    normalizeRateLimitIp('2001:db8:1:2::99'),
+    '2001:0db8:0001:0002::/64'
+  );
+});
+
+test('validIdParam rejects prototype keys and resolveMonthKey rejects invalid months', () => {
+  assert.equal(validIdParam('__proto__'), null);
+  assert.equal(validIdParam('constructor'), null);
+  assert.equal(validIdParam('prototype'), null);
+  assert.equal(validIdParam('hab-1234'), 'hab-1234');
+  assert.notEqual(resolveMonthKey('2027-00'), '2027-00');
+  assert.notEqual(resolveMonthKey('2027-13'), '2027-13');
+});
+
+test('dateUtils rejects impossible times and handles ISO createdAt timestamps', () => {
+  assert.equal(formatTime12h('25:99'), '');
+  assert.equal(formatTime12h('00:05'), '12:05 AM');
+  assert.equal(formatTime12h('13:30'), '1:30 PM');
+  const parsedBad = parseMonthKey('2026-99');
+  assert.ok(parsedBad.getMonth() >= 0 && parsedBad.getMonth() <= 11);
+  const misses = getHabitEffectiveMissDates({
+    createdAt: '2026-12-27T08:00:00.000Z',
+    monthKey: '2026-12',
+    todayKey: '2026-12-30',
+    completedDates: ['2026-12-27', '2026-12-29'],
+  });
+  assert.deepEqual(misses, ['2026-12-28']);
+});
+
+test('future-month habits do not strip Clean Sweep or Halfway Clean trophies', () => {
+  const janHabit: Habit = {
+    id: 'jan-1',
+    lineageId: 'lin-1',
+    title: 'Meditate',
+    pillar: 'mental',
+    xp: 25,
+    streak: 1,
+    targetDaysPerWeek: 7,
+    completedToday: true,
+    completedDates: ['2027-01-01'],
+    history7d: [true],
+    monthKey: '2027-01',
+  };
+  const febHabit: Habit = {
+    id: 'feb-1',
+    lineageId: 'lin-1',
+    title: 'Meditate',
+    pillar: 'mental',
+    xp: 25,
+    streak: 1,
+    targetDaysPerWeek: 7,
+    completedToday: false,
+    completedDates: [],
+    history7d: [false],
+    monthKey: '2027-02',
+  };
+  const statuses = evaluateAchievementStatuses({
+    habits: [janHabit, febHabit],
+    workouts: [],
+    goals: [],
+    benchmarks: [],
+    userStreak: 1,
+    userXp: 25,
+    todayXp: 25,
+    dailyXpTarget: 240,
+    detectedGapCount: 0,
+    squadRank: 99,
+    pillarCount: 6,
+    currentMonthKey: '2027-01',
+  });
+  const byId = new Map(statuses.map((s) => [s.def.id, s]));
+  assert.equal(byId.get('ach-clean-sweep')?.unlocked, true);
+  assert.equal(byId.get('ach-halfway-today')?.unlocked, true);
+});
+
+test('getFixedFocusXp handles 0 cleanly and computePillarScores ignores stale workouts', () => {
+  assert.equal(getFixedFocusXp(0), FIXED_FOCUS_MIN_XP);
+  assert.equal(getFixedFocusXp(Number.NaN), 20);
+  const scores = computePillarScores({
+    pillarIds: ['physical'],
+    habits: [],
+    benchmarks: [],
+    workouts: [
+      {
+        id: 'w-old',
+        title: 'Old',
+        category: 'calisthenics',
+        pillar: 'physical',
+        dateISO: '2026-12-21',
+        durationMin: 30,
+        intensity: 'high',
+        xpEarned: 85,
+        exercises: [],
+      },
+    ],
+    weekKeys: new Set(['2027-01-01']),
+    windowDays: 7,
+  });
+  assert.equal(scores.physical, 0);
+});
+
+test('strictNumber rejects empty strings, booleans, null, and arrays while accepting finite numbers', () => {
+  const schema = strictNumber({ int: true, min: 1, max: 100 });
+  assert.equal(schema.safeParse(42).success, true);
+  assert.equal(schema.safeParse('42').success, true);
+  assert.equal(schema.safeParse('').success, false);
+  assert.equal(schema.safeParse('   ').success, false);
+  assert.equal(schema.safeParse(null).success, false);
+  assert.equal(schema.safeParse(false).success, false);
+  assert.equal(schema.safeParse(true).success, false);
+  assert.equal(schema.safeParse([]).success, false);
+  assert.equal(schema.safeParse(42.5).success, false);
 });

@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
+  EPOCH_MONTH_KEY,
   FIXED_HABIT_FLOOR_XP,
   FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
+  FIXED_URGE_SURF_XP,
+} from '../../../../shared/constants';
+import {
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
@@ -336,10 +339,14 @@ export const HabitsModule: React.FC = () => {
         const mHits = dates.filter((d) => d.startsWith(monthKey)).length;
         const mFloors = floors.filter((d) => d.startsWith(monthKey)).length;
         const mMisses = misses.filter((d) => d.startsWith(monthKey)).length;
+        const mUrges = (h.urgeSurfs ?? []).filter((u) =>
+          u.dateKey.startsWith(monthKey)
+        ).length;
         return (
           sum +
           mHits * h.xp +
-          mFloors * FIXED_HABIT_FLOOR_XP -
+          mFloors * FIXED_HABIT_FLOOR_XP +
+          mUrges * FIXED_URGE_SURF_XP -
           mMisses * FIXED_HABIT_MISS_XP
         );
       }, 0),

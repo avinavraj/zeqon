@@ -17,6 +17,7 @@ export const GlossIcon: React.FC<GlossIconProps> = React.memo(({
   ...props
 }) => {
   const spec = GLOSSLINE_ICONS[name];
+  if (!spec) return null;
   const resolvedStroke = strokeWidth ?? (size <= 15 ? 12 : 9);
   return (
     <svg
@@ -65,6 +66,7 @@ export const GlossBadge: React.FC<GlossBadgeProps> = ({
 }) => {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const spec = GLOSSLINE_ICONS[name];
+  if (!spec) return null;
   const ramp = TONE_RAMPS[tone];
   const rule = (spec as { rule?: 'nonzero' | 'evenodd' }).rule || 'nonzero';
   const hasBack = spec.back.length > 0;

@@ -8,8 +8,11 @@ import {
   FIXED_HABIT_XP,
   FIXED_URGE_SURF_XP,
   MAX_STREAK_SHIELDS_PER_MONTH,
+  SHIELD_EARN_STREAK_DAYS,
 } from '../../../../shared/constants';
 import {
+  computeStreakFromDates,
+  dateFromKey,
   getMonthBounds,
   toDateKey,
   toMonthKey,
@@ -54,6 +57,25 @@ export async function createHabitEntity(
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const existingRes = await client.query<{ user_id: string }>(
+      'SELECT user_id FROM habits WHERE id = $1 LIMIT 1',
+      [habit.id]
+    );
+    if (existingRes.rows.length > 0) {
+      await client.query('COMMIT');
+      if (existingRes.rows[0].user_id === uid) return { status: 200 };
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
+    const countRes = await client.query<{ cnt: number }>(
+      'SELECT COUNT(*)::int AS cnt FROM habits WHERE user_id = $1 AND month_key = $2',
+      [uid, monthKey]
+    );
+    if ((countRes.rows[0]?.cnt ?? 0) >= 60) {
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 409, error: 'Maximum habits per month (60) reached.' };
+    }
+
     const insertRes = await client.query<{ id: string }>(
       `INSERT INTO habits (
          id, user_id, title, pillar, xp, target_days_per_week, cue,
@@ -107,7 +129,8 @@ export async function createHabitEntity(
             dt >= EPOCH_START_KEY &&
             dt <= maxDate &&
             dt >= bounds.start &&
-            dt <= bounds.end
+            dt <= bounds.end &&
+            dt >= createdDate
         )
       )
     );
@@ -194,7 +217,25 @@ export async function patchHabitEntity(
 }
 
 export async function deleteHabitEntity(uid: string, id: string): Promise<void> {
-  await query('DELETE FROM habits WHERE id = $1 AND user_id = $2', [id, uid]);
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'UPDATE habits SET anchor_habit_id = NULL WHERE user_id = $1 AND anchor_habit_id = $2',
+      [uid, id]
+    );
+    await client.query(
+      'UPDATE focus_sessions SET linked_habit_id = NULL WHERE user_id = $1 AND linked_habit_id = $2',
+      [uid, id]
+    );
+    await client.query('DELETE FROM habits WHERE id = $1 AND user_id = $2', [id, uid]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
   serverCache.invalidatePrefix('leaderboard:');
 }
 
@@ -287,8 +328,17 @@ export async function toggleHabitDateEntity(
       }
     } else if (mode === 'shield') {
       if (active) {
-        // Serialize concurrent shield activations per user to enforce monthly cap atomically
+        // Serialize concurrent shield activations per user to enforce earned & monthly caps atomically
         await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+        const alreadyShielded = await client.query<{ ok: number }>(
+          `SELECT 1 AS ok FROM habit_shield_logs
+           WHERE habit_id = $1 AND user_id = $2 AND shield_date = $3::date LIMIT 1`,
+          [habitId, uid, dateKey]
+        );
+        if (alreadyShielded.rows.length > 0) {
+          await client.query('COMMIT');
+          return { status: 200 };
+        }
         const usedRes = await client.query<{ cnt: number }>(
           `SELECT COUNT(*)::int AS cnt
            FROM habit_shield_logs
@@ -297,11 +347,52 @@ export async function toggleHabitDateEntity(
              AND shield_date <= $3::date`,
           [uid, bounds.start, bounds.end]
         );
-        if ((usedRes.rows[0]?.cnt ?? 0) >= MAX_STREAK_SHIELDS_PER_MONTH) {
+        const usedCount = usedRes.rows[0]?.cnt ?? 0;
+        if (usedCount >= MAX_STREAK_SHIELDS_PER_MONTH) {
           await client.query('ROLLBACK');
           return {
             status: 409,
             error: `Monthly streak shield cap (${MAX_STREAK_SHIELDS_PER_MONTH}) reached.`,
+          };
+        }
+        // Verify user has actually earned enough shields via a lineage streak
+        const lineageRows = await client.query<{ lineage_id: string; dt: string }>(
+          `SELECT COALESCE(h.lineage_id, h.id) AS lineage_id, TO_CHAR(x.dt, 'YYYY-MM-DD') AS dt
+           FROM habits h
+           JOIN (
+             SELECT habit_id, completed_date AS dt FROM habit_logs WHERE user_id = $1
+             UNION
+             SELECT habit_id, completed_date AS dt FROM habit_floor_logs WHERE user_id = $1
+             UNION
+             SELECT habit_id, shield_date AS dt FROM habit_shield_logs WHERE user_id = $1
+           ) x ON x.habit_id = h.id
+           WHERE h.user_id = $1 AND x.dt <= $2::date`,
+          [uid, bounds.end]
+        );
+        const byLineage = new Map<string, Set<string>>();
+        for (const r of lineageRows.rows) {
+          let set = byLineage.get(r.lineage_id);
+          if (!set) {
+            set = new Set<string>();
+            byLineage.set(r.lineage_id, set);
+          }
+          set.add(r.dt);
+        }
+        const refToday = dateFromKey(toDateKey() < bounds.end ? toDateKey() : bounds.end);
+        let bestStreak = 0;
+        for (const dates of byLineage.values()) {
+          const streak = computeStreakFromDates(Array.from(dates), refToday);
+          if (streak > bestStreak) bestStreak = streak;
+        }
+        const earned = Math.min(
+          MAX_STREAK_SHIELDS_PER_MONTH,
+          Math.floor(bestStreak / SHIELD_EARN_STREAK_DAYS)
+        );
+        if (usedCount >= earned) {
+          await client.query('ROLLBACK');
+          return {
+            status: 409,
+            error: `No earned streak shields available. Build a ${SHIELD_EARN_STREAK_DAYS}-day streak to earn one.`,
           };
         }
         await client.query(
@@ -412,44 +503,60 @@ export async function logUrgeSurfEntity(
   if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
     return { status: 400, error: 'Date outside allowed logging range.' };
   }
-  const hab = await query<{ ok: number }>(
-    'SELECT 1 AS ok FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1',
-    [habitId, uid]
-  );
-  if (hab.rows.length === 0) return { status: 404, error: 'Habit not found.' };
-  if (!(await assertIdOwnedOrAvailable('urge_surfs', input.id, uid))) {
-    return { status: 409, error: 'Resource identifier conflict.' };
-  }
-  const dayCount = await query<{ cnt: number }>(
-    `SELECT COUNT(*)::int AS cnt FROM urge_surfs WHERE user_id = $1 AND date_key = $2`,
-    [uid, input.dateKey]
-  );
-  if ((dayCount.rows[0]?.cnt ?? 0) >= MAX_URGE_SURFS_PER_DAY) {
-    return { status: 429, error: 'Daily urge surf logging limit reached.' };
-  }
-  const ins = await query<{ id: string }>(
-    `INSERT INTO urge_surfs (id, habit_id, user_id, duration_sec, date_key, xp_earned)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (id) DO NOTHING
-     RETURNING id`,
-    [
-      input.id,
-      habitId,
-      uid,
-      input.durationSec,
-      input.dateKey,
-      FIXED_URGE_SURF_XP,
-    ]
-  );
-  if ((ins.rowCount ?? 0) === 0) {
-    const owner = await query<{ user_id: string }>(
-      'SELECT user_id FROM urge_surfs WHERE id = $1 LIMIT 1',
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+
+    const hab = await client.query<{ ok: number }>(
+      'SELECT 1 AS ok FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1',
+      [habitId, uid]
+    );
+    if (hab.rows.length === 0) {
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 404, error: 'Habit not found.' };
+    }
+
+    // Check idempotent retry BEFORE enforcing daily cap
+    const existing = await client.query<{ user_id: string; xp_earned: number }>(
+      'SELECT user_id, xp_earned FROM urge_surfs WHERE id = $1 LIMIT 1',
       [input.id]
     );
-    if (owner.rows[0]?.user_id !== uid) {
-      return { status: 409, error: 'Resource identifier conflict.' };
+    if (existing.rows.length > 0) {
+      await client.query('COMMIT');
+      if (existing.rows[0].user_id !== uid) {
+        return { status: 409, error: 'Resource identifier conflict.' };
+      }
+      return { status: 200, xpEarned: existing.rows[0].xp_earned ?? FIXED_URGE_SURF_XP };
     }
-    return { status: 200, xpEarned: FIXED_URGE_SURF_XP };
+
+    const dayCount = await client.query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt FROM urge_surfs WHERE user_id = $1 AND date_key = $2`,
+      [uid, input.dateKey]
+    );
+    if ((dayCount.rows[0]?.cnt ?? 0) >= MAX_URGE_SURFS_PER_DAY) {
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 429, error: 'Daily urge surf logging limit reached.' };
+    }
+
+    await client.query(
+      `INSERT INTO urge_surfs (id, habit_id, user_id, duration_sec, date_key, xp_earned)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        input.id,
+        habitId,
+        uid,
+        input.durationSec,
+        input.dateKey,
+        FIXED_URGE_SURF_XP,
+      ]
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
   serverCache.invalidatePrefix('leaderboard:');
   return {
@@ -512,6 +619,7 @@ export async function checkAllHabitsDateEntity(
        SELECT id, $1, $2::date
        FROM habits
        WHERE user_id = $1 AND month_key = $3
+         AND (created_date IS NULL OR $2::date >= created_date)
        ON CONFLICT DO NOTHING`,
       [uid, dateKey, targetMonth]
     );
@@ -542,31 +650,6 @@ export async function copyHabitsMonthEntity(
   const clampedCreated =
     createdDate < EPOCH_START_KEY ? EPOCH_START_KEY : createdDate;
 
-  const sourceRes = await query<{
-    id: string;
-    title: string;
-    pillar: string;
-    target_days_per_week: number;
-    cue: string | null;
-    sort_order: number;
-    lineage_id: string | null;
-    habit_type: string;
-    floor_version: string | null;
-    phase: string;
-    linked_workout_category: string | null;
-  }>(
-    `SELECT id, title, pillar, target_days_per_week, cue, sort_order, lineage_id,
-            habit_type, floor_version, phase, linked_workout_category
-     FROM habits
-     WHERE user_id = $1 AND month_key = $2
-     ORDER BY sort_order ASC, created_at DESC`,
-    [uid, fromMonth]
-  );
-
-  if (sourceRes.rows.length === 0) {
-    return { status: 200, copiedCount: 0 };
-  }
-
   const idMap = new Map<string, string>();
   for (const pair of items ?? []) {
     idMap.set(pair.sourceId, pair.newId);
@@ -576,9 +659,44 @@ export async function copyHabitsMonthEntity(
   let copiedCount = 0;
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const sourceRes = await client.query<{
+      id: string;
+      title: string;
+      pillar: string;
+      target_days_per_week: number;
+      cue: string | null;
+      sort_order: number;
+      lineage_id: string | null;
+      habit_type: string;
+      floor_version: string | null;
+      phase: string;
+      linked_workout_category: string | null;
+    }>(
+      `SELECT id, title, pillar, target_days_per_week, cue, sort_order, lineage_id,
+              habit_type, floor_version, phase, linked_workout_category
+       FROM habits
+       WHERE user_id = $1 AND month_key = $2
+       ORDER BY sort_order ASC, created_at DESC`,
+      [uid, fromMonth]
+    );
+
+    if (sourceRes.rows.length === 0) {
+      await client.query('COMMIT');
+      return { status: 200, copiedCount: 0 };
+    }
+
+    const existingLinRes = await client.query<{ lineage_id: string }>(
+      `SELECT COALESCE(lineage_id, id) AS lineage_id
+       FROM habits WHERE user_id = $1 AND month_key = $2`,
+      [uid, targetMonth]
+    );
+    const existingLineages = new Set(existingLinRes.rows.map((r) => r.lineage_id));
+
     for (const src of sourceRes.rows) {
-      const newId = idMap.get(src.id) || `hab-${crypto.randomUUID()}`;
       const lineageId = src.lineage_id || src.id;
+      if (existingLineages.has(lineageId)) continue;
+      const newId = idMap.get(src.id) || `hab-${crypto.randomUUID()}`;
       const inserted = await client.query(
         `INSERT INTO habits (
            id, user_id, title, pillar, xp, target_days_per_week, cue, sort_order,
@@ -604,7 +722,10 @@ export async function copyHabitsMonthEntity(
           src.linked_workout_category || null,
         ]
       );
-      copiedCount += inserted.rowCount ?? 0;
+      if ((inserted.rowCount ?? 0) > 0) {
+        copiedCount += inserted.rowCount ?? 0;
+        existingLineages.add(lineageId);
+      }
     }
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');

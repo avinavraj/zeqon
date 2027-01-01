@@ -25,39 +25,41 @@
 flowchart LR
   subgraph Client["Client · Vite + React 18 (Vercel Edge)"]
     direction TB
-    UI["<b>Feature Modules</b><br/>Dashboard · Habits · Todos<br/>Workouts · Goals · Gaps<br/>Leaderboard · Profile · Settings"]
-    Pub["<b>Public & Error Routes</b><br/>AuthPage · LegalPage<br/>ErrorPage (ZQN-*)"]
-    SW["<b>Service Worker · sw.js</b><br/>zeqon-shell-v2<br/>(excludes /assets/*)"]
-    subgraph State["ZeqonContext.tsx (Split)"]
+    UI["<b>Feature Modules</b><br/>Dashboard · Habits · Todos<br/>Workouts &amp; Yoga Studio · Goals · Gaps<br/>Leaderboard · Achievements · Profile · Settings"]
+    Pub["<b>Public &amp; Error Routes</b><br/>AuthPage · LegalPage<br/>PublicProfileView (/u/:handle)<br/>ErrorPage (403 / 404 / 500)"]
+    SW["<b>Service Worker · sw.js</b><br/>zeqon-shell-v3<br/>network-first HTML refresh<br/>(excludes /api &amp; /assets/*)"]
+    subgraph State["ZeqonContext.tsx (Session-Epoch Isolated)"]
       direction LR
       DataCtx["<b>Data</b><br/>state · XP · pillars"]
       ActCtx["<b>Actions</b><br/>habit / planner / account"]
       StatCtx["<b>Status</b><br/>sync · toast · realtime"]
     end
-    Sync["<b>enqueueSync</b><br/>serialized queue<br/>1-shot 1.5s retry"]
-    Api["<b>lib/api.ts</b><br/>15s timeout<br/>1-shot CSRF refresh"]
-    LS["<b>localStorage</b><br/>SETTINGS_STORAGE_KEY<br/>(settings only)"]
+    Queue["<b>offlineQueue.ts (IndexedDB)</b><br/>Web Locks multi-tab guard<br/>monotonic seq · userId isolation"]
+    Sync["<b>enqueueSync</b><br/>sessionEpochRef guarded<br/>serialized + 1-shot 1.5s retry"]
+    Api["<b>lib/api.ts</b><br/>AbortController 15s timeout<br/>1-shot CSRF refresh (401 propagates)"]
+    LS["<b>localStorage</b><br/>zeqon_settings_v1 + prefs<br/>wiped synchronously on logout"]
     SW -.-> UI
     UI --> DataCtx
     UI --> ActCtx
     UI --> StatCtx
     ActCtx --> Sync --> Api
+    Api -.->|"offline network err only"| Queue
     Pub --> Api
     DataCtx -.-> LS
   end
 
-  subgraph Server["Server · Express API (Vercel Serverless)"]
+  subgraph Server["Server · Express 4 API (Vercel Serverless)"]
     direction TB
-    MW["<b>security.ts Middleware</b><br/>CORS · CSP / HSTS · telemetry"]
-    Auth["<b>requireAuth</b><br/>HttpOnly session + triple CSRF<br/>last_seen_at throttled (5m)"]
-    RL["<b>Rate Limiters</b><br/>memory LRU (hot routes)<br/>Postgres (auth / account)"]
-    subgraph Mods["server/src/modules/"]
+    MW["<b>security.ts Middleware</b><br/>CORS · CSP / HSTS · no-store<br/>IPv6 /64 normalized rate limits"]
+    Auth["<b>requireAuth (single mount)</b><br/>HttpOnly session + triple CSRF<br/>last_seen_at throttled (5m)"]
+    RL["<b>Rate Limiters</b><br/>memory LRU (hot routes)<br/>Postgres (auth / account / destructive)"]
+    subgraph Mods["server/src/modules/ (15 domains)"]
       direction TB
-      AuthMod["<b>auth</b> (/api/auth)<br/>async scrypt · atomic lockout<br/>tx DELETE + squad cleanup"]
-      WsMod["<b>workspace</b> (/api/workspace)<br/>10/15m destructive limiter"]
-      EntMod["<b>core entities</b><br/>todos · habits · workouts · goals<br/>benchmarks · settings · pillars<br/>idempotent creates (200 / 409)"]
-      SocMod["<b>social & profile</b><br/>squad · leaderboard · profile<br/>parallel Promise.all · LRU 500<br/>1-pass /api/profile/:handle"]
-      MediaMod["<b>storage & realtime</b><br/>25/15m user upload<br/>60s sealed live queries"]
+      AuthMod["<b>auth</b> (/api/auth)<br/>async scrypt (lazy dummy hash)<br/>atomic lockout · locked tx DELETE"]
+      WsMod["<b>workspace &amp; backups</b> (/api/workspace)<br/>daily snapshots · restore · demo gated<br/>10/15m destructive limiter"]
+      EntMod["<b>core entities</b><br/>todos · habits (earned shields) · workouts<br/>goals · benchmarks · calibration · focus<br/>settings (handle + IANA tz) · pillars"]
+      SocMod["<b>social &amp; profile</b><br/>squad (row-locked) · leaderboard (LRU 500)<br/>profile (/api/profile/:handle)"]
+      MediaMod["<b>storage &amp; realtime</b><br/>4MB parser post-auth + 25/15m limiter<br/>60s sealed live queries"]
     end
     MW --> Auth --> RL
     MW --> AuthMod
@@ -67,12 +69,19 @@ flowchart LR
     RL --> MediaMod
   end
 
-  subgraph Infra["Cloud Services & Shared"]
+  subgraph Shared["shared/ (Single Source of Truth)"]
     direction TB
-    Shared["<b>shared/</b><br/>constants.ts · scoring.ts<br/>dateUtils.ts (IANA timeZone)"]
-    DB[("<b>Neon Postgres</b><br/>TLS · rate_limit_buckets<br/>npm run db:migrate")]
-    S3[("<b>Object Storage (S3)</b><br/>avatars/{userId}/*<br/>magic-byte verified")]
-    RT(("<b>Neon Realtime</b><br/>AES-256-GCM<br/>sealed queries"))
+    Constants["<b>constants.ts</b><br/>fixed XP · limits · EPOCH"]
+    Dates["<b>dateUtils.ts</b><br/>calendar-validated · IANA tz · UTC-safe"]
+    Engine["<b>xpEngine.ts &amp; scoring.ts</b><br/>achievements · gaps · pillars · e1RM"]
+  end
+
+  subgraph Infra["Cloud Services"]
+    direction TB
+    DB[("<b>Neon Postgres</b><br/>TLS verify-full · migrations 001–010<br/>6 composite FKs · 18 CHECKs")]
+    S3[("<b>Object Storage (S3)</b><br/>avatars/{userId}/*<br/>magic-byte verified · key guarded")]
+    RT(("<b>Neon Realtime</b><br/>AES-256-GCM sealed queries<br/>client.close() on teardown"))
+    RepDB["<b>RepDB CDN (jsDelivr)</b><br/>SHA-pinned exercise catalog<br/>schema-validated cache"]
   end
 
   Api -->|"HTTPS + Cookie / X-CSRF-Token"| MW
@@ -83,7 +92,8 @@ flowchart LR
   MediaMod --> DB
   MediaMod --> S3
   MediaMod --> RT
-  AuthMod -.->|"delete avatars"| S3
+  AuthMod -.->|"delete avatars (logged)"| S3
   Client -.-> Shared
   Mods -.-> Shared
-  RT -.->|"live nudges / habits"| StatCtx
+  UI -.-> RepDB
+  RT -.->|"live nudges (seen-ID set)"| StatCtx

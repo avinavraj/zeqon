@@ -57,7 +57,15 @@ export function toMonthKeyInTimeZone(
 export function dateFromKey(dateKey: string): Date {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return new Date();
   const [y, m, d] = dateKey.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+  const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+  if (
+    dt.getFullYear() !== y ||
+    dt.getMonth() !== m - 1 ||
+    dt.getDate() !== d
+  ) {
+    return new Date();
+  }
+  return dt;
 }
 
 /** Tomorrow in local YYYY-MM-DD (used as upper tolerance bound across timezones) */
@@ -79,12 +87,12 @@ export function monthKeyFromDate(dateKey: string): string {
 
 /** Parse a YYYY-MM key into a local Date at the 1st of that month */
 export function parseMonthKey(monthKey: string): Date {
-  if (!/^\d{4}-\d{2}$/.test(monthKey)) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   }
   const [y, m] = monthKey.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, 1);
+  return new Date(y, m - 1, 1);
 }
 
 /** Shift a YYYY-MM key forward or backward by `delta` calendar months */
@@ -158,11 +166,12 @@ export function getRolling7Days(today: Date = new Date()): Array<{
     });
   }
   if (days.length === 0) {
+    const floor = dateFromKey(EPOCH_START_KEY);
     days.push({
-      key: toDateKey(today),
-      shortLabel: 'Today',
-      dayNum: today.getDate(),
-      isToday: true,
+      key: EPOCH_START_KEY,
+      shortLabel: toDateKey(today) === EPOCH_START_KEY ? 'Today' : floor.toLocaleDateString('en-US', { weekday: 'short' }),
+      dayNum: floor.getDate(),
+      isToday: toDateKey(today) === EPOCH_START_KEY,
     });
   }
   return days;
@@ -244,6 +253,7 @@ export function getActiveDatesBetween(
     startKey > EPOCH_START_KEY ? startKey : EPOCH_START_KEY;
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(effectiveStart) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(endExclusiveKey) ||
     effectiveStart >= endExclusiveKey
   ) {
     return [];
@@ -276,9 +286,10 @@ export function getHabitEffectiveMissDates(opts: {
       ? getMonthBounds(opts.monthKey)
       : null;
 
+  const cleanCreated = opts.createdAt ? opts.createdAt.slice(0, 10) : '';
   let activeStart =
-    opts.createdAt && opts.createdAt > EPOCH_START_KEY
-      ? opts.createdAt
+    cleanCreated && /^\d{4}-\d{2}-\d{2}$/.test(cleanCreated) && cleanCreated > EPOCH_START_KEY
+      ? cleanCreated
       : EPOCH_START_KEY;
   if (bounds && bounds.start > activeStart) {
     activeStart = bounds.start;
@@ -320,22 +331,27 @@ export function getHabitEffectiveMissDates(opts: {
   return Array.from(missedSet).sort();
 }
 
-/** Parse a local YYYY-MM-DD key into a local Date at midnight */
+/** Parse a local YYYY-MM-DD key into a local Date at noon (DST-safe) */
 export function parseDateKey(dateKey: string): Date {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
+  const clean = dateKey.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return new Date();
+  const [y, m, d] = clean.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
 }
 
-/** Shift a local YYYY-MM-DD key forward or backward by `delta` calendar days */
+/** Shift a YYYY-MM-DD key forward or backward by `delta` calendar days (UTC-safe) */
 export function addDaysToKey(dateKey: string, delta: number): string {
-  const dt = parseDateKey(dateKey);
-  dt.setDate(dt.getDate() + delta);
-  return toDateKey(dt);
+  const clean = dateKey.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return toDateKey();
+  const [y, m, d] = clean.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
 }
 
 /** Format 24-hour HH:MM into 12-hour AM/PM display text */
 export function formatTime12h(hhmm?: string): string {
-  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return '';
+  if (!hhmm || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) return '';
   const [hStr, mStr] = hhmm.split(':');
   const h24 = Number(hStr);
   const period = h24 >= 12 ? 'PM' : 'AM';

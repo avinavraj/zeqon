@@ -104,7 +104,9 @@ workspaceRouter.post(
   backupCreateLimiter,
   async (req: Request, res: Response) => {
     try {
-      const created = await createUserBackup(req.user!.id, 'manual');
+      const created = await createUserBackup(req.user!.id, 'manual', {
+        skipIfEmpty: true,
+      });
       if (!created) {
         res.status(400).json({ error: 'Nothing to back up yet.' });
         return;
@@ -248,6 +250,16 @@ workspaceRouter.post(
   '/demo',
   workspaceDestructiveLimiter,
   async (req: Request, res: Response) => {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.ENABLE_DEMO_SEED !== 'true'
+    ) {
+      res.status(403).json({
+        error: 'Demo workspace seeding is disabled in production.',
+      });
+      return;
+    }
+
     const parsed = workspaceSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -256,9 +268,9 @@ workspaceRouter.post(
       return;
     }
 
-    const confirmOverwrite = Boolean(
-      (req.body as { confirmOverwrite?: unknown } | undefined)?.confirmOverwrite
-    );
+    const rawConfirm = (req.body as { confirmOverwrite?: unknown } | undefined)
+      ?.confirmOverwrite;
+    const confirmOverwrite = rawConfirm === true;
 
     try {
       const [existing, existingTemplates] = await Promise.all([

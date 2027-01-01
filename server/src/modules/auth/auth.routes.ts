@@ -334,6 +334,7 @@ authRouter.post('/signup', signupLimiter, async (req: Request, res: Response) =>
       });
     }
     setAuthCookies(req, res, rawToken, csrfToken);
+    serverCache.invalidatePrefix('leaderboard:');
 
     res.status(201).json({
       csrfToken,
@@ -529,21 +530,37 @@ authRouter.delete('/account', requireAuth, deleteAccountLimiter, async (req: Req
     }
 
     const prefix = `avatars/${uid}/`;
-    const mediaRes = await query<{ object_key: string }>(
-      'SELECT object_key FROM media_uploads WHERE user_id = $1',
-      [uid]
-    );
     const keysToDelete = new Set<string>();
-    for (const row of mediaRes.rows) {
-      if (row.object_key.startsWith(prefix)) keysToDelete.add(row.object_key);
-    }
-    if (user.avatar_key && user.avatar_key.startsWith(prefix)) {
-      keysToDelete.add(user.avatar_key);
-    }
 
     const client = await getPool().connect();
     try {
       await client.query('BEGIN');
+      // Lock user row and read avatar/media keys inside the same tx so concurrent uploads can't orphan S3 objects
+      const lockedUser = await client.query<{ avatar_key: string | null }>(
+        'SELECT avatar_key FROM users WHERE id = $1 FOR UPDATE',
+        [uid]
+      );
+      const mediaRes = await client.query<{ object_key: string }>(
+        'SELECT object_key FROM media_uploads WHERE user_id = $1',
+        [uid]
+      );
+      for (const row of mediaRes.rows) {
+        if (row.object_key.startsWith(prefix)) keysToDelete.add(row.object_key);
+      }
+      const lockedAvatarKey = lockedUser.rows[0]?.avatar_key;
+      if (lockedAvatarKey && lockedAvatarKey.startsWith(prefix)) {
+        keysToDelete.add(lockedAvatarKey);
+      }
+      const oldSquads = await client.query<{ squad_id: string }>(
+        'SELECT squad_id FROM squad_members WHERE user_id = $1 ORDER BY squad_id ASC',
+        [uid]
+      );
+      if (oldSquads.rows.length > 0) {
+        await client.query(
+          'SELECT id FROM squads WHERE id = ANY($1::uuid[]) ORDER BY id ASC FOR UPDATE',
+          [oldSquads.rows.map((r) => r.squad_id)]
+        );
+      }
       const departed = await client.query<{ squad_id: string; role: string }>(
         'DELETE FROM squad_members WHERE user_id = $1 RETURNING squad_id, role',
         [uid]
@@ -561,7 +578,17 @@ authRouter.delete('/account', requireAuth, deleteAccountLimiter, async (req: Req
     serverCache.invalidatePrefix('leaderboard:');
 
     if (keysToDelete.size > 0 && isStorageConfigured()) {
-      await Promise.allSettled(Array.from(keysToDelete).map((k) => deleteObject(k)));
+      const keyList = Array.from(keysToDelete);
+      const settled = await Promise.allSettled(keyList.map((k) => deleteObject(k)));
+      settled.forEach((r, idx) => {
+        if (r.status === 'rejected') {
+          logEvent('warn', 'account_delete_s3_failed', {
+            requestId: req.requestId,
+            objectKey: keyList[idx],
+            message: r.reason instanceof Error ? r.reason.message : String(r.reason),
+          });
+        }
+      });
     }
 
     clearAuthCookies(req, res);
@@ -637,17 +664,30 @@ authRouter.post(
         const rawReset = crypto.randomBytes(32).toString('hex');
         const tokenHash = hashOpaqueToken(rawReset);
         const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
-        // Invalidate any prior unused reset tokens for this user
-        await query(
-          `UPDATE password_reset_tokens SET used_at = NOW()
-           WHERE user_id = $1 AND used_at IS NULL`,
-          [userRes.rows[0].id]
-        );
-        await query(
-          `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-           VALUES ($1, $2, $3)`,
-          [userRes.rows[0].id, tokenHash, expiresAt.toISOString()]
-        );
+        // Atomically invalidate prior unused reset tokens and insert the new one
+        const client = await getPool().connect();
+        try {
+          await client.query('BEGIN');
+          await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [
+            userRes.rows[0].id,
+          ]);
+          await client.query(
+            `UPDATE password_reset_tokens SET used_at = NOW()
+             WHERE user_id = $1 AND used_at IS NULL`,
+            [userRes.rows[0].id]
+          );
+          await client.query(
+            `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+             VALUES ($1, $2, $3)`,
+            [userRes.rows[0].id, tokenHash, expiresAt.toISOString()]
+          );
+          await client.query('COMMIT');
+        } catch (txErr) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw txErr;
+        } finally {
+          client.release();
+        }
       }
 
       // Always respond identically to avoid email enumeration and never return reset tokens in HTTP responses.

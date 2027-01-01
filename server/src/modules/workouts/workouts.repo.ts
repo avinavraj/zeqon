@@ -94,6 +94,18 @@ export async function createWorkoutEntity(
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+
+    // Check idempotent retry BEFORE enforcing daily cap
+    const existing = await client.query<{ user_id: string }>(
+      'SELECT user_id FROM workouts WHERE id = $1 LIMIT 1',
+      [w.id]
+    );
+    if (existing.rows.length > 0) {
+      await client.query('COMMIT');
+      if (existing.rows[0].user_id === uid) return { status: 200 };
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
+
     const dayCount = await client.query<{ cnt: number }>(
       `SELECT COUNT(*)::int AS cnt FROM workouts WHERE user_id = $1 AND date_iso = $2::date`,
       [uid, w.dateISO]
@@ -103,11 +115,9 @@ export async function createWorkoutEntity(
       return { status: 429, error: 'Daily workout logging limit reached.' };
     }
 
-    const insertRes = await client.query<{ id: string }>(
+    await client.query(
       `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
-       ON CONFLICT (id) DO NOTHING
-       RETURNING id`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
       [
         w.id,
         uid,
@@ -122,18 +132,6 @@ export async function createWorkoutEntity(
         w.notes || null,
       ]
     );
-    if ((insertRes.rowCount ?? 0) === 0) {
-      const existing = await client.query<{ user_id: string }>(
-        'SELECT user_id FROM workouts WHERE id = $1 LIMIT 1',
-        [w.id]
-      );
-      if (existing.rows[0]?.user_id === uid) {
-        await client.query('COMMIT');
-        return { status: 200 };
-      }
-      await client.query('ROLLBACK').catch(() => {});
-      return { status: 409, error: 'Resource identifier conflict.' };
-    }
 
     await autoCheckLinkedHabitsForWorkout(client, uid, w.category, w.dateISO);
     await client.query('COMMIT');
@@ -151,12 +149,13 @@ export async function patchWorkoutEntity(
   uid: string,
   id: string,
   patch: WorkoutPatchInput
-): Promise<{ status: 200; xpEarned: number } | { status: 400 | 404; error: string }> {
+): Promise<{ status: 200; xpEarned: number } | { status: 400 | 404 | 429; error: string }> {
   await ensureSchema();
   const client = await getPool().connect();
   let nextXp = 0;
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
     const res = await client.query<{
       title: string;
       category: string;
@@ -186,6 +185,17 @@ export async function patchWorkoutEntity(
     if (nextDate < EPOCH_START_KEY || nextDate > maxDate) {
       await client.query('ROLLBACK').catch(() => {});
       return { status: 400, error: 'Workout date outside allowed range.' };
+    }
+    if (nextDate !== row.date_iso) {
+      const dayCount = await client.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM workouts
+         WHERE user_id = $1 AND date_iso = $2::date AND id <> $3`,
+        [uid, nextDate, id]
+      );
+      if ((dayCount.rows[0]?.cnt ?? 0) >= MAX_WORKOUTS_PER_DAY) {
+        await client.query('ROLLBACK').catch(() => {});
+        return { status: 429, error: 'Daily workout logging limit reached for target date.' };
+      }
     }
 
     const nextCategory = patch.category ?? row.category;
@@ -282,45 +292,58 @@ export async function listWorkoutTemplatesEntity(uid: string) {
 export async function createWorkoutTemplateEntity(
   uid: string,
   tpl: WorkoutTemplateInput
-): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 409 | 429; error: string }> {
   await ensureSchema();
-  if (!(await assertIdOwnedOrAvailable('workout_templates', tpl.id, uid))) {
-    return { status: 409, error: 'Resource identifier conflict.' };
-  }
   const normalizedIntensity =
     tpl.intensity === 'max' || tpl.intensity === 'peak'
       ? 'max'
       : tpl.intensity === 'high'
         ? 'high'
         : 'moderate';
-  const ins = await query<{ id: string }>(
-    `INSERT INTO workout_templates (id, user_id, name, category, pillar, duration_min, intensity, exercises, notes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)
-     ON CONFLICT (id) DO NOTHING
-     RETURNING id`,
-    [
-      tpl.id,
-      uid,
-      tpl.name,
-      tpl.category,
-      tpl.pillar,
-      tpl.durationMin,
-      normalizedIntensity,
-      JSON.stringify(tpl.exercises),
-      tpl.notes || null,
-    ]
-  );
-  if ((ins.rowCount ?? 0) === 0) {
-    const ownerRes = await query<{ user_id: string }>(
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const existing = await client.query<{ user_id: string }>(
       'SELECT user_id FROM workout_templates WHERE id = $1 LIMIT 1',
       [tpl.id]
     );
-    if (ownerRes.rows[0]?.user_id === uid) {
-      return { status: 200 };
+    if (existing.rows.length > 0) {
+      await client.query('COMMIT');
+      if (existing.rows[0].user_id === uid) return { status: 200 };
+      return { status: 409, error: 'Resource identifier conflict.' };
     }
-    return { status: 409, error: 'Resource identifier conflict.' };
+    const countRes = await client.query<{ cnt: number }>(
+      'SELECT COUNT(*)::int AS cnt FROM workout_templates WHERE user_id = $1',
+      [uid]
+    );
+    if ((countRes.rows[0]?.cnt ?? 0) >= 30) {
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 429, error: 'Maximum saved workout templates (30) reached.' };
+    }
+    await client.query(
+      `INSERT INTO workout_templates (id, user_id, name, category, pillar, duration_min, intensity, exercises, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
+      [
+        tpl.id,
+        uid,
+        tpl.name,
+        tpl.category,
+        tpl.pillar,
+        tpl.durationMin,
+        normalizedIntensity,
+        JSON.stringify(tpl.exercises),
+        tpl.notes || null,
+      ]
+    );
+    await client.query('COMMIT');
+    return { status: 201 };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
-  return { status: 201 };
 }
 
 export async function deleteWorkoutTemplateEntity(

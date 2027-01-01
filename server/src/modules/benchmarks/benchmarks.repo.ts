@@ -53,25 +53,6 @@ export async function copyBenchmarksMonthEntity(
   }
   const targetMonth = resolveMonthKey(toMonth);
 
-  const sourceRes = await query<{
-    id: string;
-    pillar: string;
-    metric: string;
-    unit: string;
-    current_value: number;
-    target_value: number;
-    action_step: string;
-  }>(
-    `SELECT id, pillar, metric, unit, current_value, target_value, action_step
-     FROM benchmarks
-     WHERE user_id = $1 AND month_key = $2
-     ORDER BY created_at DESC`,
-    [uid, fromMonth]
-  );
-  if (sourceRes.rows.length === 0) {
-    return { status: 200, copiedCount: 0 };
-  }
-
   const idMap = new Map<string, string>();
   for (const pair of items ?? []) {
     idMap.set(pair.sourceId, pair.newId);
@@ -81,7 +62,38 @@ export async function copyBenchmarksMonthEntity(
   let copiedCount = 0;
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const sourceRes = await client.query<{
+      id: string;
+      pillar: string;
+      metric: string;
+      unit: string;
+      current_value: number;
+      target_value: number;
+      action_step: string;
+    }>(
+      `SELECT id, pillar, metric, unit, current_value, target_value, action_step
+       FROM benchmarks
+       WHERE user_id = $1 AND month_key = $2
+       ORDER BY created_at DESC`,
+      [uid, fromMonth]
+    );
+    if (sourceRes.rows.length === 0) {
+      await client.query('COMMIT');
+      return { status: 200, copiedCount: 0 };
+    }
+
+    const existingRes = await client.query<{ pillar: string; metric: string }>(
+      `SELECT pillar, metric FROM benchmarks WHERE user_id = $1 AND month_key = $2`,
+      [uid, targetMonth]
+    );
+    const existingKeys = new Set(
+      existingRes.rows.map((r) => `${r.pillar}::${r.metric.trim().toLowerCase()}`)
+    );
+
     for (const src of sourceRes.rows) {
+      const key = `${src.pillar}::${src.metric.trim().toLowerCase()}`;
+      if (existingKeys.has(key)) continue;
       const newId = idMap.get(src.id) || `gap-${crypto.randomUUID()}`;
       const inserted = await client.query(
         `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key)
@@ -99,7 +111,10 @@ export async function copyBenchmarksMonthEntity(
           targetMonth,
         ]
       );
-      copiedCount += inserted.rowCount ?? 0;
+      if ((inserted.rowCount ?? 0) > 0) {
+        copiedCount += inserted.rowCount ?? 0;
+        existingKeys.add(key);
+      }
     }
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');

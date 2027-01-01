@@ -359,7 +359,7 @@ export const SKILL_TRACKS: SkillTrack[] = [
       s('Harop Curl', 'intermediate', 8, 'reps', 'nordic', 'Hinge slightly at hip to ease Nordic torque'),
       s('Nordic Curl', 'advanced', 5, 'reps', 'nordic', 'Locked hips, slow eccentric hamstring control'),
       s('Dragon Squat', 'elite', 3, 'reps', 'pistol squat', 'Floating crossed leg demanding high mobility', undefined, '3 / side'),
-      s('Natural Leg Extension', 'intermediate', 10, 'reps', 'sissy squat', 'Slow kneed-floor eccentric building quad armor'),
+      s('Natural Leg Extension', 'intermediate', 10, 'reps', 'sissy squat', 'Slow knees-on-floor eccentric building quad armor'),
     ],
   },
 ];

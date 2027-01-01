@@ -65,6 +65,10 @@ export const ProfileBioLinksEditor: React.FC<ProfileBioLinksEditorProps> = ({
       setUrlError('Enter a valid URL (e.g. instagram.com/username).');
       return;
     }
+    if (links.some((l) => l.url.toLowerCase() === normalized.toLowerCase())) {
+      setUrlError('This link has already been added.');
+      return;
+    }
     setLinks((prev) => [...prev, { label: cleanLabel, url: normalized }]);
     setNewUrl('');
   };

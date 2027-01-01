@@ -5,14 +5,15 @@ import {
   isoDateSchema,
   safeIdSchema,
   safeText,
+  strictNumber,
 } from '../../lib/validationHelpers';
 
 export const habitSchema = z.object({
   id: safeIdSchema,
   title: safeText(1, 100),
   pillar: safeIdSchema,
-  xp: z.coerce.number().int().min(0).max(500).default(25),
-  targetDaysPerWeek: z.coerce.number().int().min(1).max(7).default(6),
+  xp: strictNumber({ int: true, min: 0, max: 500 }).default(25),
+  targetDaysPerWeek: strictNumber({ int: true, min: 1, max: 7 }).default(6),
   cue: safeText(0, 80).optional(),
   habitType: z.enum(['build', 'break']).default('build'),
   floorVersion: safeText(0, 80).optional(),
@@ -32,7 +33,7 @@ export const habitSchema = z.object({
 export const habitPatchSchema = z.object({
   title: safeText(1, 100).optional(),
   pillar: z.string().regex(SAFE_ID_REGEX).optional(),
-  targetDaysPerWeek: z.coerce.number().int().min(1).max(7).optional(),
+  targetDaysPerWeek: strictNumber({ int: true, min: 1, max: 7 }).optional(),
   cue: z.union([safeText(0, 80), z.null()]).optional(),
   habitType: z.enum(['build', 'break']).optional(),
   floorVersion: z.union([safeText(0, 80), z.null()]).optional(),
@@ -58,7 +59,7 @@ export const habitTriggerSchema = z.object({
 export const habitUrgeSurfSchema = z.object({
   id: safeIdSchema,
   dateKey: isoDateSchema,
-  durationSec: z.coerce.number().int().min(30).max(1800).default(60),
+  durationSec: strictNumber({ int: true, min: 30, max: 1800 }).default(60),
 });
 
 export const habitCheckAllSchema = z.object({

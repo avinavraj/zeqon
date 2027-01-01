@@ -1,6 +1,6 @@
 import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
-import { toDateKey } from '../../../../shared/dateUtils';
+import { getMonthBounds, toDateKey, toMonthKey } from '../../../../shared/dateUtils';
 import {
   getDemoState,
   getDeviceTheme,
@@ -10,6 +10,7 @@ import {
   authApi,
   AuthUser,
   entitiesApi,
+  setCsrfToken,
   SquadInfo,
   workspaceApi,
 } from '../../lib/api';
@@ -43,8 +44,9 @@ const EXTRA_USER_STORAGE_KEYS = [
 ] as const;
 
 export function clearLocalUserData() {
-  void clearOfflineMutations();
+  setCsrfToken(null);
   setOfflineQueueUserId(null);
+  void clearOfflineMutations();
   try {
     localStorage.removeItem(WORKSPACE_STORAGE_KEY);
     localStorage.removeItem(SETTINGS_STORAGE_KEY);
@@ -76,6 +78,8 @@ export function useAccountActions(deps: {
   setLastSyncedAt: Dispatch<SetStateAction<string | null>>;
   enqueueSync: (op: () => Promise<unknown>, refreshRankings?: boolean) => void;
   notify: (msg: string) => void;
+  bumpSessionEpoch?: () => void;
+  resetMutationQueue?: () => void;
 }) {
   const {
     queryClient,
@@ -92,22 +96,42 @@ export function useAccountActions(deps: {
     setLastSyncedAt,
     enqueueSync,
     notify,
+    bumpSessionEpoch,
+    resetMutationQueue,
   } = deps;
 
   return useMemo(() => {
   const nudgeFriend = (friendId: string) => {
     const friend = stateRef.current.friends.find((f) => f.id === friendId);
     if (!friend) return;
-    setState((prev) => ({
-      ...prev,
-      nudgedFriendIds: prev.nudgedFriendIds.includes(friendId)
-        ? prev.nudgedFriendIds
-        : [...prev.nudgedFriendIds, friendId],
-    }));
-    if (authMode === 'authenticated' && !friendId.startsWith('friend-')) {
-      workspaceApi.nudge(friendId).catch(() => {});
+    if (authMode !== 'authenticated' || friendId.startsWith('friend-')) {
+      setState((prev) => ({
+        ...prev,
+        nudgedFriendIds: prev.nudgedFriendIds.includes(friendId)
+          ? prev.nudgedFriendIds
+          : [...prev.nudgedFriendIds, friendId],
+      }));
+      notify(`Sent competitive nudge to ${friend.name}!`);
+      return;
     }
-    notify(`Sent competitive nudge to ${friend.name}!`);
+    workspaceApi
+      .nudge(friendId)
+      .then(() => {
+        setState((prev) => ({
+          ...prev,
+          nudgedFriendIds: prev.nudgedFriendIds.includes(friendId)
+            ? prev.nudgedFriendIds
+            : [...prev.nudgedFriendIds, friendId],
+        }));
+        notify(`Sent competitive nudge to ${friend.name}!`);
+      })
+      .catch((err) => {
+        const msg =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not send nudge right now.';
+        notify(msg);
+      });
   };
 
   const updateSettings = (partial: Partial<UserSettings>) => {
@@ -141,17 +165,20 @@ export function useAccountActions(deps: {
     color: string;
     description?: string;
   }) => {
-    const cleanLabel = cfg.label.trim();
+    const cleanLabel = cfg.label.trim().slice(0, 40);
     if (!cleanLabel) return;
-    const baseSlug =
+    const baseSlug = (
       cleanLabel
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'pillar';
-    const id = `${baseSlug}-${Date.now().toString(36)}`;
+        .replace(/^-|-$/g, '') || 'pillar'
+    ).slice(0, 60);
+    const id = `${baseSlug}-${Date.now().toString(36)}`.slice(0, 80);
     const shortLabel = (
       cfg.shortLabel?.trim() || cleanLabel.slice(0, 4)
-    ).toUpperCase();
+    )
+      .toUpperCase()
+      .slice(0, 8);
 
     const nextActive = [...stateRef.current.settings.activePillars, id];
     const nextConfigs = {
@@ -193,7 +220,7 @@ export function useAccountActions(deps: {
     const rawActive = prev.settings.activePillars.filter((p) => p !== id);
     const nextActive = rawActive.length > 0 ? rawActive : [fallback];
 
-    const nextState: ZeqonState = {
+    setState((prev) => ({
       ...prev,
       habits: prev.habits.map((h) =>
         h.pillar === id ? { ...h, pillar: fallback } : h
@@ -215,9 +242,7 @@ export function useAccountActions(deps: {
         pillarConfigs: nextConfigs,
         activePillars: nextActive,
       },
-    };
-
-    setState(nextState);
+    }));
     notify(`Deleted pillar "${removedLabel}"`);
     enqueueSync(
       () =>
@@ -232,8 +257,8 @@ export function useAccountActions(deps: {
 
   const clearAllData = () => {
     const cleanFriends = getInitialState().friends;
-    const nextState: ZeqonState = {
-      ...stateRef.current,
+    setState((prev) => ({
+      ...prev,
       habits: [],
       workouts: [],
       goals: [],
@@ -247,8 +272,8 @@ export function useAccountActions(deps: {
       baseWeeklyXp: 0,
       baseStreak: 0,
       nudgedFriendIds: [],
-    };
-    setState(nextState);
+    }));
+    queryClient.clear();
     void clearOfflineMutations();
     try {
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
@@ -266,24 +291,29 @@ export function useAccountActions(deps: {
 
   const resetProgressKeepHabits = () => {
     const todayKey = toDateKey();
+    const curMonth = toMonthKey();
     setState((prev) => ({
       ...prev,
-      habits: prev.habits.map((h) => ({
-        ...h,
-        streak: 0,
-        completedToday: false,
-        floorToday: false,
-        shieldToday: false,
-        missedToday: false,
-        completedDates: [],
-        floorDates: [],
-        shieldDates: [],
-        missedDates: [],
-        triggers: [],
-        urgeSurfs: [],
-        createdAt: todayKey,
-        history7d: [false, false, false, false, false, false, false],
-      })),
+      habits: prev.habits.map((h) => {
+        const bounds = getMonthBounds(h.monthKey || curMonth);
+        const clampedCreated = todayKey < bounds.end ? todayKey : bounds.end;
+        return {
+          ...h,
+          streak: 0,
+          completedToday: false,
+          floorToday: false,
+          shieldToday: false,
+          missedToday: false,
+          completedDates: [],
+          floorDates: [],
+          shieldDates: [],
+          missedDates: [],
+          triggers: [],
+          urgeSurfs: [],
+          createdAt: clampedCreated,
+          history7d: [false, false, false, false, false, false, false],
+        };
+      }),
       workouts: [],
       goals: [],
       benchmarks: [],
@@ -321,8 +351,11 @@ export function useAccountActions(deps: {
   };
 
   const loginAccount = async (payload: { email: string; password: string }) => {
+    bumpSessionEpoch?.();
+    resetMutationQueue?.();
     queryClient.clear();
     const res = await authApi.login(payload);
+    setOfflineQueueUserId(res.user.id);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
     const ws = await queryClient.fetchQuery({
@@ -349,21 +382,40 @@ export function useAccountActions(deps: {
   }) => {
     const initialTheme: 'light' | 'dark' =
       authThemeMode === 'system' ? getDeviceTheme() : authThemeMode;
+    bumpSessionEpoch?.();
+    resetMutationQueue?.();
     queryClient.clear();
     const res = await authApi.signup({ ...payload, theme: initialTheme });
+    setOfflineQueueUserId(res.user.id);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
+    setLiveFriends(null);
     if (payload.inviteCode) {
-      const ws = await workspaceApi.load();
-      setSquadInfo(ws.squad ?? res.squad);
-      const hydrated = hydrateWorkspaceState(ws.state);
-      setState({
-        ...hydrated,
-        settings: {
-          ...hydrated.settings,
-          theme: initialTheme,
-        },
-      });
+      try {
+        const ws = await workspaceApi.load();
+        setSquadInfo(ws.squad ?? res.squad);
+        const hydrated = hydrateWorkspaceState(ws.state);
+        setState({
+          ...hydrated,
+          settings: {
+            ...hydrated.settings,
+            theme: initialTheme,
+          },
+        });
+      } catch {
+        const fresh = getInitialState();
+        setState({
+          ...fresh,
+          settings: {
+            ...fresh.settings,
+            displayName: res.user.displayName,
+            handle: res.user.handle,
+            squadName: res.squad?.name || 'Inner Circle 4',
+            theme: initialTheme,
+          },
+        });
+        notify('Account created — could not load squad data yet, retry sync shortly.');
+      }
     } else {
       const fresh = getInitialState();
       setState({
@@ -384,6 +436,11 @@ export function useAccountActions(deps: {
   };
 
   const logoutAccount = () => {
+    // Synchronously invalidate in-flight syncs & offline queue BEFORE awaiting logout
+    bumpSessionEpoch?.();
+    resetMutationQueue?.();
+    setOfflineQueueUserId(null);
+    setCsrfToken(null);
     void (async () => {
       let revokedOnServer = true;
       try {
@@ -391,6 +448,7 @@ export function useAccountActions(deps: {
       } catch {
         revokedOnServer = false;
       }
+      await clearOfflineMutations();
       clearLocalUserData();
       queryClient.clear();
       setState(getInitialState());
@@ -519,5 +577,7 @@ export function useAccountActions(deps: {
     setLastSyncedAt,
     enqueueSync,
     notify,
+    bumpSessionEpoch,
+    resetMutationQueue,
   ]);
 }

@@ -28,9 +28,10 @@ import { workspaceRouter } from './modules/workspace/workspace.routes';
 export const app = express();
 
 app.disable('x-powered-by');
+const rawTrustProxyHops = process.env.TRUST_PROXY_HOPS?.trim();
 const trustProxyHops =
-  process.env.TRUST_PROXY_HOPS !== undefined
-    ? Number(process.env.TRUST_PROXY_HOPS)
+  rawTrustProxyHops
+    ? Number(rawTrustProxyHops)
     : process.env.VERCEL
       ? 1
       : 0;
@@ -40,6 +41,13 @@ app.set(
 );
 app.use(requestTelemetry);
 app.use(securityHeaders);
+
+class CorsOriginError extends Error {
+  status = 403;
+  constructor() {
+    super('Origin not allowed by CORS');
+  }
+}
 
 app.use(
   cors({
@@ -52,7 +60,7 @@ app.use(
         callback(null, true);
         return;
       }
-      callback(new Error('Origin not allowed by CORS'));
+      callback(new CorsOriginError());
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -60,9 +68,15 @@ app.use(
   })
 );
 
-// Tighter global body limit; allow up to 4mb only on avatar upload endpoint
-app.use('/api/storage/avatar', express.json({ limit: '4mb' }));
-app.use(express.json({ limit: '512kb' }));
+// Tighter global body limit; /api/storage/avatar parses up to 4mb only AFTER requireAuth + uploadLimiter
+const defaultJsonParser = express.json({ limit: '512kb' });
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.method === 'POST' && req.path === '/api/storage/avatar') {
+    next();
+    return;
+  }
+  defaultJsonParser(req, res, next);
+});
 
 const apiGlobalLimiter = createRateLimiter({
   windowMs: 60 * 1000,
@@ -72,23 +86,32 @@ const apiGlobalLimiter = createRateLimiter({
 });
 
 let lastHealthDb = { checkedAt: 0, connected: false };
+let healthCheckInFlight: Promise<boolean> | null = null;
 
 app.get('/api/health', apiGlobalLimiter, async (_req: Request, res: Response) => {
   const now = Date.now();
   if (now - lastHealthDb.checkedAt >= 5000) {
-    let dbReachable = false;
-    if (isDbConfigured()) {
-      try {
-        await query('SELECT 1');
-        dbReachable = true;
-      } catch {
-        dbReachable = false;
-      }
+    if (!healthCheckInFlight) {
+      healthCheckInFlight = (async () => {
+        let dbReachable = false;
+        if (isDbConfigured()) {
+          try {
+            await query('SELECT 1');
+            dbReachable = true;
+          } catch {
+            dbReachable = false;
+          }
+        }
+        lastHealthDb = { checkedAt: Date.now(), connected: dbReachable };
+        return dbReachable;
+      })().finally(() => {
+        healthCheckInFlight = null;
+      });
     }
-    lastHealthDb = { checkedAt: now, connected: dbReachable };
+    await healthCheckInFlight;
   }
-  res.json({
-    ok: true,
+  res.status(lastHealthDb.connected ? 200 : 503).json({
+    ok: lastHealthDb.connected,
     database: {
       connected: lastHealthDb.connected,
     },
@@ -126,7 +149,7 @@ app.use('/api', apiGlobalLimiter, (_req: Request, res: Response) => {
 });
 
 app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
-  if (err?.message === 'Origin not allowed by CORS') {
+  if (err instanceof CorsOriginError) {
     res.status(403).json({ error: 'CORS origin rejected.' });
     return;
   }
@@ -138,10 +161,6 @@ app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Re
     res.status(400).json({ error: 'Malformed JSON body.' });
     return;
   }
-  logEvent('error', 'unhandled_error', {
-    requestId: _req.requestId,
-    message: err?.message || String(err),
-  });
   const safeStatus =
     typeof err?.status === 'number' &&
     Number.isInteger(err.status) &&
@@ -149,7 +168,17 @@ app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Re
     err.status <= 599
       ? err.status
       : 500;
-  res.status(safeStatus).json({ error: 'Internal server error.' });
+  logEvent('error', 'unhandled_error', {
+    requestId: _req.requestId,
+    status: safeStatus,
+    name: err?.name || 'Error',
+  });
+  res.status(safeStatus).json({
+    error:
+      safeStatus === 503
+        ? 'Service temporarily unavailable.'
+        : 'Internal server error.',
+  });
 });
 
 export default app;

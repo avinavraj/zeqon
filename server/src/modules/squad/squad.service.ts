@@ -181,6 +181,7 @@ export async function createNewSquad(userId: string, name: string) {
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
     let createdSquadId: string | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const inviteCode = crypto.randomBytes(6).toString('hex').toUpperCase();
@@ -202,6 +203,17 @@ export async function createNewSquad(userId: string, name: string) {
         status: 500 as const,
         error: 'Could not allocate squad invite code.',
       };
+    }
+
+    const oldSquads = await client.query<{ squad_id: string }>(
+      'SELECT squad_id FROM squad_members WHERE user_id = $1 ORDER BY squad_id ASC',
+      [userId]
+    );
+    if (oldSquads.rows.length > 0) {
+      await client.query(
+        'SELECT id FROM squads WHERE id = ANY($1::uuid[]) ORDER BY id ASC FOR UPDATE',
+        [oldSquads.rows.map((r) => r.squad_id)]
+      );
     }
 
     const departed = await client.query<{ squad_id: string; role: string }>(
@@ -232,6 +244,17 @@ export async function leaveCurrentSquad(userId: string) {
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const oldSquads = await client.query<{ squad_id: string }>(
+      'SELECT squad_id FROM squad_members WHERE user_id = $1 ORDER BY squad_id ASC',
+      [userId]
+    );
+    if (oldSquads.rows.length > 0) {
+      await client.query(
+        'SELECT id FROM squads WHERE id = ANY($1::uuid[]) ORDER BY id ASC FOR UPDATE',
+        [oldSquads.rows.map((r) => r.squad_id)]
+      );
+    }
     const existing = await client.query<{ squad_id: string; role: string }>(
       'DELETE FROM squad_members WHERE user_id = $1 RETURNING squad_id, role',
       [userId]

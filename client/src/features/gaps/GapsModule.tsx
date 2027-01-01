@@ -107,7 +107,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
       ? Math.round(
           monthBenchmarks.reduce(
             (acc, b) =>
-              acc + Math.min(100, (b.current / Math.max(1, b.target)) * 100),
+              acc + Math.min(100, (b.current / Math.max(0.001, b.target)) * 100),
             0
           ) / monthBenchmarks.length
         )

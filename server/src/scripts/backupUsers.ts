@@ -1,13 +1,13 @@
 import '../lib/env';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getPool } from '../lib/db';
+import { getPool, isDbConfigured } from '../lib/db';
 import { logEvent } from '../lib/logger';
 import { backupAllUsers, BACKUP_SCHEMA_VERSION } from '../modules/workspace/backups.service';
 
 async function main() {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outDir = path.resolve(process.cwd(), '../backups');
+  const outDir = path.resolve(__dirname, '../../../backups');
   const outPath = path.join(outDir, `zeqon-all-users-${timestamp}.json`);
 
   try {
@@ -15,6 +15,7 @@ async function main() {
     const result = await backupAllUsers('cli-bulk', { persistInDb: false });
 
     fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(outDir, 0o700);
     fs.writeFileSync(
       outPath,
       JSON.stringify(
@@ -41,7 +42,9 @@ async function main() {
       })
     );
   } finally {
-    await getPool().end().catch(() => {});
+    if (isDbConfigured()) {
+      await getPool().end().catch(() => {});
+    }
   }
 }
 

@@ -16,41 +16,53 @@ export async function createGoalEntity(
   if (!(await assertIdOwnedOrAvailable('goals', g.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
-  const status =
-    g.milestones.length > 0 && g.milestones.every((m) => m.done)
-      ? 'completed'
-      : 'active';
   const monthKey = resolveMonthKey(g.monthKey);
-
-  const insertRes = await query<{ id: string }>(
-    `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
-     ON CONFLICT (id) DO NOTHING
-     RETURNING id`,
-    [
-      g.id,
-      uid,
-      g.title,
-      g.pillar,
-      g.targetDate,
-      FIXED_GOAL_XP,
-      JSON.stringify(g.milestones),
-      status,
-      monthKey,
-    ]
-  );
-  if ((insertRes.rowCount ?? 0) === 0) {
-    const existing = await query<{ user_id: string }>(
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+    const existing = await client.query<{ user_id: string }>(
       'SELECT user_id FROM goals WHERE id = $1 LIMIT 1',
       [g.id]
     );
-    if (existing.rows[0]?.user_id === uid) {
-      return { status: 200 };
+    if (existing.rows.length > 0) {
+      await client.query('COMMIT');
+      if (existing.rows[0].user_id === uid) return { status: 200 };
+      return { status: 409, error: 'Resource identifier conflict.' };
     }
-    return { status: 409, error: 'Resource identifier conflict.' };
+    const countRes = await client.query<{ cnt: number }>(
+      'SELECT COUNT(*)::int AS cnt FROM goals WHERE user_id = $1 AND month_key = $2',
+      [uid, monthKey]
+    );
+    if ((countRes.rows[0]?.cnt ?? 0) >= 30) {
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 409, error: 'Maximum goals per month (30) reached.' };
+    }
+    // New goals start with incomplete milestones server-side to prevent instant XP farming via POST /api/goals
+    const initialMilestones = g.milestones.map((m) => ({ ...m, done: false }));
+    await client.query(
+      `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'active', $8)`,
+      [
+        g.id,
+        uid,
+        g.title,
+        g.pillar,
+        g.targetDate,
+        FIXED_GOAL_XP,
+        JSON.stringify(initialMilestones),
+        monthKey,
+      ]
+    );
+    await client.query('COMMIT');
+    serverCache.invalidatePrefix('leaderboard:');
+    return { status: 201 };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
-  serverCache.invalidatePrefix('leaderboard:');
-  return { status: 201 };
 }
 
 export async function patchGoalEntity(

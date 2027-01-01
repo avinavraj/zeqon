@@ -1,6 +1,5 @@
 import { Router, type Request, type Response } from 'express';
 import { validIdParam } from '../../lib/validationHelpers';
-import { requireAuth } from '../../middleware/security';
 import {
   createWorkoutEntity,
   createWorkoutTemplateEntity,
@@ -16,7 +15,6 @@ import {
 } from './workouts.schema';
 
 export const workoutsRouter = Router();
-workoutsRouter.use(requireAuth);
 
 workoutsRouter.get('/templates', async (req: Request, res: Response) => {
   try {

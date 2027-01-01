@@ -14,7 +14,7 @@ const NudgeSubscriber: React.FC<{
 }> = ({ sealedQuery, refreshQuery }) => {
   const { state, setRealtimeStatus, refreshSquad } = useZeqon();
   const { data, status } = useLiveQuery(sealedQuery, { refreshQuery });
-  const prevCountRef = useRef<number | null>(null);
+  const seenIdsRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     if (status === 'error') {
@@ -23,25 +23,29 @@ const NudgeSubscriber: React.FC<{
     }
     if (data !== undefined) {
       setRealtimeStatus('live', data.length);
-      if (prevCountRef.current !== null && data.length > prevCountRef.current) {
-        void refreshSquad();
-        if (
-          state.settings.nudgeNotifications &&
-          typeof window !== 'undefined' &&
-          'Notification' in window &&
-          Notification.permission === 'granted'
-        ) {
-          try {
-            new Notification('Zeqon Squad Nudge', {
-              body: 'A teammate just sent you an accountability nudge. Keep your streak alive!',
-              icon: '/favicon.svg',
-            });
-          } catch {
-            // ignore notification errors in restricted contexts
+      const currentIds = new Set(data.map((r) => r.id));
+      if (seenIdsRef.current !== null) {
+        const hasNew = data.some((r) => !seenIdsRef.current!.has(r.id));
+        if (hasNew) {
+          void refreshSquad();
+          if (
+            state.settings.nudgeNotifications &&
+            typeof window !== 'undefined' &&
+            'Notification' in window &&
+            Notification.permission === 'granted'
+          ) {
+            try {
+              new Notification('Zeqon Squad Nudge', {
+                body: 'A teammate just sent you an accountability nudge. Keep your streak alive!',
+                icon: '/favicon.svg',
+              });
+            } catch {
+              // ignore notification errors in restricted contexts
+            }
           }
         }
       }
-      prevCountRef.current = data.length;
+      seenIdsRef.current = currentIds;
     }
   }, [data, status, setRealtimeStatus, refreshSquad, state.settings.nudgeNotifications]);
 
@@ -60,30 +64,34 @@ export const NeonRealtimeSync: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    setRealtimeUrl(null);
+    setSealedQuery(null);
     if (typeof window === 'undefined' || authMode !== 'authenticated' || !authUser) {
-      setRealtimeUrl(null);
-      setSealedQuery(null);
       setRealtimeStatus('idle', 0);
       return;
     }
 
     let active = true;
-    setRealtimeStatus('connecting', 0);
-
-    realtimeApi
-      .getNudgesLiveQuery()
-      .then((res) => {
-        if (!active) return;
-        setRealtimeUrl(res.realtimeUrl);
-        setSealedQuery(res.sealed);
-      })
-      .catch(() => {
-        if (!active) return;
-        setRealtimeStatus('error', 0);
-      });
+    const connect = () => {
+      setRealtimeStatus('connecting', 0);
+      realtimeApi
+        .getNudgesLiveQuery()
+        .then((res) => {
+          if (!active) return;
+          setRealtimeUrl(res.realtimeUrl);
+          setSealedQuery(res.sealed);
+        })
+        .catch(() => {
+          if (!active) return;
+          setRealtimeStatus('error', 0);
+        });
+    };
+    connect();
+    window.addEventListener('online', connect);
 
     return () => {
       active = false;
+      window.removeEventListener('online', connect);
     };
   }, [authMode, authUser?.id, setRealtimeStatus]);
 
@@ -95,10 +103,21 @@ export const NeonRealtimeSync: React.FC = () => {
     });
   }, [realtimeUrl]);
 
+  useEffect(() => {
+    if (!client) return;
+    return () => {
+      try {
+        client.close();
+      } catch {
+        // ignore close errors during teardown
+      }
+    };
+  }, [client]);
+
   if (!client || !sealedQuery) return null;
 
   return (
-    <RealtimeProvider client={client}>
+    <RealtimeProvider key={authUser?.id ?? 'anon'} client={client}>
       <NudgeSubscriber sealedQuery={sealedQuery} refreshQuery={refreshQuery} />
     </RealtimeProvider>
   );

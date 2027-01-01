@@ -1,5 +1,6 @@
 export interface QueuedMutation {
   id: string;
+  seq?: number;
   path: string;
   method: string;
   body?: unknown;
@@ -8,10 +9,17 @@ export interface QueuedMutation {
   attempts?: number;
 }
 
+export interface FlushResult {
+  flushed: number;
+  remaining: number;
+  dropped: number;
+}
+
 const DB_NAME = 'zeqon_offline_db';
 const STORE_NAME = 'mutations';
 const DB_VERSION = 1;
 const MAX_RETRY_ATTEMPTS = 5;
+const MAX_QUEUE_SIZE = 200;
 
 const QUEUEABLE_PREFIXES = [
   '/api/habits',
@@ -23,9 +31,16 @@ const QUEUEABLE_PREFIXES = [
   '/api/focus',
 ];
 
+const NON_QUEUEABLE_PATHS = new Set([
+  '/api/habits/copy-month',
+  '/api/benchmarks/copy-month',
+  '/api/todos/clear-completed',
+]);
+
 let cachedDbPromise: Promise<IDBDatabase | null> | null = null;
-let flushInFlight: Promise<{ flushed: number; remaining: number }> | null = null;
+let flushInFlight: Promise<FlushResult> | null = null;
 let activeOfflineUserId: string | null = null;
+let localSeq = 0;
 
 export function setOfflineQueueUserId(userId: string | null): void {
   activeOfflineUserId = userId;
@@ -34,7 +49,11 @@ export function setOfflineQueueUserId(userId: string | null): void {
 export function isQueueableMutation(path: string, method: string): boolean {
   const upper = method.toUpperCase();
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(upper)) return false;
-  return QUEUEABLE_PREFIXES.some((prefix) => path.startsWith(prefix));
+  const cleanPath = path.split('?')[0];
+  if (NON_QUEUEABLE_PATHS.has(cleanPath)) return false;
+  return QUEUEABLE_PREFIXES.some(
+    (prefix) => cleanPath === prefix || cleanPath.startsWith(`${prefix}/`)
+  );
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -75,16 +94,22 @@ function openDb(): Promise<IDBDatabase | null> {
 }
 
 export async function enqueueOfflineMutation(
-  entry: Omit<QueuedMutation, 'id' | 'createdAt' | 'userId' | 'attempts'>
+  entry: Omit<QueuedMutation, 'id' | 'createdAt' | 'userId' | 'attempts' | 'seq'>
 ): Promise<boolean> {
+  if (!activeOfflineUserId) return false;
+  const existing = await listOfflineMutations();
+  if (existing.length >= MAX_QUEUE_SIZE) return false;
   const db = await openDb();
   if (!db) return false;
+  const now = Date.now();
+  localSeq += 1;
   const item: QueuedMutation = {
     ...entry,
-    userId: activeOfflineUserId ?? undefined,
+    userId: activeOfflineUserId,
     attempts: 0,
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    createdAt: Date.now(),
+    seq: localSeq,
+    id: `${String(now).padStart(15, '0')}-${String(localSeq).padStart(6, '0')}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: now,
   };
   return new Promise((resolve) => {
     try {
@@ -122,7 +147,12 @@ export async function listOfflineMutations(): Promise<QueuedMutation[]> {
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
         const rows = (req.result as QueuedMutation[]) ?? [];
-        rows.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+        rows.sort(
+          (a, b) =>
+            a.createdAt - b.createdAt ||
+            (a.seq ?? 0) - (b.seq ?? 0) ||
+            a.id.localeCompare(b.id)
+        );
         resolve(rows);
       };
       req.onerror = () => resolve([]);
@@ -164,20 +194,23 @@ export async function clearOfflineMutations(): Promise<void> {
 
 async function runFlush(
   replay: (item: QueuedMutation) => Promise<void>
-): Promise<{ flushed: number; remaining: number }> {
+): Promise<FlushResult> {
   const flushUserId = activeOfflineUserId;
+  // Never replay queued mutations while logged out / unauthenticated
+  if (!flushUserId) {
+    const rest = await listOfflineMutations();
+    return { flushed: 0, remaining: rest.length, dropped: 0 };
+  }
   const items = await listOfflineMutations();
   let flushed = 0;
+  let dropped = 0;
   for (const item of items) {
     // Stop immediately if the user signed out or switched accounts mid-flush
     if (activeOfflineUserId !== flushUserId) {
       break;
     }
     // Drop foreign-user AND untagged mutations if another account is signed in
-    if (
-      activeOfflineUserId &&
-      (!item.userId || item.userId !== activeOfflineUserId)
-    ) {
+    if (!item.userId || item.userId !== flushUserId) {
       await removeOfflineMutation(item.id);
       continue;
     }
@@ -204,24 +237,48 @@ async function runFlush(
         const nextAttempts = (item.attempts ?? 0) + 1;
         if (nextAttempts >= MAX_RETRY_ATTEMPTS) {
           await removeOfflineMutation(item.id);
+          dropped += 1;
           continue;
         }
         await updateOfflineMutation({ ...item, attempts: nextAttempts });
-        break;
+        // Continue to next item so one failing request doesn't head-of-line block unrelated writes
+        continue;
       }
-      // Drop non-retryable 4xx validation errors
+      // Drop non-retryable 4xx validation / conflict errors and report to caller
       await removeOfflineMutation(item.id);
+      dropped += 1;
     }
   }
   const rest = await listOfflineMutations();
-  return { flushed, remaining: rest.length };
+  return { flushed, remaining: rest.length, dropped };
 }
 
 export function flushOfflineMutations(
   replay: (item: QueuedMutation) => Promise<void>
-): Promise<{ flushed: number; remaining: number }> {
+): Promise<FlushResult> {
   if (flushInFlight) return flushInFlight;
-  flushInFlight = runFlush(replay).finally(() => {
+  const run = async (): Promise<FlushResult> => {
+    // Coordinate across multiple browser tabs via Web Locks when available
+    if (
+      typeof navigator !== 'undefined' &&
+      'locks' in navigator &&
+      typeof navigator.locks?.request === 'function'
+    ) {
+      return navigator.locks.request(
+        'zeqon_offline_flush',
+        { ifAvailable: true },
+        async (lock) => {
+          if (!lock) {
+            const rest = await listOfflineMutations();
+            return { flushed: 0, remaining: rest.length, dropped: 0 };
+          }
+          return runFlush(replay);
+        }
+      );
+    }
+    return runFlush(replay);
+  };
+  flushInFlight = run().finally(() => {
     flushInFlight = null;
   });
   return flushInFlight;

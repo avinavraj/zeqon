@@ -19,9 +19,13 @@ type RealtimeInstance = RealtimeServerInstance;
 
 async function loadRealtimeModule(): Promise<RealtimeServerModule> {
   if (!realtimeModulePromise) {
-    // Literal module specifier so @vercel/nft statically traces @neon/realtime into /var/task/node_modules
     // @ts-expect-error -- package.json exports subpath resolved by Node 22+ / bundler at runtime
-    realtimeModulePromise = import('@neon/realtime/server') as Promise<RealtimeServerModule>;
+    realtimeModulePromise = (import('@neon/realtime/server') as Promise<RealtimeServerModule>).catch(
+      (err) => {
+        realtimeModulePromise = null;
+        throw err;
+      }
+    );
   }
   return realtimeModulePromise;
 }

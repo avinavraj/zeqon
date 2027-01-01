@@ -40,15 +40,18 @@ export const YogaTreesDrawer: React.FC<{
     const map = new Map<string, { value: number; unit: string }>();
     for (const wo of workouts) {
       for (const ex of wo.exercises) {
-        const key = normalizeName(ex.name);
-        let peak = ex.amount;
+        let peak = 0;
         if (ex.setEntries && ex.setEntries.length > 0) {
           const done = ex.setEntries.filter((s) => s.completed && s.value > 0);
-          const pool = done.length > 0 ? done : ex.setEntries;
-          for (const s of pool) {
+          if (done.length === 0) continue;
+          for (const s of done) {
             if (s.value > peak) peak = s.value;
           }
+        } else {
+          peak = ex.amount;
         }
+        if (peak <= 0) continue;
+        const key = `${normalizeName(ex.name)}::${ex.unit}`;
         const prev = map.get(key);
         if (!prev || peak > prev.value) {
           map.set(key, { value: peak, unit: ex.unit });
@@ -60,13 +63,10 @@ export const YogaTreesDrawer: React.FC<{
 
   const getNodeBest = useMemo(
     () => (node: YogaNode) => {
-      const candidates = [
-        node.name,
-        ...(node.sanskrit ? [node.sanskrit] : []),
-        ...(node.aliases ?? []),
-      ].map(normalizeName);
-      for (const key of candidates) {
-        const hit = bestByName.get(key);
+      // Match strictly by exact name/unique alias + matching unit (avoids cross-node Sanskrit collisions & sec/min mismatch)
+      const candidates = [node.name, ...(node.aliases ?? [])].map(normalizeName);
+      for (const name of candidates) {
+        const hit = bestByName.get(`${name}::${node.unit}`);
         if (hit) return hit;
       }
       return null;

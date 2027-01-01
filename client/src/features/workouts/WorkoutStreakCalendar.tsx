@@ -178,6 +178,19 @@ export const WorkoutStreakCalendar: React.FC<{
                           }`
                         : `Log workout on ${cell.dateKey}`
                     }
+                    aria-label={
+                      active
+                        ? `${cell.dateKey}: ${cell.sessionCount} ${
+                            cell.sessionCount === 1 ? 'session' : 'sessions'
+                          }${
+                            cell.hasCali && cell.hasYoga
+                              ? ' (Calisthenics and Yoga)'
+                              : cell.hasCali
+                                ? ' (Calisthenics)'
+                                : ' (Yoga)'
+                          }`
+                        : `Log workout on ${cell.dateKey}`
+                    }
                     className="relative h-9 sm:h-10 flex items-center justify-center rounded-full transition-transform active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     {active ? (

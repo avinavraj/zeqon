@@ -4,7 +4,6 @@ import {
   reorderIdsSchema,
   validIdParam,
 } from '../../lib/validationHelpers';
-import { requireAuth } from '../../middleware/security';
 import {
   checkAllHabitsDateEntity,
   copyHabitsMonthEntity,
@@ -26,7 +25,6 @@ import {
 } from './habits.schema';
 
 export const habitsRouter = Router();
-habitsRouter.use(requireAuth);
 
 habitsRouter.post('/', async (req: Request, res: Response) => {
   const parsed = habitSchema.safeParse(req.body);

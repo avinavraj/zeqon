@@ -16,7 +16,14 @@ export const WeeklyMuscleBalance: React.FC<{
 }> = ({ workouts }) => {
   const [catalog, setCatalog] = useState<RepDbExercise[]>([]);
 
+  const hasRecent = useMemo(() => {
+    const todayKey = toDateKey();
+    const cutoff = addDaysToKey(todayKey, -6);
+    return workouts.some((w) => w.dateISO >= cutoff && w.dateISO <= todayKey);
+  }, [workouts]);
+
   useEffect(() => {
+    if (!hasRecent) return;
     let active = true;
     loadRepDbExercises()
       .then((res) => {
@@ -26,11 +33,14 @@ export const WeeklyMuscleBalance: React.FC<{
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasRecent]);
 
   const stats = useMemo(() => {
-    const cutoff = addDaysToKey(toDateKey(), -6);
-    const recent = workouts.filter((w) => w.dateISO >= cutoff);
+    const todayKey = toDateKey();
+    const cutoff = addDaysToKey(todayKey, -6);
+    const recent = workouts.filter(
+      (w) => w.dateISO >= cutoff && w.dateISO <= todayKey
+    );
     if (recent.length === 0 || catalog.length === 0) return [];
 
     const muscleByName = new Map<string, string[]>();
@@ -47,12 +57,9 @@ export const WeeklyMuscleBalance: React.FC<{
         if (!muscles) continue;
         const setCount =
           ex.setEntries && ex.setEntries.length > 0
-            ? Math.max(
-                1,
-                ex.setEntries.filter((s) => s.completed).length ||
-                  ex.setEntries.length
-              )
+            ? ex.setEntries.filter((s) => s.completed).length
             : Math.max(1, ex.sets || 1);
+        if (setCount <= 0) continue;
         for (const m of muscles) {
           counts.set(m, (counts.get(m) ?? 0) + setCount);
         }

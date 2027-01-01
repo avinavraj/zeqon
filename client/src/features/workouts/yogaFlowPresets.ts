@@ -253,15 +253,25 @@ export function readCustomFlows(): FlowPreset[] {
       )
       .map((f) => ({
         ...f,
-        poses: f.poses.filter(
-          (p) =>
-            Boolean(p) &&
-            typeof p.name === 'string' &&
-            p.name.trim().length > 0 &&
-            typeof p.seconds === 'number' &&
-            Number.isFinite(p.seconds) &&
-            p.seconds >= 10
-        ),
+        title: f.title.trim().slice(0, 60),
+        poses: f.poses
+          .filter(
+            (p) =>
+              Boolean(p) &&
+              typeof p.name === 'string' &&
+              p.name.trim().length > 0 &&
+              typeof p.seconds === 'number' &&
+              Number.isFinite(p.seconds) &&
+              p.seconds >= 10 &&
+              p.seconds <= 600
+          )
+          .slice(0, 40)
+          .map((p) => ({
+            name: p.name.trim().slice(0, 80),
+            seconds: Math.round(p.seconds),
+            cue: typeof p.cue === 'string' ? p.cue.slice(0, 200) : '',
+            bilateral: Boolean(p.bilateral),
+          })),
       }))
       .filter((f) => f.poses.length > 0);
   } catch {

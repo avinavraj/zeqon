@@ -63,7 +63,9 @@ export function getPublicProfileHandle(pathname: string): string | null {
       return '';
     }
   })();
-  return /^[a-z0-9._-]{1,36}$/.test(decoded) ? decoded : null;
+  return decoded !== '.' && decoded !== '..' && /^[a-z0-9._-]{1,36}$/.test(decoded)
+    ? decoded
+    : null;
 }
 
 export function getPublicProfilePath(handle: string): string {
@@ -87,7 +89,9 @@ export function getRouteErrorCode(pathname: string): ErrorCode | null {
 
 export function navigateSpa(path: string): void {
   if (typeof window === 'undefined') return;
-  const target = normalizePathname(path);
+  const trimmed = path.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return;
+  const target = normalizePathname(trimmed);
   if (normalizePathname(window.location.pathname) !== target) {
     window.history.pushState(null, '', target);
     window.dispatchEvent(new PopStateEvent('popstate'));

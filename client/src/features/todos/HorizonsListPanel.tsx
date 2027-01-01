@@ -352,11 +352,16 @@ export const HorizonsListPanel: React.FC<HorizonsListPanelProps> = ({
               <div
                 key={item.id}
                 draggable
-                onDragStart={() => setDragTodoId(item.id)}
+                onDragStart={(e) => {
+                  setDragTodoId(item.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', item.id);
+                }}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (dragTodoId && dragTodoId !== item.id) {
-                    onReorderTodos(dragTodoId, item.id);
+                onDrop={(e) => {
+                  const sourceId = dragTodoId || e.dataTransfer.getData('text/plain');
+                  if (sourceId && sourceId !== item.id) {
+                    onReorderTodos(sourceId, item.id);
                   }
                   setDragTodoId(null);
                 }}

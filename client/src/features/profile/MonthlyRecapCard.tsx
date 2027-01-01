@@ -8,6 +8,7 @@ import {
   FIXED_MILESTONE_XP,
   FIXED_URGE_SURF_XP,
   getFixedFocusXp,
+  getFixedWorkoutXp,
 } from '../../../../shared/constants';
 import {
   formatMonthKeyLabel,
@@ -135,12 +136,13 @@ export const MonthlyRecapCard: React.FC = () => {
     let workoutXp = 0;
     let workoutMinutes = 0;
     for (const w of workouts) {
-      workoutXp += w.xpEarned;
+      const wXp = getFixedWorkoutXp(w.intensity);
+      workoutXp += wXp;
       workoutMinutes += w.durationMin;
       activeDates.add(w.dateISO);
       const dayIdx = Number(w.dateISO.slice(8, 10)) - 1;
       if (dayIdx >= 0 && dayIdx < daysInMonth) {
-        dayXp[dayIdx] += w.xpEarned;
+        dayXp[dayIdx] += wXp;
       }
     }
 
@@ -247,11 +249,11 @@ export const MonthlyRecapCard: React.FC = () => {
       // Name & rank
       ctx.fillStyle = '#edf0f2';
       ctx.font = '700 44px Georgia, serif';
-      ctx.fillText(displayName, 72, 162);
+      ctx.fillText(displayName, 72, 162, width - 144);
 
       ctx.fillStyle = '#9aa4b2';
       ctx.font = '500 22px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`${handle}   •   Lvl ${rank.level} ${rank.tier}`, 72, 200);
+      ctx.fillText(`${handle}   •   Lvl ${rank.level} ${rank.tier}`, 72, 200, width - 144);
 
       // 4 KPI Cards
       const stats = [
@@ -278,7 +280,7 @@ export const MonthlyRecapCard: React.FC = () => {
 
         ctx.fillStyle = idx === 0 ? '#6de8e3' : '#edf0f2';
         ctx.font = '700 32px system-ui, -apple-system, sans-serif';
-        ctx.fillText(item.value, x + 22, y + 88);
+        ctx.fillText(item.value, x + 22, y + 88, cardW - 44);
       });
 
       // Mini daily consistency strip
@@ -308,7 +310,10 @@ export const MonthlyRecapCard: React.FC = () => {
       ctx.fillStyle = '#78828e';
       ctx.font = '500 16px system-ui, -apple-system, sans-serif';
       ctx.fillText(`Current Streak: ${userStreak}d   •   All-Time XP: ${userTotalXp.toLocaleString()}`, 72, 556);
-      const footerUrl = 'zeqon.vercel.app';
+      const footerUrl =
+        typeof window !== 'undefined' && window.location.host
+          ? window.location.host
+          : 'zeqon.vercel.app';
       const fw = ctx.measureText(footerUrl).width;
       ctx.fillText(footerUrl, width - 72 - fw, 556);
 

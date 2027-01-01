@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { getRankTitle, useZeqon } from '../../app/providers/ZeqonContext';
 import { getPublicProfilePath } from '../../app/routes';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type { ModuleId } from '../../types/zeqon';
 import { ContributionHeatmap } from './ContributionHeatmap';
 import { MonthlyRecapCard } from './MonthlyRecapCard';
@@ -32,6 +33,8 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [editingBio, setEditingBio] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const signOutDialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(confirmSignOut, () => setConfirmSignOut(false), signOutDialogRef);
 
   const handleCopyProfileLink = async () => {
     const myHandle = state.settings.handle || authUser?.handle;
@@ -51,15 +54,6 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
   const socialLinks = (state.settings.socialLinks ?? []).filter((l) =>
     Boolean(normalizeSafeUrl(l.url))
   );
-
-  useEffect(() => {
-    if (!confirmSignOut) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setConfirmSignOut(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [confirmSignOut]);
 
   const rank = getRankTitle(userTotalXp);
   const displayName = state.settings.displayName || authUser?.displayName || 'User';
@@ -307,7 +301,10 @@ export const ProfileModule: React.FC<ProfileModuleProps> = ({ onNavigate }) => {
             className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
             onClick={() => setConfirmSignOut(false)}
           />
-          <div className="relative z-10 w-full max-w-sm neu-card rounded-3xl p-6 space-y-4 animate-enter">
+          <div
+            ref={signOutDialogRef}
+            className="relative z-10 w-full max-w-sm neu-card rounded-3xl p-6 space-y-4 animate-enter"
+          >
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl neu-inset flex items-center justify-center text-zeqon-warm flex-shrink-0">
                 <GlossIcon name="lock" size={18} />

@@ -22,6 +22,10 @@ class TtlCache {
   }
 
   set<T>(key: string, value: T, ttlMs: number): void {
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+      this.store.delete(key);
+      return;
+    }
     this.store.delete(key);
     if (this.store.size >= MAX_CACHE_ENTRIES) {
       const now = Date.now();

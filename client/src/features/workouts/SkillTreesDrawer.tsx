@@ -47,17 +47,20 @@ export const SkillTreesDrawer: React.FC<{
     >();
     for (const wo of workouts) {
       for (const ex of wo.exercises) {
-        const key = normalizeName(ex.name);
-        let peak = ex.amount;
+        let peak = 0;
         let maxW = 0;
         if (ex.setEntries && ex.setEntries.length > 0) {
           const done = ex.setEntries.filter((s) => s.completed && s.value > 0);
-          const pool = done.length > 0 ? done : ex.setEntries;
-          for (const s of pool) {
+          if (done.length === 0) continue;
+          for (const s of done) {
             if (s.value > peak) peak = s.value;
             if (s.weightKg && s.weightKg > maxW) maxW = s.weightKg;
           }
+        } else {
+          peak = ex.amount;
         }
+        if (peak <= 0) continue;
+        const key = `${normalizeName(ex.name)}::${ex.unit}`;
         const prev = map.get(key);
         if (!prev || peak > prev.value) {
           map.set(key, {
@@ -74,8 +77,8 @@ export const SkillTreesDrawer: React.FC<{
   const getNodeBest = useMemo(
     () => (node: SkillNode) => {
       const candidates = [node.name, ...(node.aliases ?? [])].map(normalizeName);
-      for (const key of candidates) {
-        const hit = bestByName.get(key);
+      for (const name of candidates) {
+        const hit = bestByName.get(`${name}::${node.unit}`);
         if (hit) return hit;
       }
       return null;

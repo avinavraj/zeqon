@@ -157,15 +157,39 @@ function isValidStringArray(v: unknown): boolean {
   return v === undefined || (Array.isArray(v) && v.every((m) => typeof m === 'string'));
 }
 
+function isOptionalString(v: unknown): boolean {
+  return v === undefined || typeof v === 'string';
+}
+
 function isValidRepDbExercise(x: unknown): x is RepDbExercise {
   if (!x || typeof x !== 'object') return false;
   const r = x as Record<string, unknown>;
-  if (typeof r.id !== 'string' || typeof r.name_en !== 'string') return false;
+  if (
+    typeof r.id !== 'string' ||
+    !r.id.trim() ||
+    r.id === '__proto__' ||
+    typeof r.name_en !== 'string' ||
+    !r.name_en.trim()
+  ) {
+    return false;
+  }
   if (
     !isValidStringArray(r.primary_muscles) ||
     !isValidStringArray(r.secondary_muscles) ||
     !isValidStringArray(r.instructions_en) ||
     !isValidStringArray(r.tips_en)
+  ) {
+    return false;
+  }
+  if (
+    !isOptionalString(r.equipment) ||
+    !isOptionalString(r.category) ||
+    !isOptionalString(r.force_type) ||
+    !isOptionalString(r.body_part) ||
+    !isOptionalString(r.difficulty) ||
+    !isOptionalString(r.description_en) ||
+    !isOptionalString(r.variation_group) ||
+    (r.is_bodyweight !== undefined && typeof r.is_bodyweight !== 'boolean')
   ) {
     return false;
   }

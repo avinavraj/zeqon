@@ -16,6 +16,16 @@ settingsRouter.patch('/', async (req: Request, res: Response) => {
     await patchSettingsEntity(req.user!.id, parsed.data);
     res.json({ ok: true });
   } catch (err) {
+    const status = (err as { statusCode?: number } | null)?.statusCode;
+    const code = (err as { code?: string } | null)?.code;
+    if (status === 400 || status === 409) {
+      res.status(status).json({ error: (err as Error).message });
+      return;
+    }
+    if (code === '23505') {
+      res.status(409).json({ error: 'Handle is already in use.' });
+      return;
+    }
     console.error('Patch settings error:', err);
     res.status(500).json({ error: 'Failed to save settings.' });
   }

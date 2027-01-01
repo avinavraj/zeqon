@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { ensureSchema, query } from '../../lib/db';
+import { ensureSchema, getPool, query } from '../../lib/db';
 import type { todoPatchSchema, todoSchema } from './todos.schema';
 import { assertIdOwnedOrAvailable, resolveMonthKey } from '../../lib/repoHelpers';
 
@@ -156,7 +156,25 @@ export async function patchTodoEntity(
 }
 
 export async function deleteTodoEntity(uid: string, id: string): Promise<void> {
-  await query('DELETE FROM todos WHERE id = $1 AND user_id = $2', [id, uid]);
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'UPDATE daily_calibrations SET non_negotiable_todo_id = NULL WHERE user_id = $1 AND non_negotiable_todo_id = $2',
+      [uid, id]
+    );
+    await client.query(
+      'UPDATE focus_sessions SET linked_todo_id = NULL WHERE user_id = $1 AND linked_todo_id = $2',
+      [uid, id]
+    );
+    await client.query('DELETE FROM todos WHERE id = $1 AND user_id = $2', [id, uid]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function reorderTodoEntities(
@@ -193,6 +211,13 @@ export async function clearCompletedTodoEntities(
   uid: string,
   opts: { horizon?: string; dateKey?: string }
 ): Promise<number> {
+  if (opts.dateKey && opts.horizon) {
+    const res = await query(
+      `DELETE FROM todos WHERE user_id = $1 AND done = TRUE AND due_date = $2 AND horizon = $3`,
+      [uid, opts.dateKey, opts.horizon]
+    );
+    return res.rowCount ?? 0;
+  }
   if (opts.dateKey) {
     const res = await query(
       `DELETE FROM todos WHERE user_id = $1 AND done = TRUE AND due_date = $2`,

@@ -134,6 +134,7 @@ interface ZeqonDataValue {
 }
 
 interface ZeqonActionsValue {
+  notify: (msg: string) => void;
   setAuthThemeMode: (mode: AuthThemeMode) => void;
   toggleHabitToday: (id: string) => void;
   toggleHabitDay: (id: string, dayIndex: number) => void;
@@ -334,6 +335,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingWritesRef = useRef(0);
+  const sessionEpochRef = useRef(0);
+  const bumpSessionEpoch = useCallback(() => {
+    sessionEpochRef.current += 1;
+  }, []);
+  const resetMutationQueue = useCallback(() => {
+    mutationQueueRef.current = Promise.resolve();
+    pendingWritesRef.current = 0;
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -355,12 +364,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const refreshSquad = useCallback(async () => {
     if (authMode !== 'authenticated') return;
+    const epoch = sessionEpochRef.current;
     try {
       const res = await queryClient.fetchQuery({
         queryKey: ['squad'],
         queryFn: () => workspaceApi.squad(),
         staleTime: 5000,
       });
+      if (sessionEpochRef.current !== epoch) return;
       setSquadInfo(res.squad);
       setLiveFriends(res.friends);
     } catch {
@@ -372,11 +383,15 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     mutationFn: async (task: {
       op: () => Promise<unknown>;
       refreshRankings?: boolean;
+      epoch: number;
     }) => {
+      if (sessionEpochRef.current !== task.epoch) return;
       await task.op();
+      if (sessionEpochRef.current !== task.epoch) return;
       if (task.refreshRankings) {
         await queryClient.invalidateQueries({ queryKey: ['squad'] });
         const sq = await workspaceApi.squad();
+        if (sessionEpochRef.current !== task.epoch) return;
         setSquadInfo(sq.squad);
         setLiveFriends(sq.friends);
       }
@@ -386,6 +401,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const enqueueSync = useCallback(
     (op: () => Promise<unknown>, refreshRankings = false) => {
       if (authMode !== 'authenticated') return;
+      const epoch = sessionEpochRef.current;
       pendingWritesRef.current += 1;
       setSyncStatus('saving');
 
@@ -398,16 +414,22 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       const next = mutationQueueRef.current
         .catch(() => {})
         .then(async () => {
+          if (sessionEpochRef.current !== epoch) return;
           try {
             try {
-              await executeRemoteOp({ op, refreshRankings });
+              await executeRemoteOp({ op, refreshRankings, epoch });
             } catch (firstErr) {
+              if (sessionEpochRef.current !== epoch) return;
               if (!isTransientSyncError(firstErr)) throw firstErr;
               await new Promise((r) => setTimeout(r, 1500));
-              await executeRemoteOp({ op, refreshRankings });
+              if (sessionEpochRef.current !== epoch) return;
+              await executeRemoteOp({ op, refreshRankings, epoch });
             }
-            setLastSyncedAt(new Date().toISOString());
+            if (sessionEpochRef.current === epoch) {
+              setLastSyncedAt(new Date().toISOString());
+            }
           } catch (err) {
+            if (sessionEpochRef.current !== epoch) return;
             setSyncStatus('error');
             const detail =
               err instanceof Error && err.message
@@ -417,9 +439,11 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
               `Sync failed${detail} — tap Sync Now in Settings to reload latest data`
             );
           } finally {
-            pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
-            if (pendingWritesRef.current === 0) {
-              setSyncStatus((prev) => (prev === 'error' ? 'error' : 'synced'));
+            if (sessionEpochRef.current === epoch) {
+              pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
+              if (pendingWritesRef.current === 0) {
+                setSyncStatus((prev) => (prev === 'error' ? 'error' : 'synced'));
+              }
             }
           }
         });
@@ -504,16 +528,25 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined' || authMode !== 'authenticated') return;
+    const epoch = sessionEpochRef.current;
     const flush = async () => {
+      if (sessionEpochRef.current !== epoch) return;
       try {
         const res = await replayOfflineQueue();
+        if (sessionEpochRef.current !== epoch) return;
         if (res.flushed > 0) {
           notify(
             `Synced ${res.flushed} offline ${
               res.flushed === 1 ? 'change' : 'changes'
-            }`
+            }${res.dropped > 0 ? ` (${res.dropped} rejected)` : ''}`
           );
           void refreshSquad();
+        } else if (res.dropped > 0) {
+          notify(
+            `${res.dropped} offline ${
+              res.dropped === 1 ? 'change was' : 'changes were'
+            } rejected — tap Sync Now in Settings`
+          );
         }
       } catch {
         // ignore flush failure while offline
@@ -566,12 +599,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const prevUnlockedRef = useRef<Set<string> | null>(null);
+  const prevUnlockedUserRef = useRef<string | null>(null);
   useEffect(() => {
+    // Only track trophy unlocks while authenticated with the same user (prevents false toast on login/load)
+    if (authMode !== 'authenticated' || !authUser?.id) {
+      prevUnlockedRef.current = null;
+      prevUnlockedUserRef.current = null;
+      return;
+    }
     const unlockedNow = new Set(
       derived.achievementStatuses.filter((a) => a.unlocked).map((a) => a.def.id)
     );
-    if (prevUnlockedRef.current === null) {
+    if (
+      prevUnlockedRef.current === null ||
+      prevUnlockedUserRef.current !== authUser.id
+    ) {
       prevUnlockedRef.current = unlockedNow;
+      prevUnlockedUserRef.current = authUser.id;
       return;
     }
     const newlyUnlocked = derived.achievementStatuses.filter(
@@ -589,7 +633,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         `${newlyUnlocked.length} Trophies Unlocked (+${bonusSum} XP) — including ${newlyUnlocked[0].def.title}`
       );
     }
-  }, [derived.achievementStatuses, notify]);
+  }, [authMode, authUser?.id, derived.achievementStatuses, notify]);
 
   const pillarsRef = useRef(derived.pillars);
   pillarsRef.current = derived.pillars;
@@ -624,24 +668,30 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setLastSyncedAt,
     enqueueSync,
     notify,
+    bumpSessionEpoch,
+    resetMutationQueue,
   });
 
   const syncNow = useCallback(async () => {
     if (authMode !== 'authenticated') return;
+    const epoch = sessionEpochRef.current;
     setSyncStatus('saving');
     try {
       await mutationQueueRef.current.catch(() => {});
+      if (sessionEpochRef.current !== epoch) return;
       const ws = await queryClient.fetchQuery({
         queryKey: ['workspace'],
         queryFn: () => workspaceApi.load(),
         staleTime: 0,
       });
+      if (sessionEpochRef.current !== epoch) return;
       setSquadInfo(ws.squad);
       setState(hydrateWorkspaceState(ws.state));
       setSyncStatus('synced');
       setLastSyncedAt(new Date().toISOString());
       notify('Workspace synced');
     } catch {
+      if (sessionEpochRef.current !== epoch) return;
       setSyncStatus('error');
       notify('Sync failed — check your connection');
     }
@@ -649,13 +699,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const saveCalibration = useCallback(
     (payload: DailyCalibration) => {
+      // Strip explicit nulls only in local React state while forwarding them to the server so cleared fields persist
+      const normalizeLocal = (
+        base: DailyCalibration | undefined,
+        patch: DailyCalibration
+      ): DailyCalibration => {
+        const merged: Record<string, unknown> = { ...(base ?? {}), updatedAt: new Date().toISOString() };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === undefined) continue;
+          if (v === null) delete merged[k];
+          else merged[k] = v;
+        }
+        return merged as unknown as DailyCalibration;
+      };
       setState((prev) => {
         const list = prev.calibrations ?? [];
         const idx = list.findIndex((c) => c.dateKey === payload.dateKey);
-        const merged: DailyCalibration =
-          idx >= 0
-            ? { ...list[idx], ...payload, updatedAt: new Date().toISOString() }
-            : { ...payload, updatedAt: new Date().toISOString() };
+        const merged = normalizeLocal(idx >= 0 ? list[idx] : undefined, payload);
         const next =
           idx >= 0
             ? list.map((c, i) => (i === idx ? merged : c))
@@ -780,6 +840,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const actionsValue = useMemo<ZeqonActionsValue>(
     () => ({
+      notify,
       setAuthThemeMode,
       ...habitActions,
       ...plannerActions,
@@ -792,6 +853,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       setAvatarUrl,
     }),
     [
+      notify,
       setAuthThemeMode,
       habitActions,
       plannerActions,

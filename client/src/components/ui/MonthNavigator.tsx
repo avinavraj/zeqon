@@ -42,6 +42,7 @@ export const MonthNavigator: React.FC<MonthNavigatorProps> = ({
       </button>
 
       <div
+        aria-live="polite"
         className={`px-2.5 h-7 flex items-center gap-1.5 text-xs font-semibold text-zeqon-ink tabular-nums whitespace-nowrap ${
           compact ? 'min-w-[116px] justify-center' : 'min-w-[136px] justify-center'
         }`}

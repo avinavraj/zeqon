@@ -731,9 +731,14 @@ export async function saveWorkspace(
       }
     }
 
-    const validWorkouts = state.workouts.filter(
-      (w) => w.dateISO >= EPOCH_START_KEY && w.dateISO <= maxDate
-    );
+    const seenDateCounts = new Map<string, number>();
+    const validWorkouts = state.workouts.filter((w) => {
+      if (w.dateISO < EPOCH_START_KEY || w.dateISO > maxDate) return false;
+      const count = seenDateCounts.get(w.dateISO) ?? 0;
+      if (count >= 6) return false;
+      seenDateCounts.set(w.dateISO, count + 1);
+      return true;
+    });
     if (validWorkouts.length > 0) {
       await client.query(
         `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
@@ -908,6 +913,15 @@ export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
     ] as const) {
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
     }
+    // Clear dangling goal_id references on remaining habits/todos
+    await client.query(
+      'UPDATE habits SET goal_id = NULL WHERE user_id = $1 AND goal_id IS NOT NULL',
+      [uid]
+    );
+    await client.query(
+      'UPDATE todos SET goal_id = NULL WHERE user_id = $1 AND goal_id IS NOT NULL',
+      [uid]
+    );
     // Clamp created_date inside each habit's own month_key so past-month habits stay valid
     await client.query(
       `UPDATE habits
@@ -933,6 +947,7 @@ export async function clearUserWorkspace(uid: string): Promise<void> {
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
     for (const table of [
       'habit_triggers',
       'urge_surfs',

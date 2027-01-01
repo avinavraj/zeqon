@@ -63,7 +63,7 @@ export const TactileToggle: React.FC<{
       OFF
     </span>
     <span
-      className={`tactile-metal-knob relative z-10 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`tactile-metal-knob relative z-10 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         checked ? 'translate-x-[28px] rotate-90' : 'translate-x-0 rotate-0'
       }`}
     >

@@ -97,7 +97,7 @@ export const AchievementsModule: React.FC = () => {
       <ModuleHeader
         eyebrow="Milestone Trophies"
         title="Achievements"
-        subtitle="56 trophies across every playstyle—from first check-ins and dual-discipline training to 30-day streaks and 10,000 XP."
+        subtitle={`${achievementStatuses.length} trophies across every playstyle—from first check-ins and dual-discipline training to 30-day streaks and 10,000 XP.`}
       />
 
       {/* Mastery Summary + Filters */}

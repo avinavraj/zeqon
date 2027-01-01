@@ -6,9 +6,21 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
-const DEFAULT_BUCKET = process.env.NEON_STORAGE_BUCKET || 'uploads';
-
 let s3Client: S3Client | null = null;
+
+function assertSafeObjectKey(key: string): string {
+  const trimmed = String(key || '').trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith('/') ||
+    trimmed.includes('..') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('\0')
+  ) {
+    throw new Error('Invalid object storage key.');
+  }
+  return trimmed;
+}
 
 export function isStorageConfigured(): boolean {
   return Boolean(
@@ -20,7 +32,7 @@ export function isStorageConfigured(): boolean {
 }
 
 export function getStorageBucketName(): string {
-  return DEFAULT_BUCKET;
+  return (process.env.NEON_STORAGE_BUCKET || 'uploads').trim() || 'uploads';
 }
 
 export function getS3Client(): S3Client {
@@ -50,13 +62,15 @@ export async function uploadObject(
   body: Buffer,
   contentType: string
 ): Promise<void> {
+  const safeKey = assertSafeObjectKey(key);
   const s3 = getS3Client();
   await s3.send(
     new PutObjectCommand({
-      Bucket: DEFAULT_BUCKET,
-      Key: key,
+      Bucket: getStorageBucketName(),
+      Key: safeKey,
       Body: body,
       ContentType: contentType,
+      CacheControl: 'private, max-age=21600',
     })
   );
 }
@@ -65,23 +79,26 @@ export async function getPresignedUrl(
   key: string,
   expiresIn = 3600
 ): Promise<string> {
+  const safeKey = assertSafeObjectKey(key);
+  const boundedExpires = Math.max(60, Math.min(86400, Math.floor(expiresIn)));
   const s3 = getS3Client();
   return getSignedUrl(
     s3,
     new GetObjectCommand({
-      Bucket: DEFAULT_BUCKET,
-      Key: key,
+      Bucket: getStorageBucketName(),
+      Key: safeKey,
     }),
-    { expiresIn }
+    { expiresIn: boundedExpires }
   );
 }
 
 export async function deleteObject(key: string): Promise<void> {
+  const safeKey = assertSafeObjectKey(key);
   const s3 = getS3Client();
   await s3.send(
     new DeleteObjectCommand({
-      Bucket: DEFAULT_BUCKET,
-      Key: key,
+      Bucket: getStorageBucketName(),
+      Key: safeKey,
     })
   );
 }

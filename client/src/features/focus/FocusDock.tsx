@@ -255,7 +255,7 @@ export const FocusDock: React.FC<{
   useEffect(() => {
     return subscribeQuickAction((action) => {
       if (action.type !== 'focus:start') return;
-      const mins = Math.max(1, Math.min(180, Math.round(action.minutes)));
+      const mins = Math.max(5, Math.min(180, Math.round(action.minutes)));
       setOnBreak(false);
       setMode(mins === 25 ? 'pomodoro' : mins === 50 ? 'deep' : 'custom');
       setDurationMin(mins);
@@ -305,7 +305,7 @@ export const FocusDock: React.FC<{
   }, []);
 
   const applyPreset = (nextMode: FocusMode, mins: number) => {
-    const clamped = Math.max(1, Math.min(180, Math.round(mins)));
+    const clamped = Math.max(5, Math.min(180, Math.round(mins)));
     endAtRef.current = null;
     lastBellMarkRef.current = 0;
     setOnBreak(false);
@@ -388,7 +388,10 @@ export const FocusDock: React.FC<{
     const trimmed = ytInput.trim();
     if (!trimmed || !parseYouTubeUrl(trimmed)) return;
     if (ytPresets.some((p) => p.url === trimmed)) return;
-    const label = `Track ${ytPresets.length + 1}`;
+    const used = new Set(ytPresets.map((p) => p.label));
+    let n = 1;
+    while (used.has(`Track ${n}`)) n += 1;
+    const label = `Track ${n}`;
     const next = [
       ...ytPresets,
       { id: `yt-${Date.now()}`, label, url: trimmed },
@@ -513,7 +516,7 @@ export const FocusDock: React.FC<{
             {
               id: 'custom',
               label: mode === 'custom' ? `${durationMin}m` : 'Custom',
-              mins: Math.max(1, Math.min(180, Number(customInput) || 45)),
+              mins: Math.max(5, Math.min(180, Number(customInput) || 45)),
             },
           ] as const
         ).map((p) => (
@@ -547,14 +550,14 @@ export const FocusDock: React.FC<{
             name="focusCustomMinutes"
             type="number"
             inputMode="numeric"
-            min={1}
+            min={5}
             max={180}
             aria-label="Custom focus minutes"
             value={customInput}
             onChange={(e) => {
               setCustomInput(e.target.value);
               const val = Math.round(Number(e.target.value));
-              if (Number.isFinite(val) && val >= 1 && val <= 180) {
+              if (Number.isFinite(val) && val >= 5 && val <= 180) {
                 setDurationMin(val);
                 setSecondsLeft(val * 60);
               }

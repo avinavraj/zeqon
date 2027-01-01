@@ -92,7 +92,11 @@ export function readWeeklyPlan(): WeeklyPlanMap {
     const parsed = JSON.parse(raw) as Partial<Record<string, DayPlanEntry>>;
     for (let i = 0; i < 7; i++) {
       const entry = parsed[String(i)];
-      if (entry && typeof entry.type === 'string' && entry.type in DAY_PLAN_META) {
+      if (
+        entry &&
+        typeof entry.type === 'string' &&
+        Object.prototype.hasOwnProperty.call(DAY_PLAN_META, entry.type)
+      ) {
         base[i as WeekdayIndex] = {
           type: entry.type as DayPlanType,
           label:

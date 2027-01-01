@@ -78,15 +78,15 @@ export const CalibrationModal: React.FC<{
     const parsedSleep =
       sleepHours.trim() !== '' && Number.isFinite(Number(sleepHours))
         ? Math.max(0, Math.min(24, Number(sleepHours)))
-        : undefined;
+        : null;
     saveCalibration({
       dateKey: todayKey,
-      morningIntention: mode === 'morning' ? intention.trim() || undefined : existing?.morningIntention,
-      nonNegotiableTodoId: mode === 'morning' ? nonNegId || undefined : existing?.nonNegotiableTodoId,
-      sleepHours: parsedSleep ?? existing?.sleepHours,
-      eveningEnergy: mode === 'evening' ? energy : existing?.eveningEnergy,
-      eveningMood: mode === 'evening' ? mood : existing?.eveningMood,
-      eveningReflection: mode === 'evening' ? reflection.trim() || undefined : existing?.eveningReflection,
+      morningIntention: mode === 'morning' ? (intention.trim() || null) as unknown as undefined : undefined,
+      nonNegotiableTodoId: mode === 'morning' ? (nonNegId || null) as unknown as undefined : undefined,
+      sleepHours: mode === 'morning' ? parsedSleep as unknown as undefined : undefined,
+      eveningEnergy: mode === 'evening' ? energy : undefined,
+      eveningMood: mode === 'evening' ? mood : undefined,
+      eveningReflection: mode === 'evening' ? (reflection.trim() || null) as unknown as undefined : undefined,
     });
     onClose();
   };

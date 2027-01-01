@@ -20,7 +20,7 @@ export function isValidIsoDate(value: string): boolean {
 
 export function validIdParam(raw: unknown): string | null {
   const s = String(raw || '');
-  return SAFE_ID_REGEX.test(s) ? s : null;
+  return SAFE_ID_REGEX.test(s) && !RESERVED_KEYS.has(s) ? s : null;
 }
 
 export const safeIdSchema = z
@@ -40,6 +40,30 @@ export function stripControlChars(input: string): string {
     .trim();
 }
 
+export const strictNumber = (opts?: { int?: boolean; min?: number; max?: number }) =>
+  z
+    .preprocess((v) => {
+      if (typeof v === 'number') return v;
+      if (typeof v === 'string') {
+        const trimmed = v.trim();
+        if (!trimmed) return Number.NaN;
+        return Number(trimmed);
+      }
+      return Number.NaN;
+    }, z.number().finite())
+    .refine(
+      (n) => (opts?.int ? Number.isInteger(n) : true),
+      'Must be a whole number.'
+    )
+    .refine(
+      (n) => (opts?.min !== undefined ? n >= opts.min : true),
+      `Must be at least ${opts?.min}.`
+    )
+    .refine(
+      (n) => (opts?.max !== undefined ? n <= opts.max : true),
+      `Must be at most ${opts?.max}.`
+    );
+
 export const safeText = (min: number, max: number) =>
   z
     .string()
@@ -54,19 +78,25 @@ export const passwordPolicySchema = z
   .refine((v) => v.trim().length >= 8, 'Password cannot be mostly whitespace.');
 
 export const reorderIdsSchema = z.object({
-  orderedIds: z.array(z.string().regex(SAFE_ID_REGEX)).min(1).max(1000),
+  orderedIds: z
+    .array(safeIdSchema)
+    .min(1)
+    .max(1000)
+    .refine((ids) => new Set(ids).size === ids.length, 'Duplicate IDs are not allowed.'),
 });
 
-export const copyMonthSchema = z.object({
-  fromMonth: z.string().regex(MONTH_KEY_REGEX),
-  toMonth: z.string().regex(MONTH_KEY_REGEX),
-  items: z
-    .array(
-      z.object({
-        sourceId: z.string().regex(SAFE_ID_REGEX),
-        newId: z.string().regex(SAFE_ID_REGEX),
-      })
-    )
-    .max(100)
-    .optional(),
-});
+export const copyMonthSchema = z
+  .object({
+    fromMonth: z.string().regex(MONTH_KEY_REGEX),
+    toMonth: z.string().regex(MONTH_KEY_REGEX),
+    items: z
+      .array(
+        z.object({
+          sourceId: safeIdSchema,
+          newId: safeIdSchema,
+        })
+      )
+      .max(100)
+      .optional(),
+  })
+  .refine((v) => v.fromMonth !== v.toMonth, 'Source and target months must differ.');

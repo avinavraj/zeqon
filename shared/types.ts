@@ -280,6 +280,7 @@ export interface AchievementCheckContext {
   detectedGapCount: number;
   squadRank: number;
   pillarCount: number;
+  currentMonthKey?: string;
 }
 
 export interface AchievementDef {

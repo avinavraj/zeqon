@@ -11,16 +11,19 @@ function normalizeExerciseKey(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+const RESERVED_PREF_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function readAllPrefs(): PrefsMap {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw) return Object.create(null) as PrefsMap;
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {};
+      return Object.create(null) as PrefsMap;
     }
-    const clean: PrefsMap = {};
+    const clean: PrefsMap = Object.create(null);
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (RESERVED_PREF_KEYS.has(k)) continue;
       if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
       const entry = v as Record<string, unknown>;
       const restSec =
@@ -52,8 +55,9 @@ function writeAllPrefs(map: PrefsMap): void {
 
 export function getExercisePref(name: string): ExercisePref {
   const key = normalizeExerciseKey(name);
-  if (!key) return {};
-  return readAllPrefs()[key] ?? {};
+  if (!key || RESERVED_PREF_KEYS.has(key)) return {};
+  const all = readAllPrefs();
+  return Object.prototype.hasOwnProperty.call(all, key) ? all[key] : {};
 }
 
 export function setExercisePref(name: string, patch: ExercisePref): ExercisePref {

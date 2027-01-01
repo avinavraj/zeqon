@@ -22,7 +22,8 @@ export const FIXED_GOAL_XP = 150;
 export const SQUAD_CROWN_BONUS_XP = 50;
 
 export function getFixedFocusXp(durationMin: number): number {
-  const safe = Math.max(5, Math.min(180, Math.round(durationMin || 25)));
+  const numeric = Number.isFinite(durationMin) ? durationMin : 25;
+  const safe = Math.max(5, Math.min(180, Math.round(numeric)));
   return Math.max(
     FIXED_FOCUS_MIN_XP,
     Math.min(FIXED_FOCUS_MAX_XP, Math.round(safe * 0.8))

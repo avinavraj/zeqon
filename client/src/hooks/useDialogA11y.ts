@@ -4,11 +4,15 @@ const dialogStack: symbol[] = [];
 let lockedCount = 0;
 let savedOverflow = '';
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
  * Shared accessibility hook for modals & drawers:
  * - Ref-counted body scroll lock (safe with stacked modals)
  * - Escape closes only the topmost open dialog
- * - Restores focus to the previously focused element on close
+ * - Tab / Shift+Tab focus trap inside the topmost dialog
+ * - Restores focus to the previously focused element when topmost dialog closes
  */
 export function useDialogA11y(
   open: boolean,
@@ -40,24 +44,48 @@ export function useDialogA11y(
     const focusTimer = window.setTimeout(() => {
       const el = containerRef?.current;
       if (!el || el.contains(document.activeElement)) return;
-      const focusable = el.querySelector<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
+      const focusable = el.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
       if (focusable) focusable.focus({ preventScroll: true });
       else if (el.tabIndex >= 0) el.focus({ preventScroll: true });
     }, 0);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
       if (dialogStack[dialogStack.length - 1] !== token) return;
-      e.stopPropagation();
-      onCloseRef.current();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const el = containerRef?.current;
+        if (!el) return;
+        const focusables = Array.from(
+          el.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((node) => node.offsetParent !== null || node === document.activeElement);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || !el.contains(active) || active === first) {
+            e.preventDefault();
+            last.focus({ preventScroll: true });
+          }
+        } else if (!active || !el.contains(active) || active === last) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKeyDown);
+      const wasTopmost = dialogStack[dialogStack.length - 1] === token;
       const idx = dialogStack.lastIndexOf(token);
       if (idx !== -1) dialogStack.splice(idx, 1);
       if (typeof document !== 'undefined') {
@@ -66,7 +94,7 @@ export function useDialogA11y(
           document.body.style.overflow = savedOverflow;
         }
       }
-      if (prevFocused && prevFocused.isConnected) {
+      if (wasTopmost && prevFocused && prevFocused.isConnected) {
         try {
           prevFocused.focus({ preventScroll: true });
         } catch {

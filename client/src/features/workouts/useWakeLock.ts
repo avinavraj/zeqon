@@ -41,10 +41,14 @@ export function useWakeLock(active: boolean) {
     setLocked(false);
   }, []);
 
+  const inFlightRef = useRef(false);
+
   const requestLock = useCallback(async () => {
     if (!supported || !active || !enabled) return;
     if (typeof document !== 'undefined' && document.hidden) return;
+    if (inFlightRef.current) return;
     if (sentinelRef.current && !sentinelRef.current.released) return;
+    inFlightRef.current = true;
     try {
       const sentinel = await (
         navigator as NavigatorWithWakeLock
@@ -52,6 +56,9 @@ export function useWakeLock(active: boolean) {
       if (!activeRef.current || !enabledRef.current) {
         await sentinel.release().catch(() => {});
         return;
+      }
+      if (sentinelRef.current && !sentinelRef.current.released) {
+        await sentinelRef.current.release().catch(() => {});
       }
       sentinelRef.current = sentinel;
       setLocked(true);
@@ -63,6 +70,8 @@ export function useWakeLock(active: boolean) {
       });
     } catch {
       setLocked(false);
+    } finally {
+      inFlightRef.current = false;
     }
   }, [supported, active, enabled]);
 

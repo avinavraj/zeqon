@@ -113,10 +113,20 @@ export const PillarManagerCard: React.FC = () => {
                     id={`pillar-label-${p.id}`}
                     name={`pillarLabel-${p.id}`}
                     type="text"
-                    value={p.label}
-                    onChange={(e) =>
-                      updatePillarConfig(p.id, { label: e.target.value })
-                    }
+                    maxLength={40}
+                    defaultValue={p.label}
+                    key={`label-${p.id}-${p.label}`}
+                    onBlur={(e) => {
+                      const clean = e.target.value.trim().slice(0, 40);
+                      if (clean && clean !== p.label) {
+                        updatePillarConfig(p.id, { label: clean });
+                      } else {
+                        e.target.value = p.label;
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                    }}
                     aria-label={`${p.id} label`}
                     className="w-full bg-transparent text-xs font-semibold text-zeqon-ink outline-none border-b border-transparent focus:border-zeqon-accent"
                   />
@@ -151,13 +161,20 @@ export const PillarManagerCard: React.FC = () => {
                   id={`pillar-tag-${p.id}`}
                   name={`pillarTag-${p.id}`}
                   type="text"
-                  maxLength={5}
-                  value={p.shortLabel}
-                  onChange={(e) =>
-                    updatePillarConfig(p.id, {
-                      shortLabel: e.target.value.toUpperCase(),
-                    })
-                  }
+                  maxLength={8}
+                  defaultValue={p.shortLabel}
+                  key={`tag-${p.id}-${p.shortLabel}`}
+                  onBlur={(e) => {
+                    const clean = e.target.value.trim().toUpperCase().slice(0, 8);
+                    if (clean && clean !== p.shortLabel) {
+                      updatePillarConfig(p.id, { shortLabel: clean });
+                    } else {
+                      e.target.value = p.shortLabel;
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                  }}
                   aria-label={`${p.id} tag`}
                   className="w-16 neu-card rounded-lg px-2 py-1 text-[10px] font-bold tracking-wider text-center text-zeqon-muted outline-none uppercase"
                 />
@@ -208,6 +225,7 @@ export const PillarManagerCard: React.FC = () => {
           id="new-pillar-name"
           name="newPillarName"
           type="text"
+          maxLength={40}
           aria-label="New pillar name"
           value={newPillarName}
           onChange={(e) => setNewPillarName(e.target.value)}
@@ -218,7 +236,7 @@ export const PillarManagerCard: React.FC = () => {
           id="new-pillar-tag"
           name="newPillarTag"
           type="text"
-          maxLength={5}
+          maxLength={8}
           aria-label="New pillar short tag"
           value={newPillarTag}
           onChange={(e) => setNewPillarTag(e.target.value.toUpperCase())}

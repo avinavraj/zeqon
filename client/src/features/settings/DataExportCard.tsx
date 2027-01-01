@@ -33,8 +33,8 @@ const REASON_LABELS: Record<string, string> = {
 
 function escapeCsvCell(value: unknown): string {
   let s = String(value ?? '');
-  // Neutralize spreadsheet formula injection (Excel / Google Sheets / LibreOffice)
-  if (/^[=+\-@\t\r]/.test(s)) {
+  // Neutralize spreadsheet formula injection including leading-whitespace variants
+  if (/^\s*[=+\-@\t\r]/.test(s)) {
     s = `'${s}`;
   }
   if (/[",\n\r]/.test(s)) {
@@ -59,6 +59,7 @@ export const DataExportCard: React.FC = () => {
   const { state, authMode, syncNow } = useZeqon();
   const [backups, setBackups] = useState<BackupItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [confirmRestoreId, setConfirmRestoreId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -67,8 +68,12 @@ export const DataExportCard: React.FC = () => {
     try {
       const res = await workspaceApi.listBackups();
       setBackups(res.backups);
-    } catch {
-      // ignore if backups unavailable
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error && err.message
+          ? `Could not load snapshots: ${err.message}`
+          : 'Could not load cloud backup snapshots.'
+      );
     }
   }, [authMode]);
 
@@ -142,9 +147,9 @@ export const DataExportCard: React.FC = () => {
       h.triggers?.length ?? 0,
       h.urgeSurfs?.length ?? 0,
     ]);
-    const csv = [header, ...rows]
+    const csv = `\uFEFF${[header, ...rows]
       .map((r) => r.map(escapeCsvCell).join(','))
-      .join('\n');
+      .join('\n')}`;
     triggerDownload(
       `zeqon-habits-${today}.csv`,
       csv,
@@ -168,6 +173,8 @@ export const DataExportCard: React.FC = () => {
   };
 
   const handleDownloadSnapshot = async (id: string) => {
+    if (downloadingId) return;
+    setDownloadingId(id);
     try {
       const res = await workspaceApi.getBackup(id);
       triggerDownload(
@@ -177,6 +184,8 @@ export const DataExportCard: React.FC = () => {
       );
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Download failed.');
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -267,10 +276,11 @@ export const DataExportCard: React.FC = () => {
                 <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     type="button"
+                    disabled={downloadingId === b.id}
                     onClick={() => void handleDownloadSnapshot(b.id)}
-                    className="neu-btn px-2.5 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-ink"
+                    className="neu-btn px-2.5 py-1 rounded-lg text-[10.5px] font-semibold text-zeqon-ink disabled:opacity-50"
                   >
-                    Download
+                    {downloadingId === b.id ? 'Downloading...' : 'Download'}
                   </button>
                   {confirmRestoreId === b.id ? (
                     <>

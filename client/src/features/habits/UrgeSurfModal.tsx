@@ -20,34 +20,48 @@ export const UrgeSurfModal: React.FC<{
   const [mood, setMood] = useState('stressed');
   const [cueNote, setCueNote] = useState('');
   const completedRef = useRef(false);
+  const endAtRef = useRef<number | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogA11y(Boolean(habit), onClose, dialogRef);
 
+  const habitId = habit?.id ?? null;
   useEffect(() => {
-    if (habit) {
+    if (habitId) {
       setDurationSec(60);
       setSecondsLeft(60);
       setRunning(false);
       setFinished(false);
       setTab('surf');
       setCueNote('');
+      endAtRef.current = null;
       completedRef.current = false;
     }
-  }, [habit]);
+  }, [habitId]);
 
   useEffect(() => {
-    if (!running || !habit) return;
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [running, habit]);
+    if (!running || !habitId) {
+      endAtRef.current = null;
+      return;
+    }
+    if (endAtRef.current === null) {
+      endAtRef.current = Date.now() + secondsLeft * 1000;
+    }
+    const tick = () => {
+      if (endAtRef.current === null) return;
+      const left = Math.max(0, Math.ceil((endAtRef.current - Date.now()) / 1000));
+      setSecondsLeft(left);
+    };
+    tick();
+    const timer = window.setInterval(tick, 400);
+    const onVis = () => {
+      if (!document.hidden) tick();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [running, habitId]);
 
   // Fire completion side effect once outside state updater (StrictMode safe!)
   useEffect(() => {

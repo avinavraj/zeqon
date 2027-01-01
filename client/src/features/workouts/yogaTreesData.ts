@@ -114,7 +114,7 @@ export const YOGA_TRACKS: YogaTrack[] = [
       y('Half Split', 'beginner', 45, 'sec', 'hamstring', 'Hips over back knee, flex front toes cleanly', { sanskrit: 'Ardha Hanumanasana', unilateral: true }),
       y('Front Split', 'advanced', 45, 'sec', 'split', 'Square pelvis — use blocks for steady height', { sanskrit: 'Hanumanasana', unilateral: true }),
       y('Middle Split', 'advanced', 45, 'sec', 'split', 'Active inner thighs, progressive height over weeks', { sanskrit: 'Samakonasana' }),
-      y('Half Lotus', 'intermediate', 60, 'sec', 'stretch', 'Hinge from hip rather than torqueing the knee', { sanskrit: 'Ardha Padmasana', unilateral: true }),
+      y('Half Lotus', 'intermediate', 60, 'sec', 'stretch', 'Hinge from hip rather than torquing the knee', { sanskrit: 'Ardha Padmasana', unilateral: true }),
       y('Full Lotus', 'advanced', 60, 'sec', 'stretch', 'Only after open hips — zero knee discomfort', { sanskrit: 'Padmasana' }),
     ],
   },

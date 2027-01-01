@@ -26,6 +26,7 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
 
   useEffect(() => {
     let active = true;
+    setProfile(null);
     setLoading(true);
     setError(null);
     profileApi

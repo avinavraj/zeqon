@@ -63,7 +63,7 @@ export const WeeklyPlanCard: React.FC<{
           ...patch,
         },
       };
-      if (patch.type && patch.type !== 'calisthenics' && patch.type !== 'yoga') {
+      if (patch.type && patch.type !== prev[day].type) {
         next[day].templateId = undefined;
       }
       saveWeeklyPlan(next);

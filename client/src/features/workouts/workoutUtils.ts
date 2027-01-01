@@ -238,6 +238,8 @@ export function computeMonthlyVolume(workouts: WorkoutSession[]): MonthlyVolumeS
   };
 }
 
+import { computeE1Rm } from '../../../../shared/xpEngine';
+
 export interface MovementHistoryPoint {
   dateISO: string;
   label: string;
@@ -245,7 +247,7 @@ export interface MovementHistoryPoint {
   detail: string;
 }
 
-/** Build chronological progression points for a movement (e1RM if weighted, else peak amount) */
+/** Build chronological progression points for a movement (unit-isolated, e1RM if weighted) */
 export function buildMovementHistory(
   movementName: string,
   workouts: WorkoutSession[]
@@ -253,39 +255,62 @@ export function buildMovementHistory(
   const clean = movementName.trim().toLowerCase();
   const points: MovementHistoryPoint[] = [];
   let unit: ExerciseEntry['unit'] = 'reps';
+  let hasUnit = false;
   let isWeighted = false;
 
   const chrono = [...workouts].sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+  // Lock chart unit to the latest matching session so incompatible units never mix
+  for (let i = chrono.length - 1; i >= 0 && !hasUnit; i--) {
+    for (const ex of chrono[i].exercises) {
+      if (ex.name.trim().toLowerCase() === clean) {
+        unit = ex.unit;
+        hasUnit = true;
+        break;
+      }
+    }
+  }
+  const hasWeighted = chrono.some((wo) =>
+    wo.exercises.some(
+      (ex) =>
+        ex.name.trim().toLowerCase() === clean &&
+        ex.unit === unit &&
+        unit === 'reps' &&
+        (ex.setEntries ?? []).some((s) => s.completed && s.value > 0 && (s.weightKg ?? 0) > 0)
+    )
+  );
+  isWeighted = hasWeighted;
+
   for (const wo of chrono) {
     for (const ex of wo.exercises) {
-      if (ex.name.trim().toLowerCase() !== clean) continue;
-      unit = ex.unit;
+      if (ex.name.trim().toLowerCase() !== clean || ex.unit !== unit) continue;
       let score = ex.amount;
       let detail = `${ex.sets}×${ex.amount} ${ex.unit}`;
 
       if (ex.setEntries && ex.setEntries.length > 0) {
         const done = ex.setEntries.filter((s) => s.completed && s.value > 0);
-        const pool = done.length > 0 ? done : ex.setEntries;
+        if (done.length === 0) continue;
         let best1Rm = 0;
         let peakVal = 0;
         let bestLoad = 0;
-        for (const s of pool) {
+        for (const s of done) {
           if (s.value > peakVal) peakVal = s.value;
           const w = s.weightKg && s.weightKg > 0 ? s.weightKg : 0;
           if (w > bestLoad) bestLoad = w;
           if (w > 0 && ex.unit === 'reps') {
-            const e1rm = Math.round(w * (1 + s.value / 30) * 10) / 10;
+            const e1rm = computeE1Rm(w, s.value);
             if (e1rm > best1Rm) best1Rm = e1rm;
           }
         }
-        if (best1Rm > 0) {
-          isWeighted = true;
+        if (hasWeighted) {
+          if (best1Rm <= 0) continue;
           score = best1Rm;
           detail = `+${bestLoad}kg • e1RM ${best1Rm}kg`;
         } else {
           score = peakVal;
-          detail = `${pool.length}×${peakVal} ${ex.unit}`;
+          detail = `${done.length}×${peakVal} ${ex.unit}`;
         }
+      } else if (hasWeighted) {
+        continue;
       }
 
       points.push({

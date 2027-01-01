@@ -1,4 +1,5 @@
 import { query } from './db';
+import { isValidIsoDate, MONTH_KEY_REGEX } from './validationHelpers';
 import { EPOCH_MONTH_KEY } from '../../../shared/constants';
 import {
   monthKeyFromDate,
@@ -10,11 +11,12 @@ export function resolveMonthKey(
   raw?: string | null,
   fallbackDate?: string | null
 ): string {
+  const fallbackDay = fallbackDate ? fallbackDate.slice(0, 10) : '';
   const candidate =
-    raw && /^\d{4}-\d{2}$/.test(raw)
+    raw && MONTH_KEY_REGEX.test(raw)
       ? raw
-      : fallbackDate && /^\d{4}-\d{2}-\d{2}/.test(fallbackDate)
-        ? monthKeyFromDate(fallbackDate)
+      : fallbackDay && isValidIsoDate(fallbackDay)
+        ? monthKeyFromDate(fallbackDay)
         : toMonthKey();
   const maxMonth = shiftMonthKey(toMonthKey(), 1);
   if (candidate < EPOCH_MONTH_KEY) return EPOCH_MONTH_KEY;

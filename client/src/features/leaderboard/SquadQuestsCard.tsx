@@ -22,6 +22,7 @@ export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
     useState<SquadQuest['metricType']>('workout_count');
   const [targetValue, setTargetValue] = useState(10);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!hasSquad) {
@@ -46,28 +47,50 @@ export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || busy) return;
+    const cleanTitle = title.trim();
+    if (cleanTitle.length < 2 || busy) {
+      setError('Quest title must be at least 2 characters.');
+      return;
+    }
     setBusy(true);
+    setError(null);
     try {
       const id = `qst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const res = await workspaceApi.createSquadQuest({
         id,
-        title: title.trim(),
+        title: cleanTitle,
         metricType,
-        targetValue: Math.max(1, Number(targetValue) || 10),
+        targetValue: Math.max(1, Math.min(100000, Math.round(Number(targetValue) || 10))),
       });
       setQuests(res.quests);
       setActivity(res.activity);
       setTitle('');
       setShowAdd(false);
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to create quest.'
+      );
     } finally {
       setBusy(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    setQuests((prev) => prev.filter((q) => q.id !== id));
-    await workspaceApi.deleteSquadQuest(id).catch(() => {});
+    const prev = quests;
+    setError(null);
+    setQuests((list) => list.filter((q) => q.id !== id));
+    try {
+      await workspaceApi.deleteSquadQuest(id);
+    } catch (err) {
+      setQuests(prev);
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to delete quest.'
+      );
+    }
   };
 
   return (
@@ -90,18 +113,27 @@ export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
           </button>
         </div>
 
+        {error && (
+          <p className="text-[11px] font-medium text-zeqon-warm px-1" role="alert">
+            {error}
+          </p>
+        )}
+
         {showAdd && (
           <form onSubmit={handleCreate} className="neu-inset rounded-xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-2">
             <input
               type="text"
               required
+              minLength={2}
               maxLength={80}
+              aria-label="Quest title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g., Combined 10 workouts this week"
               className="sm:col-span-5 bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zeqon-ink outline-none"
             />
             <select
+              aria-label="Quest metric"
               value={metricType}
               onChange={(e) =>
                 setMetricType(e.target.value as SquadQuest['metricType'])
@@ -117,6 +149,8 @@ export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
               type="number"
               min={1}
               max={100000}
+              step={1}
+              aria-label="Quest target value"
               value={targetValue}
               onChange={(e) => setTargetValue(Number(e.target.value))}
               className="sm:col-span-2 bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-2 py-1.5 text-xs text-zeqon-ink outline-none tabular-nums"

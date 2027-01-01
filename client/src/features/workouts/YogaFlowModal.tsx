@@ -41,10 +41,11 @@ export const YogaFlowModal: React.FC<{
   const [finishedEarlySec, setFinishedEarlySec] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  useDialogA11y(open && !shareOpen, onClose, dialogRef);
+  useDialogA11y(open, onClose, dialogRef);
   const [customFlows, setCustomFlows] = useState<FlowPreset[]>(() =>
     readCustomFlows()
   );
+  const [activePresetId, setActivePresetId] = useState<string>(FLOW_PRESETS[0].id);
   const [flowTitle, setFlowTitle] = useState(FLOW_PRESETS[0].title);
   const [poses, setPoses] = useState<FlowPose[]>(() => makePoses(FLOW_PRESETS[0]));
   const [newPoseName, setNewPoseName] = useState('');
@@ -58,6 +59,9 @@ export const YogaFlowModal: React.FC<{
   const [ambient, setAmbient] = useState<AmbientMode>('off');
   const [intention, setIntention] = useState('');
   const [startedAt, setStartedAt] = useState<number>(Date.now());
+  const pausedMsRef = useRef<number>(0);
+  const pausedAtRef = useRef<number | null>(null);
+  const breathStartedRef = useRef<number>(Date.now());
   const endAtRef = useRef<number | null>(null);
   const halfBellFiredRef = useRef<number | null>(null);
   const ambientSourceRef = useRef<AudioBufferSourceNode | null>(null);
@@ -91,7 +95,7 @@ export const YogaFlowModal: React.FC<{
     try {
       const ctx = getYogaAudioCtx();
       if (ctx) {
-        void ctx.resume();
+        ctx.resume().catch(() => {});
         stop();
         ambientSourceRef.current = startAmbientSound(ctx, ambient);
       }
@@ -101,13 +105,28 @@ export const YogaFlowModal: React.FC<{
     return stop;
   }, [open, phase, running, ambient]);
 
-  // Calm breathing pacer ticker
+  // Calm breathing pacer ticker (wall-clock anchored so backgrounding never drifts)
   useEffect(() => {
     if (!open || phase !== 'running' || !running || breathPattern === 'off') {
       return;
     }
-    const id = window.setInterval(() => setBreathTick((t) => t + 1), 1000);
-    return () => window.clearInterval(id);
+    const tick = () => {
+      const elapsed = Math.max(
+        0,
+        Math.floor((Date.now() - breathStartedRef.current) / 1000)
+      );
+      setBreathTick(elapsed);
+    };
+    tick();
+    const id = window.setInterval(tick, 350);
+    const onVis = () => {
+      if (!document.hidden) tick();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [open, phase, running, breathPattern]);
 
   const totalSec = useMemo(
@@ -226,25 +245,26 @@ export const YogaFlowModal: React.FC<{
     const actualIntensity: WorkoutSession['intensity'] =
       activeSeconds >= 1200 ? 'high' : 'moderate';
     return {
-      title: flowTitle.trim() || 'Guided Yoga Flow',
+      title: (flowTitle.trim() || 'Guided Yoga Flow').slice(0, 100),
       category: 'yoga',
       pillar: defaultPillar,
       dateISO: toDateKey(),
-      durationMin: Math.max(1, Math.round(activeSeconds / 60)),
+      durationMin: Math.max(1, Math.min(600, Math.round(activeSeconds / 60))),
       intensity: actualIntensity,
-      exercises: loggedPoses.map((p, idx) => ({
+      exercises: loggedPoses.slice(0, 40).map((p, idx) => ({
         id: `flow-${Date.now()}-${idx}`,
-        name: p.name,
+        name: p.name.trim().slice(0, 80) || 'Pose',
         sets: 1,
-        amount: p.seconds,
+        amount: Math.max(1, Math.min(2000, Math.round(p.seconds))),
         unit: 'sec',
-        setEntries: [{ value: p.seconds, completed: true }],
+        setEntries: [{ value: Math.max(1, Math.min(2000, Math.round(p.seconds))), completed: true }],
       })),
-      notes: intention.trim() || undefined,
+      notes: intention.trim().slice(0, 400) || undefined,
     };
   };
 
   const handleLoadPreset = (preset: FlowPreset) => {
+    setActivePresetId(preset.id);
     setFlowTitle(preset.title);
     setPoses(makePoses(preset));
   };
@@ -253,7 +273,7 @@ export const YogaFlowModal: React.FC<{
     const cleanTitle = flowTitle.trim();
     if (!cleanTitle || poses.length === 0) return;
     const saved: FlowPreset = {
-      id: `yflow-${Date.now()}`,
+      id: `yflow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: cleanTitle.slice(0, 48),
       subtitle: 'Custom sequence',
       custom: true,
@@ -294,12 +314,16 @@ export const YogaFlowModal: React.FC<{
   const handleStartFlow = () => {
     if (poses.length === 0) return;
     setFinishedEarlySec(null);
-    setStartedAt(Date.now());
+    const now = Date.now();
+    setStartedAt(now);
+    pausedMsRef.current = 0;
+    pausedAtRef.current = null;
+    breathStartedRef.current = now;
     setCurrentIdx(0);
     setBreathTick(0);
     setRemainingSec(poses[0].seconds);
     halfBellFiredRef.current = null;
-    endAtRef.current = Date.now() + poses[0].seconds * 1000;
+    endAtRef.current = now + poses[0].seconds * 1000;
     setPhase('running');
     setRunning(true);
     playSoftBell('step');
@@ -365,9 +389,14 @@ export const YogaFlowModal: React.FC<{
               type="button"
               onClick={() => {
                 endAtRef.current = null;
-                setFinishedEarlySec(
-                  Math.max(1, Math.round((Date.now() - startedAt) / 1000))
+                const extraPaused =
+                  pausedAtRef.current !== null ? Date.now() - pausedAtRef.current : 0;
+                pausedAtRef.current = null;
+                const activeMs = Math.max(
+                  1000,
+                  Date.now() - startedAt - pausedMsRef.current - extraPaused
                 );
+                setFinishedEarlySec(Math.round(activeMs / 1000));
                 setRunning(false);
                 setPhase('done');
               }}
@@ -390,7 +419,7 @@ export const YogaFlowModal: React.FC<{
                   <div
                     key={preset.id}
                     className={`relative rounded-2xl p-2.5 transition-colors ${
-                      flowTitle === preset.title
+                      activePresetId === preset.id
                         ? 'neu-card border border-zeqon-accent/40'
                         : 'neu-inset hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
                     }`}
@@ -699,9 +728,15 @@ export const YogaFlowModal: React.FC<{
                           )
                         );
                       }
+                      pausedAtRef.current = Date.now();
                       endAtRef.current = null;
                       setRunning(false);
                     } else {
+                      if (pausedAtRef.current !== null) {
+                        pausedMsRef.current += Math.max(0, Date.now() - pausedAtRef.current);
+                        pausedAtRef.current = null;
+                      }
+                      breathStartedRef.current = Date.now() - breathTick * 1000;
                       endAtRef.current = Date.now() + remainingSec * 1000;
                       setRunning(true);
                     }

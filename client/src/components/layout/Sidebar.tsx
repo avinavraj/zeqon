@@ -11,6 +11,7 @@ import { getPaletteShortcutLabel } from '../../lib/quickActions';
 import { GlossIcon } from '../icons/GlossIcon';
 import { GlossIconName } from '../icons/glosslineData';
 import { ZeqonLogo } from '../icons/ZeqonLogo';
+import { UserAvatar } from '../ui/UserAvatar';
 
 interface NavItem {
   id: ModuleId;
@@ -71,7 +72,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }).length;
     const pulse = Array.from({ length: 7 }, (_, dayIdx) => {
       if (currentHabits.length === 0) return 0;
-      const hits = currentHabits.filter((h) => h.history7d[dayIdx]).length;
+      const hits = currentHabits.filter((h) => {
+        const offset = 7 - h.history7d.length;
+        return dayIdx >= offset ? Boolean(h.history7d[dayIdx - offset]) : false;
+      }).length;
       return hits / currentHabits.length;
     });
     return { remainingHabits: remaining, openTodos: open, weeklyPulse: pulse };
@@ -142,9 +146,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() =>
               updateSettings({ compactSidebar: !state.settings.compactSidebar })
             }
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
             className={`hidden lg:flex rounded-xl neu-btn items-center justify-center text-zeqon-muted hover:text-zeqon-ink ${
               collapsed ? 'w-9 h-7' : 'w-7 h-7'
             }`}
@@ -178,10 +185,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {authUser?.avatarUrl && (
-                  <img
+                  <UserAvatar
                     src={authUser.avatarUrl}
-                    alt={state.settings.displayName}
-                    className="w-5 h-5 rounded-lg object-cover flex-shrink-0 border border-zeqon-border"
+                    name={state.settings.displayName}
+                    initials={initials}
+                    sizeClass="w-5 h-5"
+                    className="rounded-lg flex-shrink-0 text-[9px]"
                   />
                 )}
                 <span className="text-[11px] font-semibold text-zeqon-muted truncate">
@@ -221,7 +230,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 return (
                   <div key={idx} className="flex-1 h-full flex items-end">
                     <span
-                      className="block w-full h-full rounded-[4px] origin-bottom transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      className="block w-full h-full rounded-[4px] origin-bottom transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
                       style={{
                         transform: `scaleY(${scale.toFixed(2)})`,
                         opacity: Number(opacity.toFixed(2)),
@@ -281,7 +290,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         )}
 
-        {/* 9 Modules */}
+        {/* Primary Modules */}
         <nav className="space-y-2" aria-label="Primary Modules">
           {NAV_ITEMS.map((item) => {
             const isActive = activeModule === item.id;
@@ -290,7 +299,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => handleNavClick(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={collapsed ? item.label : undefined}
                 title={collapsed ? item.label : undefined}
                 className={`flex items-center transition-[transform,color] duration-150 active:scale-[0.98] ${
                   collapsed
@@ -367,10 +379,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <span className="flex items-center gap-2 truncate">
             {authUser?.avatarUrl ? (
-              <img
+              <UserAvatar
                 src={authUser.avatarUrl}
-                alt={state.settings.displayName}
-                className="w-4 h-4 rounded-md object-cover flex-shrink-0"
+                name={state.settings.displayName}
+                initials={initials}
+                sizeClass="w-4 h-4"
+                className="rounded-md flex-shrink-0 text-[8px]"
               />
             ) : (
               <GlossIcon

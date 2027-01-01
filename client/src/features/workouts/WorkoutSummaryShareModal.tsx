@@ -12,23 +12,26 @@ function computeSummaryStats(workout: WorkoutSession) {
   for (const ex of workout.exercises) {
     if (ex.setEntries && ex.setEntries.length > 0) {
       const done = ex.setEntries.filter((s) => s.completed && s.value > 0);
-      const pool = done.length > 0 ? done : ex.setEntries;
-      completedSets += pool.length;
-      for (const s of pool) {
+      if (done.length === 0) continue;
+      completedSets += done.length;
+      for (const s of done) {
         if (ex.unit === 'reps') {
           totalReps += s.value;
           if (s.weightKg && s.weightKg > 0) tonnageKg += s.value * s.weightKg;
         } else if (ex.unit === 'sec') {
           totalHoldSec += s.value;
-        } else {
+        } else if (ex.unit === 'min') {
           totalHoldSec += s.value * 60;
+        } else if (ex.unit === 'kg' && s.value > 0) {
+          tonnageKg += s.value;
         }
       }
     } else {
       completedSets += ex.sets;
       if (ex.unit === 'reps') totalReps += ex.sets * ex.amount;
       else if (ex.unit === 'sec') totalHoldSec += ex.sets * ex.amount;
-      else totalHoldSec += ex.sets * ex.amount * 60;
+      else if (ex.unit === 'min') totalHoldSec += ex.sets * ex.amount * 60;
+      else if (ex.unit === 'kg' && ex.amount > 0) tonnageKg += ex.sets * ex.amount;
     }
   }
   return {
@@ -169,7 +172,7 @@ function renderCardToCanvas(
 
     ctx.fillStyle = '#f4f6f8';
     ctx.font = `600 54px ${fontSans}`;
-    ctx.fillText(item.value, x + 28, 502);
+    ctx.fillText(item.value, x + 28, 502, boxW - 56);
   });
 
   // Movements list
@@ -205,7 +208,9 @@ function renderCardToCanvas(
     ctx.font = `600 26px ${fontSans}`;
     let rightLabel = `${ex.sets}×${ex.amount} ${ex.unit}`;
     if (ex.setEntries && ex.setEntries.length > 0 && ex.setEntries.length <= 4) {
-      const vals = ex.setEntries.map((s) => s.value);
+      const done = ex.setEntries.filter((s) => s.completed && s.value > 0);
+      const pool = done.length > 0 ? done : ex.setEntries;
+      const vals = pool.map((s) => s.value);
       const allSame = vals.every((v) => v === vals[0]);
       if (!allSame) {
         rightLabel = `${vals.join(' / ')} ${ex.unit}`;
@@ -315,8 +320,10 @@ export const WorkoutSummaryShareModal: React.FC<{
           });
           return;
         }
-      } catch {
-        // user cancelled or unsupported
+      } catch (err) {
+        if ((err as { name?: string } | null)?.name === 'AbortError') {
+          return;
+        }
       }
       handleDownload();
     }, 'image/png');

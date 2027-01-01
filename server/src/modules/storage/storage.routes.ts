@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { Router, type Request, type Response } from 'express';
+import express, { Router, type Request, type Response } from 'express';
+import { serverCache } from '../../lib/cache';
 import { getPool } from '../../lib/db';
 import { logEvent } from '../../lib/logger';
 import {
@@ -71,7 +72,11 @@ function logSettledDeletes(keys: string[], results: PromiseSettledResult<unknown
   });
 }
 
-storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response) => {
+storageRouter.post(
+  '/avatar',
+  uploadLimiter,
+  express.json({ limit: '4mb' }),
+  async (req: Request, res: Response) => {
   if (!isStorageConfigured()) {
     res.status(503).json({ error: 'Object storage is not configured.' });
     return;
@@ -162,6 +167,7 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
       logSettledDeletes(keyList, settled, req.requestId);
     }
 
+    serverCache.invalidatePrefix('leaderboard:');
     res.status(201).json({
       id: uploadId,
       filename: safeName,
@@ -231,6 +237,7 @@ storageRouter.delete('/avatar', uploadLimiter, async (req: Request, res: Respons
       logSettledDeletes(keyList, settled, req.requestId);
     }
 
+    serverCache.invalidatePrefix('leaderboard:');
     res.json({ ok: true });
   } catch (err) {
     logEvent('error', 'avatar_remove_failed', {

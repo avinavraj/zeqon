@@ -32,7 +32,7 @@ zeqon/
 │       └── types/       # Re-exports shared/types.ts
 ├── server/          # Express 4 API bundled with esbuild for Vercel serverless
 │   ├── api/index.js # Vercel entrypoint
-│   ├── sql/         # Base schema + ordered migrations (001–005)
+│   ├── sql/         # Base schema + ordered migrations (001–010)
 │   └── src/
 │       ├── zeqonApp.ts  # Express app assembly (mounts domain modules)
 │       ├── localEntry.ts
@@ -87,8 +87,8 @@ npm run db:migrate   # Applies pending SQL migrations manually
    - `totalXp` sums all months; `monthlyXp` sums only the current month.
    - Squad #1 Crown bonus (`+50 XP`) applies only in real squads with `>= 2` members.
 3. **Database Migrations:**
-   - Ordered SQL files in `server/sql/migrations/` (`001`→`006`) tracked in `schema_migrations`.
-   - Serialized across cold starts via Postgres advisory lock (`pg_advisory_lock`).
+   - Ordered SQL files in `server/sql/migrations/` (`001`→`010`) tracked in `schema_migrations`.
+   - Serialized across cold starts via Postgres advisory lock (`pg_advisory_lock`) with `lock_timeout` and `statement_timeout`.
    - Always update both `server/sql/migrations/00N_*.sql` and the matching entry in `server/src/lib/migrator.ts` and `server/sql/schema.sql`.
 
 ## Security Baseline

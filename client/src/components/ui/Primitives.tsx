@@ -1,12 +1,12 @@
 import React from 'react';
-import { useZeqon } from '../../app/providers/ZeqonContext';
+import { useZeqonData } from '../../app/providers/ZeqonContext';
 import { LifePillar } from '../../types/zeqon';
 
 export const PillarBadge: React.FC<{
   pillar: LifePillar;
   compact?: boolean;
 }> = React.memo(({ pillar, compact = false }) => {
-  const { pillars, pillarList } = useZeqon();
+  const { pillars, pillarList } = useZeqonData();
   const meta = pillars[pillar] ?? pillarList[0];
   if (!meta) return null;
   return (
@@ -29,6 +29,10 @@ export const ProgressTrack: React.FC<{
   const hClass = height === 'sm' ? 'h-1.5' : 'h-2';
   return (
     <div
+      role="progressbar"
+      aria-valuenow={Math.round(clamped)}
+      aria-valuemin={0}
+      aria-valuemax={100}
       className={`w-full ${hClass} rounded-full neu-inset p-[1.5px] overflow-hidden`}
     >
       <div

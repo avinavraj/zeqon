@@ -17,12 +17,20 @@ export const AccountSquadCard: React.FC = () => {
             Account &amp; Sync
           </h2>
         </div>
-        <span className="px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase text-zeqon-accent">
+        <span
+          className={`px-2.5 py-0.5 rounded-full neu-inset text-[10px] font-bold uppercase ${
+            syncStatus === 'error' || realtimeStatus === 'error'
+              ? 'text-zeqon-warm'
+              : 'text-zeqon-accent'
+          }`}
+        >
           {syncStatus === 'saving'
             ? 'Syncing...'
             : syncStatus === 'error'
               ? 'Sync Error'
-              : 'Connected'}
+              : realtimeStatus === 'error'
+                ? 'Live Offline'
+                : 'Connected'}
         </span>
       </div>
 
@@ -75,8 +83,9 @@ export const AccountSquadCard: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={syncStatus === 'saving'}
                 onClick={() => syncNow()}
-                className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink flex items-center gap-1.5"
+                className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-ink flex items-center gap-1.5 disabled:opacity-50"
               >
                 <GlossIcon name="refresh" size={12} />
                 Sync Now

@@ -72,21 +72,22 @@ export const GoalsModule: React.FC = () => {
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId || !editTitle.trim() || !editDate) return;
-    const pendingExtra = newMilestoneTitle.trim()
-      ? [
-          ...editMilestones,
-          {
-            id: `ms-${Date.now()}-new`,
-            title: newMilestoneTitle.trim(),
-            done: false,
-          },
-        ]
-      : editMilestones;
+    const pendingExtra =
+      newMilestoneTitle.trim() && editMilestones.length < 30
+        ? [
+            ...editMilestones,
+            {
+              id: `ms-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              title: newMilestoneTitle.trim().slice(0, 100),
+              done: false,
+            },
+          ]
+        : editMilestones;
     updateGoal(editingId, {
-      title: editTitle.trim(),
+      title: editTitle.trim().slice(0, 100),
       pillar: effectiveEditPillar,
       targetDate: editDate,
-      milestones: pendingExtra,
+      milestones: pendingExtra.slice(0, 30),
     });
     setEditingId(null);
     setNewMilestoneTitle('');

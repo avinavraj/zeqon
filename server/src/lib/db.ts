@@ -1,5 +1,6 @@
 import { attachDatabasePool } from '@vercel/functions';
 import pg, { type Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+import { logEvent } from './logger';
 import { applyPendingMigrations, isSchemaAtLatest } from './migrator';
 
 const { Pool: PgPool, Client: PgClient } = pg;
@@ -28,13 +29,13 @@ export function formatConnectionString(raw: string | undefined): string {
   try {
     const parsed = new URL(url);
     const mode = (parsed.searchParams.get('sslmode') || '').toLowerCase();
-    // Enforce full TLS verification for remote Postgres connections unless explicitly configured otherwise
-    if (!mode || mode === 'require' || mode === 'prefer' || mode === 'allow') {
+    // Enforce full TLS verification for remote Postgres connections
+    if (!mode || mode === 'require' || mode === 'prefer' || mode === 'allow' || mode === 'disable' || mode === 'no-verify') {
       parsed.searchParams.set('sslmode', 'verify-full');
     }
     return parsed.toString();
   } catch {
-    return url;
+    throw new Error('Invalid remote DATABASE_URL format.');
   }
 }
 
@@ -74,7 +75,7 @@ export function getPool(): Pool {
       keepAlive: true,
     });
     pool.on('error', (err: Error) => {
-      console.error('Postgres pool idle error:', err.message);
+      logEvent('error', 'pg_pool_idle_error', { message: err.message });
     });
     if (process.env.VERCEL) {
       attachDatabasePool(pool);
@@ -96,7 +97,7 @@ export async function ensureSchema(): Promise<void> {
       } catch (err) {
         // Only fall through to DDL migrations on missing-relation errors
         const code = (err as { code?: string })?.code;
-        if (code && code !== '42P01') {
+        if (code !== '42P01') {
           throw err;
         }
       }
@@ -109,6 +110,7 @@ export async function ensureSchema(): Promise<void> {
       const client = new PgClient({
         connectionString: directUrl,
         ssl: isLocal ? false : { rejectUnauthorized: true },
+        connectionTimeoutMillis: 15000,
       });
       await client.connect();
       try {
@@ -147,7 +149,11 @@ export async function query<R extends QueryResultRow = QueryResultRow>(
   try {
     return await getPool().query<R>(text, params);
   } catch (err) {
-    const isReadQuery = /^\s*SELECT\b/i.test(text);
+    const isReadQuery =
+      /^\s*SELECT\b/i.test(text) &&
+      !/\b(nextval|setval|pg_advisory_lock|pg_advisory_xact_lock|pg_advisory_unlock)\b/i.test(
+        text
+      );
     if (isReadQuery && isTransientDbError(err)) {
       return await getPool().query<R>(text, params);
     }
@@ -163,10 +169,14 @@ export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
   opts?: { isolation?: 'REPEATABLE READ READ ONLY' }
 ): Promise<T> {
+  if (process.env.AUTO_MIGRATE_ON_BOOT === 'true') {
+    await ensureSchema();
+  }
   const client = await getPool().connect();
+  let destroyClient = false;
   try {
-    if (opts?.isolation) {
-      await client.query(`BEGIN TRANSACTION ISOLATION LEVEL ${opts.isolation}`);
+    if (opts?.isolation === 'REPEATABLE READ READ ONLY') {
+      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     } else {
       await client.query('BEGIN');
     }
@@ -174,9 +184,11 @@ export async function withTransaction<T>(
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => {
+      destroyClient = true;
+    });
     throw err;
   } finally {
-    client.release();
+    client.release(destroyClient);
   }
 }

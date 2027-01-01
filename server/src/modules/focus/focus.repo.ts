@@ -31,6 +31,20 @@ export async function createFocusSessionEntity(
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
+
+    // Check idempotent retry BEFORE enforcing daily cap
+    const existing = await client.query<{ user_id: string; xp_earned: number }>(
+      'SELECT user_id, xp_earned FROM focus_sessions WHERE id = $1 LIMIT 1',
+      [input.id]
+    );
+    if (existing.rows.length > 0) {
+      await client.query('COMMIT');
+      if (existing.rows[0].user_id === uid) {
+        return { status: 200 as const, xpEarned: existing.rows[0].xp_earned };
+      }
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
+
     const dayMin = await client.query<{ total_min: number }>(
       `SELECT COALESCE(SUM(duration_min), 0)::int AS total_min
        FROM focus_sessions WHERE user_id = $1 AND date_key = $2::date`,
@@ -41,13 +55,11 @@ export async function createFocusSessionEntity(
       return { status: 429, error: 'Daily focus session limit reached.' };
     }
 
-    const ins = await client.query<{ id: string }>(
+    await client.query(
       `INSERT INTO focus_sessions (
          id, user_id, title, mode, duration_min, linked_todo_id, linked_habit_id,
          pillar, date_key, xp_earned
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       ON CONFLICT (id) DO NOTHING
-       RETURNING id`,
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         input.id,
         uid,
@@ -61,19 +73,6 @@ export async function createFocusSessionEntity(
         xpEarned,
       ]
     );
-
-    if ((ins.rowCount ?? 0) === 0) {
-      const ownerRes = await client.query<{ user_id: string }>(
-        'SELECT user_id FROM focus_sessions WHERE id = $1 LIMIT 1',
-        [input.id]
-      );
-      if (ownerRes.rows[0]?.user_id === uid) {
-        await client.query('COMMIT');
-        return { status: 200 as const, xpEarned };
-      }
-      await client.query('ROLLBACK').catch(() => {});
-      return { status: 409, error: 'Resource identifier conflict.' };
-    }
 
     if (input.markLinkedComplete) {
       if (input.linkedTodoId) {

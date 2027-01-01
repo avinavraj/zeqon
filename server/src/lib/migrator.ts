@@ -48,7 +48,7 @@ export const MIGRATIONS: MigrationDef[] = [
     version: '001',
     name: 'initial_schema',
     filename: '001_initial_schema.sql',
-    fallbackSql: readSchemaFallbackSql(),
+    fallbackSql: '',
   },
   {
     version: '002',
@@ -138,6 +138,13 @@ export const MIGRATIONS: MigrationDef[] = [
       CREATE TABLE IF NOT EXISTS daily_calibrations (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, date_key DATE NOT NULL, morning_intention TEXT, non_negotiable_todo_id TEXT, evening_energy INTEGER, evening_mood INTEGER, evening_reflection TEXT, sleep_hours DOUBLE PRECISION, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, date_key));
       CREATE TABLE IF NOT EXISTS squad_quests (id TEXT PRIMARY KEY, squad_id UUID NOT NULL REFERENCES squads(id) ON DELETE CASCADE, title TEXT NOT NULL, metric_type TEXT NOT NULL CHECK (metric_type IN ('habit_rate', 'workout_count', 'xp_total', 'active_days')), target_value INTEGER NOT NULL DEFAULT 10, week_start DATE NOT NULL, created_by UUID REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'pomodoro', duration_min INTEGER NOT NULL DEFAULT 25, linked_todo_id TEXT, linked_habit_id TEXT, pillar TEXT NOT NULL DEFAULT 'productivity', date_key DATE NOT NULL, xp_earned INTEGER NOT NULL DEFAULT 20, completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+      CREATE INDEX IF NOT EXISTS idx_habit_floor_logs_user_date ON habit_floor_logs(user_id, completed_date);
+      CREATE INDEX IF NOT EXISTS idx_habit_shield_logs_user_date ON habit_shield_logs(user_id, shield_date);
+      CREATE INDEX IF NOT EXISTS idx_habit_triggers_user ON habit_triggers(user_id, habit_id);
+      CREATE INDEX IF NOT EXISTS idx_urge_surfs_user ON urge_surfs(user_id, date_key);
+      CREATE INDEX IF NOT EXISTS idx_daily_calibrations_user ON daily_calibrations(user_id, date_key DESC);
+      CREATE INDEX IF NOT EXISTS idx_squad_quests_squad ON squad_quests(squad_id, week_start DESC);
+      CREATE INDEX IF NOT EXISTS idx_focus_sessions_user ON focus_sessions(user_id, date_key DESC);
     `,
   },
   {
@@ -193,6 +200,84 @@ export const MIGRATIONS: MigrationDef[] = [
       CREATE INDEX IF NOT EXISTS idx_urge_surfs_user_created ON urge_surfs (user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_user_backups_user_created_id ON user_backups (user_id, created_at DESC, id DESC);
       CREATE INDEX IF NOT EXISTS idx_todos_user_done_due ON todos (user_id, done, due_date);
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_habit_logs_habit_user') THEN
+          ALTER TABLE habit_logs ADD CONSTRAINT fk_habit_logs_habit_user FOREIGN KEY (habit_id, user_id) REFERENCES habits (id, user_id) ON DELETE CASCADE;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_habit_misses_habit_user') THEN
+          ALTER TABLE habit_misses ADD CONSTRAINT fk_habit_misses_habit_user FOREIGN KEY (habit_id, user_id) REFERENCES habits (id, user_id) ON DELETE CASCADE;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_habit_floor_logs_habit_user') THEN
+          ALTER TABLE habit_floor_logs ADD CONSTRAINT fk_habit_floor_logs_habit_user FOREIGN KEY (habit_id, user_id) REFERENCES habits (id, user_id) ON DELETE CASCADE;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_habit_shield_logs_habit_user') THEN
+          ALTER TABLE habit_shield_logs ADD CONSTRAINT fk_habit_shield_logs_habit_user FOREIGN KEY (habit_id, user_id) REFERENCES habits (id, user_id) ON DELETE CASCADE;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_habit_triggers_habit_user') THEN
+          ALTER TABLE habit_triggers ADD CONSTRAINT fk_habit_triggers_habit_user FOREIGN KEY (habit_id, user_id) REFERENCES habits (id, user_id) ON DELETE CASCADE;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_urge_surfs_habit_user') THEN
+          ALTER TABLE urge_surfs ADD CONSTRAINT fk_urge_surfs_habit_user FOREIGN KEY (habit_id, user_id) REFERENCES habits (id, user_id) ON DELETE CASCADE;
+        END IF;
+      END $$;
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_habits_habit_type') THEN
+          ALTER TABLE habits ADD CONSTRAINT chk_habits_habit_type CHECK (habit_type IN ('build', 'break'));
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_habits_phase') THEN
+          ALTER TABLE habits ADD CONSTRAINT chk_habits_phase CHECK (phase IN ('morning', 'work', 'evening', 'anytime'));
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_habits_target_days') THEN
+          ALTER TABLE habits ADD CONSTRAINT chk_habits_target_days CHECK (target_days_per_week BETWEEN 1 AND 7);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_habits_xp_nonneg') THEN
+          ALTER TABLE habits ADD CONSTRAINT chk_habits_xp_nonneg CHECK (xp >= 0);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_habits_linked_cat') THEN
+          ALTER TABLE habits ADD CONSTRAINT chk_habits_linked_cat CHECK (linked_workout_category IS NULL OR linked_workout_category IN ('calisthenics', 'yoga'));
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_workouts_duration_range') THEN
+          ALTER TABLE workouts ADD CONSTRAINT chk_workouts_duration_range CHECK (duration_min > 0 AND duration_min <= 600);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_workout_templates_duration_range') THEN
+          ALTER TABLE workout_templates ADD CONSTRAINT chk_workout_templates_duration_range CHECK (duration_min > 0 AND duration_min <= 600);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_goals_status') THEN
+          ALTER TABLE goals ADD CONSTRAINT chk_goals_status CHECK (status IN ('active', 'completed'));
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_benchmarks_values') THEN
+          ALTER TABLE benchmarks ADD CONSTRAINT chk_benchmarks_values CHECK (current_value >= 0 AND target_value > 0);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_daily_calibrations_energy') THEN
+          ALTER TABLE daily_calibrations ADD CONSTRAINT chk_daily_calibrations_energy CHECK (evening_energy IS NULL OR evening_energy BETWEEN 1 AND 5);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_daily_calibrations_mood') THEN
+          ALTER TABLE daily_calibrations ADD CONSTRAINT chk_daily_calibrations_mood CHECK (evening_mood IS NULL OR evening_mood BETWEEN 1 AND 5);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_daily_calibrations_sleep') THEN
+          ALTER TABLE daily_calibrations ADD CONSTRAINT chk_daily_calibrations_sleep CHECK (sleep_hours IS NULL OR sleep_hours BETWEEN 0 AND 24);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_focus_sessions_mode') THEN
+          ALTER TABLE focus_sessions ADD CONSTRAINT chk_focus_sessions_mode CHECK (mode IN ('pomodoro', 'deep', 'custom'));
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_focus_sessions_duration') THEN
+          ALTER TABLE focus_sessions ADD CONSTRAINT chk_focus_sessions_duration CHECK (duration_min BETWEEN 1 AND 180);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_urge_surfs_duration') THEN
+          ALTER TABLE urge_surfs ADD CONSTRAINT chk_urge_surfs_duration CHECK (duration_sec BETWEEN 10 AND 1800);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_settings_theme') THEN
+          ALTER TABLE user_settings ADD CONSTRAINT chk_user_settings_theme CHECK (theme IN ('dark', 'light'));
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_settings_practice') THEN
+          ALTER TABLE user_settings ADD CONSTRAINT chk_user_settings_practice CHECK (primary_practice IN ('both', 'calisthenics', 'yoga'));
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_user_settings_target') THEN
+          ALTER TABLE user_settings ADD CONSTRAINT chk_user_settings_target CHECK (daily_xp_target BETWEEN 50 AND 2000);
+        END IF;
+      END $$;
     `,
   },
 ];
@@ -218,6 +303,8 @@ const MIGRATION_ADVISORY_LOCK_ID = 87420911234;
 
 export async function applyPendingMigrations(client: Client): Promise<string[]> {
   // Serialize concurrent cold-start migrations across serverless instances
+  await client.query(`SET lock_timeout = '10s'`);
+  await client.query(`SET statement_timeout = '60s'`);
   await client.query(`SELECT pg_advisory_lock($1)`, [MIGRATION_ADVISORY_LOCK_ID]);
   try {
     await client.query(`
@@ -236,7 +323,9 @@ export async function applyPendingMigrations(client: Client): Promise<string[]> 
 
     for (const mig of MIGRATIONS) {
       if (applied.has(mig.version)) continue;
-      const sql = readSqlFile(mig.filename, mig.fallbackSql);
+      const fallback =
+        mig.version === '001' ? readSchemaFallbackSql() : mig.fallbackSql;
+      const sql = readSqlFile(mig.filename, fallback);
       if (!sql.trim()) {
         throw new Error(`Migration ${mig.version} (${mig.filename}) SQL is empty.`);
       }
