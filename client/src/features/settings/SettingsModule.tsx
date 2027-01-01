@@ -11,36 +11,43 @@ import { ProfileCard } from './ProfileCard';
 import { SurfacePracticeCard } from './SurfacePracticeCard';
 
 export const SettingsModule: React.FC = () => {
-  const { setAvatarUrl } = useZeqon();
+  const { setAvatarUrl, getSessionEpoch } = useZeqon();
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
 
   const handleAvatarUpload = async (file: File) => {
+    const epoch = getSessionEpoch();
     setUploadingMedia(true);
     setStorageError(null);
     try {
       const payload = await prepareAvatarUpload(file);
+      if (getSessionEpoch() !== epoch) return;
       const res = await storageApi.uploadAvatar(payload);
+      if (getSessionEpoch() !== epoch) return;
       setAvatarUrl(res.url);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setStorageError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
-      setUploadingMedia(false);
+      if (getSessionEpoch() === epoch) setUploadingMedia(false);
     }
   };
 
   const handleAvatarRemove = async () => {
+    const epoch = getSessionEpoch();
     setUploadingMedia(true);
     setStorageError(null);
     try {
       await storageApi.removeAvatar();
+      if (getSessionEpoch() !== epoch) return;
       setAvatarUrl(null);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setStorageError(
         err instanceof Error ? err.message : 'Could not remove photo'
       );
     } finally {
-      setUploadingMedia(false);
+      if (getSessionEpoch() === epoch) setUploadingMedia(false);
     }
   };
 

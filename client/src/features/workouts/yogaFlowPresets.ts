@@ -1,3 +1,5 @@
+import { CUSTOM_YOGA_FLOWS_KEY } from '../../lib/storageKeys';
+
 export interface FlowPose {
   id: string;
   name: string;
@@ -17,7 +19,7 @@ export interface FlowPreset {
 export type BreathPatternId = 'off' | 'box' | '478' | 'coherent';
 export type AmbientMode = 'off' | 'rain' | 'brown';
 
-const CUSTOM_FLOWS_KEY = 'zeqon_custom_yoga_flows_v1';
+const CUSTOM_FLOWS_KEY = CUSTOM_YOGA_FLOWS_KEY;
 
 export const BREATH_PATTERNS: Record<
   Exclude<BreathPatternId, 'off'>,

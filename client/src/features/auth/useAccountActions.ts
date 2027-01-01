@@ -22,41 +22,28 @@ import type {
   ZeqonState,
 } from '../../types/zeqon';
 import { navigateSpa } from '../../app/routes';
-import {
-  ONBOARDING_DISMISSED_KEY,
-  SETTINGS_STORAGE_KEY,
-  WORKSPACE_STORAGE_KEY,
-} from '../../lib/storageKeys';
+import { USER_STORAGE_KEYS } from '../../lib/storageKeys';
 import {
   clearOfflineMutations,
   setOfflineQueueUserId,
 } from '../../lib/offlineQueue';
 import { hydrateWorkspaceState } from '../../lib/hydrateWorkspace';
 
-const EXTRA_USER_STORAGE_KEYS = [
-  'zeqon_active_workout_draft_v1',
-  'zeqon_weekly_plan_v1',
-  'zeqon_exercise_prefs_v1',
-  'zeqon_custom_yoga_flows_v1',
-  'zeqon_focus_youtube_v1',
-  'zeqon_focus_yt_presets_v1',
-  'zeqon_state_v4',
-] as const;
-
-export function clearLocalUserData() {
-  setCsrfToken(null);
-  setOfflineQueueUserId(null);
-  void clearOfflineMutations();
+function removeUserStorageKeys() {
   try {
-    localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-    localStorage.removeItem(SETTINGS_STORAGE_KEY);
-    localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
-    for (const k of EXTRA_USER_STORAGE_KEYS) {
+    for (const k of USER_STORAGE_KEYS) {
       localStorage.removeItem(k);
     }
   } catch {
     // ignore storage restrictions
   }
+}
+
+export function clearLocalUserData() {
+  setCsrfToken(null);
+  setOfflineQueueUserId(null);
+  void clearOfflineMutations();
+  removeUserStorageKeys();
 }
 
 export type AuthMode = 'loading' | 'authenticated' | 'unauthenticated';
@@ -69,6 +56,7 @@ export function useAccountActions(deps: {
   setState: Dispatch<SetStateAction<ZeqonState>>;
   authMode: AuthMode;
   authThemeMode: AuthThemeMode;
+  authUserId?: string | null;
   setAuthMode: Dispatch<SetStateAction<AuthMode>>;
   setAuthThemeMode: (mode: AuthThemeMode) => void;
   setAuthUser: Dispatch<SetStateAction<AuthUser | null>>;
@@ -78,8 +66,10 @@ export function useAccountActions(deps: {
   setLastSyncedAt: Dispatch<SetStateAction<string | null>>;
   enqueueSync: (op: () => Promise<unknown>, refreshRankings?: boolean) => void;
   notify: (msg: string) => void;
+  getSessionEpoch: () => number;
   bumpSessionEpoch?: () => void;
   resetMutationQueue?: () => void;
+  drainMutationQueue?: () => Promise<void>;
 }) {
   const {
     queryClient,
@@ -87,6 +77,7 @@ export function useAccountActions(deps: {
     setState,
     authMode,
     authThemeMode,
+    authUserId = null,
     setAuthMode,
     setAuthThemeMode,
     setAuthUser,
@@ -96,8 +87,10 @@ export function useAccountActions(deps: {
     setLastSyncedAt,
     enqueueSync,
     notify,
+    getSessionEpoch,
     bumpSessionEpoch,
     resetMutationQueue,
+    drainMutationQueue,
   } = deps;
 
   return useMemo(() => {
@@ -114,9 +107,11 @@ export function useAccountActions(deps: {
       notify(`Sent competitive nudge to ${friend.name}!`);
       return;
     }
+    const epoch = getSessionEpoch();
     workspaceApi
       .nudge(friendId)
       .then(() => {
+        if (getSessionEpoch() !== epoch) return;
         setState((prev) => ({
           ...prev,
           nudgedFriendIds: prev.nudgedFriendIds.includes(friendId)
@@ -126,6 +121,7 @@ export function useAccountActions(deps: {
         notify(`Sent competitive nudge to ${friend.name}!`);
       })
       .catch((err) => {
+        if (getSessionEpoch() !== epoch) return;
         const msg =
           err instanceof Error && err.message
             ? err.message
@@ -275,16 +271,7 @@ export function useAccountActions(deps: {
     }));
     queryClient.clear();
     void clearOfflineMutations();
-    try {
-      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-      localStorage.removeItem(SETTINGS_STORAGE_KEY);
-      localStorage.removeItem(ONBOARDING_DISMISSED_KEY);
-      for (const k of EXTRA_USER_STORAGE_KEYS) {
-        localStorage.removeItem(k);
-      }
-    } catch {
-      // ignore storage restrictions
-    }
+    removeUserStorageKeys();
     notify('All personal data cleared — starting fresh at 0 XP');
     enqueueSync(() => workspaceApi.clearAll(), true);
   };
@@ -352,9 +339,11 @@ export function useAccountActions(deps: {
 
   const loginAccount = async (payload: { email: string; password: string }) => {
     bumpSessionEpoch?.();
+    const epoch = getSessionEpoch();
     resetMutationQueue?.();
     queryClient.clear();
     const res = await authApi.login(payload);
+    if (getSessionEpoch() !== epoch) return;
     setOfflineQueueUserId(res.user.id);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
@@ -363,6 +352,7 @@ export function useAccountActions(deps: {
       queryFn: () => workspaceApi.load(),
       staleTime: 0,
     });
+    if (getSessionEpoch() !== epoch) return;
     setSquadInfo(ws.squad ?? res.squad);
     setLiveFriends(null);
     setState(hydrateWorkspaceState(ws.state));
@@ -383,9 +373,11 @@ export function useAccountActions(deps: {
     const initialTheme: 'light' | 'dark' =
       authThemeMode === 'system' ? getDeviceTheme() : authThemeMode;
     bumpSessionEpoch?.();
+    const epoch = getSessionEpoch();
     resetMutationQueue?.();
     queryClient.clear();
     const res = await authApi.signup({ ...payload, theme: initialTheme });
+    if (getSessionEpoch() !== epoch) return;
     setOfflineQueueUserId(res.user.id);
     setAuthUser(res.user);
     setSquadInfo(res.squad);
@@ -393,6 +385,7 @@ export function useAccountActions(deps: {
     if (payload.inviteCode) {
       try {
         const ws = await workspaceApi.load();
+        if (getSessionEpoch() !== epoch) return;
         setSquadInfo(ws.squad ?? res.squad);
         const hydrated = hydrateWorkspaceState(ws.state);
         setState({
@@ -403,6 +396,7 @@ export function useAccountActions(deps: {
           },
         });
       } catch {
+        if (getSessionEpoch() !== epoch) return;
         const fresh = getInitialState();
         setState({
           ...fresh,
@@ -429,6 +423,7 @@ export function useAccountActions(deps: {
         },
       });
     }
+    if (getSessionEpoch() !== epoch) return;
     setAuthMode('authenticated');
     setSyncStatus('synced');
     setLastSyncedAt(new Date().toISOString());
@@ -438,6 +433,7 @@ export function useAccountActions(deps: {
   const logoutAccount = () => {
     // Synchronously invalidate in-flight syncs & offline queue BEFORE awaiting logout
     bumpSessionEpoch?.();
+    const epoch = getSessionEpoch();
     resetMutationQueue?.();
     setOfflineQueueUserId(null);
     setCsrfToken(null);
@@ -448,7 +444,9 @@ export function useAccountActions(deps: {
       } catch {
         revokedOnServer = false;
       }
+      if (getSessionEpoch() !== epoch) return;
       await clearOfflineMutations();
+      if (getSessionEpoch() !== epoch) return;
       clearLocalUserData();
       queryClient.clear();
       setState(getInitialState());
@@ -469,7 +467,9 @@ export function useAccountActions(deps: {
   };
 
   const joinSquadByCode = async (inviteCode: string) => {
+    const epoch = getSessionEpoch();
     const res = await workspaceApi.joinSquad(inviteCode);
+    if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
     queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
@@ -485,7 +485,9 @@ export function useAccountActions(deps: {
   };
 
   const createSquad = async (name: string) => {
+    const epoch = getSessionEpoch();
     const res = await workspaceApi.createSquad(name);
+    if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
     queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
@@ -501,7 +503,9 @@ export function useAccountActions(deps: {
   };
 
   const leaveSquad = async () => {
+    const epoch = getSessionEpoch();
     const res = await workspaceApi.leaveSquad();
+    if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
     queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
@@ -518,7 +522,9 @@ export function useAccountActions(deps: {
   };
 
   const rotateSquadInvite = async () => {
+    const epoch = getSessionEpoch();
     const res = await workspaceApi.rotateSquadInvite();
+    if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
     queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
@@ -529,7 +535,48 @@ export function useAccountActions(deps: {
     password: string;
     confirmation: 'DELETE';
   }) => {
-    await authApi.deleteAccount(payload);
+    const prevUserId = authUserId;
+    const inFlightQueue = drainMutationQueue?.() ?? Promise.resolve();
+    bumpSessionEpoch?.();
+    const epoch = getSessionEpoch();
+    resetMutationQueue?.();
+    setOfflineQueueUserId(null);
+    await inFlightQueue.catch(() => {});
+    if (getSessionEpoch() !== epoch) return;
+    try {
+      await authApi.deleteAccount(payload);
+    } catch (err) {
+      const status =
+        err && typeof err === 'object' && 'status' in err
+          ? Number((err as { status: number }).status)
+          : 0;
+      const message = err instanceof Error ? err.message : '';
+      const sessionLost =
+        status === 403 ||
+        status === 404 ||
+        (status === 401 &&
+          message !== 'Incorrect password.' &&
+          !message.toLowerCase().includes('locked'));
+      if (sessionLost) {
+        if (getSessionEpoch() === epoch) {
+          clearLocalUserData();
+          queryClient.clear();
+          setState(getInitialState());
+          setAuthUser(null);
+          setSquadInfo(null);
+          setLiveFriends(null);
+          setSyncStatus('idle');
+          setLastSyncedAt(null);
+          setAuthThemeMode('system');
+          setAuthMode('unauthenticated');
+          navigateSpa('/');
+        }
+      } else if (getSessionEpoch() === epoch && prevUserId) {
+        setOfflineQueueUserId(prevUserId);
+      }
+      throw err;
+    }
+    if (getSessionEpoch() !== epoch) return;
     clearLocalUserData();
     queryClient.clear();
     setState(getInitialState());
@@ -568,6 +615,7 @@ export function useAccountActions(deps: {
     setState,
     authMode,
     authThemeMode,
+    authUserId,
     setAuthMode,
     setAuthThemeMode,
     setAuthUser,
@@ -577,7 +625,9 @@ export function useAccountActions(deps: {
     setLastSyncedAt,
     enqueueSync,
     notify,
+    getSessionEpoch,
     bumpSessionEpoch,
     resetMutationQueue,
+    drainMutationQueue,
   ]);
 }

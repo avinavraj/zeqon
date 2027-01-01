@@ -5,7 +5,9 @@ import type {
   WorkoutSession,
 } from '../../types/zeqon';
 
-export const DRAFT_STORAGE_KEY = 'zeqon_active_workout_draft_v1';
+import { ACTIVE_WORKOUT_DRAFT_KEY } from '../../lib/storageKeys';
+
+export const DRAFT_STORAGE_KEY = ACTIVE_WORKOUT_DRAFT_KEY;
 
 export interface LiveExercise {
   key: string;

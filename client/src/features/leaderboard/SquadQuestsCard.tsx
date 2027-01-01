@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useZeqonActions } from '../../app/providers/ZeqonContext';
 import { workspaceApi } from '../../lib/api';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ProgressTrack } from '../../components/ui/Primitives';
@@ -14,6 +15,7 @@ const METRIC_LABELS: Record<SquadQuest['metricType'], string> = {
 export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
   hasSquad,
 }) => {
+  const { getSessionEpoch } = useZeqonActions();
   const [quests, setQuests] = useState<SquadQuest[]>([]);
   const [activity, setActivity] = useState<SquadActivityItem[]>([]);
   const [showAdd, setShowAdd] = useState(false);
@@ -30,14 +32,16 @@ export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
       setActivity([]);
       return;
     }
+    const epoch = getSessionEpoch();
     try {
       const res = await workspaceApi.squadQuests();
+      if (getSessionEpoch() !== epoch) return;
       setQuests(res.quests);
       setActivity(res.activity);
     } catch {
       // ignore transient errors
     }
-  }, [hasSquad]);
+  }, [hasSquad, getSessionEpoch]);
 
   useEffect(() => {
     void load();
@@ -52,6 +56,7 @@ export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
       setError('Quest title must be at least 2 characters.');
       return;
     }
+    const epoch = getSessionEpoch();
     setBusy(true);
     setError(null);
     try {
@@ -62,28 +67,32 @@ export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({
         metricType,
         targetValue: Math.max(1, Math.min(100000, Math.round(Number(targetValue) || 10))),
       });
+      if (getSessionEpoch() !== epoch) return;
       setQuests(res.quests);
       setActivity(res.activity);
       setTitle('');
       setShowAdd(false);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setError(
         err instanceof Error && err.message
           ? err.message
           : 'Failed to create quest.'
       );
     } finally {
-      setBusy(false);
+      if (getSessionEpoch() === epoch) setBusy(false);
     }
   };
 
   const handleDelete = async (id: string) => {
+    const epoch = getSessionEpoch();
     const prev = quests;
     setError(null);
     setQuests((list) => list.filter((q) => q.id !== id));
     try {
       await workspaceApi.deleteSquadQuest(id);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setQuests(prev);
       setError(
         err instanceof Error && err.message

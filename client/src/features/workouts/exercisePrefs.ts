@@ -1,4 +1,6 @@
-const PREFS_STORAGE_KEY = 'zeqon_exercise_prefs_v1';
+import { EXERCISE_PREFS_KEY } from '../../lib/storageKeys';
+
+const PREFS_STORAGE_KEY = EXERCISE_PREFS_KEY;
 
 export interface ExercisePref {
   restSec?: number;

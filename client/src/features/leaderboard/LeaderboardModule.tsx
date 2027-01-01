@@ -37,6 +37,7 @@ export const LeaderboardModule: React.FC = () => {
     leaveSquad,
     rotateSquadInvite,
     refreshSquad,
+    getSessionEpoch,
   } = useZeqonActions();
 
   const [scope, setScope] = useState<LeaderboardScope>('squad');
@@ -58,19 +59,22 @@ export const LeaderboardModule: React.FC = () => {
   const [confirmLeave, setConfirmLeave] = useState(false);
 
   const loadAllLeaderboard = useCallback(async () => {
+    const epoch = getSessionEpoch();
     setAllLoading(true);
     setAllError(null);
     try {
       const res = await workspaceApi.leaderboardAll();
+      if (getSessionEpoch() !== epoch) return;
       setAllMembers(res.members);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setAllError(
         err instanceof Error ? err.message : 'Failed to load all members.'
       );
     } finally {
-      setAllLoading(false);
+      if (getSessionEpoch() === epoch) setAllLoading(false);
     }
-  }, []);
+  }, [getSessionEpoch]);
 
   useEffect(() => {
     void refreshSquad();

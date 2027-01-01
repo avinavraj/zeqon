@@ -56,7 +56,7 @@ function triggerDownload(filename: string, content: string, mime: string) {
 }
 
 export const DataExportCard: React.FC = () => {
-  const { state, authMode, syncNow } = useZeqon();
+  const { state, authMode, syncNow, getSessionEpoch } = useZeqon();
   const [backups, setBackups] = useState<BackupItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -65,17 +65,20 @@ export const DataExportCard: React.FC = () => {
 
   const loadBackups = useCallback(async () => {
     if (authMode !== 'authenticated') return;
+    const epoch = getSessionEpoch();
     try {
       const res = await workspaceApi.listBackups();
+      if (getSessionEpoch() !== epoch) return;
       setBackups(res.backups);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setStatusMsg(
         err instanceof Error && err.message
           ? `Could not load snapshots: ${err.message}`
           : 'Could not load cloud backup snapshots.'
       );
     }
-  }, [authMode]);
+  }, [authMode, getSessionEpoch]);
 
   useEffect(() => {
     void loadBackups();
@@ -159,50 +162,62 @@ export const DataExportCard: React.FC = () => {
 
   const handleCreateSnapshot = async () => {
     if (busy) return;
+    const epoch = getSessionEpoch();
     setBusy(true);
     setStatusMsg(null);
     try {
       await workspaceApi.createBackup();
+      if (getSessionEpoch() !== epoch) return;
       await loadBackups();
+      if (getSessionEpoch() !== epoch) return;
       setStatusMsg('Latest cloud backup snapshot saved.');
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setStatusMsg(err instanceof Error ? err.message : 'Backup failed.');
     } finally {
-      setBusy(false);
+      if (getSessionEpoch() === epoch) setBusy(false);
     }
   };
 
   const handleDownloadSnapshot = async (id: string) => {
     if (downloadingId) return;
+    const epoch = getSessionEpoch();
     setDownloadingId(id);
     try {
       const res = await workspaceApi.getBackup(id);
+      if (getSessionEpoch() !== epoch) return;
       triggerDownload(
         `zeqon-snapshot-${id}.json`,
         JSON.stringify(res.payload, null, 2),
         'application/json;charset=utf-8'
       );
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setStatusMsg(err instanceof Error ? err.message : 'Download failed.');
     } finally {
-      setDownloadingId(null);
+      if (getSessionEpoch() === epoch) setDownloadingId(null);
     }
   };
 
   const handleRestoreSnapshot = async (id: string) => {
     if (busy) return;
+    const epoch = getSessionEpoch();
     setBusy(true);
     setStatusMsg(null);
     try {
       await workspaceApi.restoreBackup(id);
+      if (getSessionEpoch() !== epoch) return;
       setConfirmRestoreId(null);
       await syncNow();
+      if (getSessionEpoch() !== epoch) return;
       await loadBackups();
+      if (getSessionEpoch() !== epoch) return;
       setStatusMsg('Snapshot restored (a pre-restore safety backup was saved).');
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setStatusMsg(err instanceof Error ? err.message : 'Restore failed.');
     } finally {
-      setBusy(false);
+      if (getSessionEpoch() === epoch) setBusy(false);
     }
   };
 

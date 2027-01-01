@@ -1,4 +1,6 @@
-const STORAGE_KEY = 'zeqon_weekly_plan_v1';
+import { WEEKLY_PLAN_KEY } from '../../lib/storageKeys';
+
+const STORAGE_KEY = WEEKLY_PLAN_KEY;
 
 export type DayPlanType =
   | 'calisthenics'

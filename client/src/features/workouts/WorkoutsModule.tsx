@@ -93,7 +93,8 @@ export const WorkoutsModule: React.FC = () => {
     personalBests,
     workoutPrExerciseIds,
   } = useZeqonData();
-  const { addWorkout, updateWorkout, deleteWorkout, notify } = useZeqonActions();
+  const { addWorkout, updateWorkout, deleteWorkout, notify, getSessionEpoch } =
+    useZeqonActions();
 
   const { currentMonthKey } = useClock();
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
@@ -343,10 +344,13 @@ export const WorkoutsModule: React.FC = () => {
       notify(`Saved template "${tpl.name}" locally`);
       return;
     }
+    const epoch = getSessionEpoch();
     try {
       await entitiesApi.createWorkoutTemplate(tpl);
+      if (getSessionEpoch() !== epoch) return;
       notify(`Saved template "${tpl.name}"`);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
       notify(err instanceof Error ? err.message : 'Failed to save template.');
     }
@@ -368,10 +372,13 @@ export const WorkoutsModule: React.FC = () => {
       notify(`Saved template "${tpl.name}" locally`);
       return;
     }
+    const epoch = getSessionEpoch();
     try {
       await entitiesApi.createWorkoutTemplate(tpl);
+      if (getSessionEpoch() !== epoch) return;
       notify(`Saved template "${tpl.name}"`);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
       notify(err instanceof Error ? err.message : 'Failed to save template.');
     }
@@ -399,9 +406,11 @@ export const WorkoutsModule: React.FC = () => {
     const prevSnapshot = templates;
     setTemplates((prev) => prev.filter((t) => t.id !== id));
     if (authMode !== 'authenticated') return;
+    const epoch = getSessionEpoch();
     try {
       await entitiesApi.deleteWorkoutTemplate(id);
     } catch (err) {
+      if (getSessionEpoch() !== epoch) return;
       setTemplates(prevSnapshot);
       notify(err instanceof Error ? err.message : 'Failed to delete template.');
     }
@@ -425,7 +434,9 @@ export const WorkoutsModule: React.FC = () => {
       };
       setTemplates((prev) => [tpl, ...prev]);
       if (authMode === 'authenticated') {
+        const epoch = getSessionEpoch();
         void entitiesApi.createWorkoutTemplate(tpl).catch((err) => {
+          if (getSessionEpoch() !== epoch) return;
           setTemplates((prev) => prev.filter((t) => t.id !== tpl.id));
           notify(err instanceof Error ? err.message : 'Failed to save template.');
         });

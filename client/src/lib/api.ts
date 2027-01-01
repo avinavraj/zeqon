@@ -268,11 +268,12 @@ async function request<T>(
         const refreshed = await request<{ csrfToken?: string }>(
           '/api/auth/me',
           { method: 'GET' },
+          true,
           true
         );
         if (refreshed?.csrfToken) {
           setCsrfToken(refreshed.csrfToken);
-          return request<T>(path, options, true);
+          return request<T>(path, options, true, skipOfflineEnqueue);
         }
       } catch (refreshErr) {
         // Propagate 401 so expired sessions cleanly log out instead of surfacing a confusing CSRF 403
@@ -300,40 +301,55 @@ export const authApi = {
     squadName?: string;
     theme?: 'light' | 'dark';
   }) => {
-    const res = await request<AuthResponse>('/api/auth/signup', {
-      method: 'POST',
-      body: payload,
-    });
+    const res = await request<AuthResponse>(
+      '/api/auth/signup',
+      {
+        method: 'POST',
+        body: payload,
+      },
+      false,
+      true
+    );
     setCsrfToken(res.csrfToken);
     return res;
   },
   login: async (payload: { email: string; password: string }) => {
-    const res = await request<AuthResponse>('/api/auth/login', {
-      method: 'POST',
-      body: payload,
-    });
+    const res = await request<AuthResponse>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: payload,
+      },
+      false,
+      true
+    );
     setCsrfToken(res.csrfToken);
     return res;
   },
   logout: async () => {
     try {
-      await request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+      await request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }, false, true);
     } finally {
       setCsrfToken(null);
     }
   },
   logoutAll: async () => {
     try {
-      await request<{ ok: boolean }>('/api/auth/logout-all', { method: 'POST' });
+      await request<{ ok: boolean }>('/api/auth/logout-all', { method: 'POST' }, false, true);
     } finally {
       setCsrfToken(null);
     }
   },
   deleteAccount: async (payload: { password: string; confirmation: 'DELETE' }) => {
-    await request<{ ok: boolean }>('/api/auth/account', {
-      method: 'DELETE',
-      body: payload,
-    });
+    await request<{ ok: boolean }>(
+      '/api/auth/account',
+      {
+        method: 'DELETE',
+        body: payload,
+      },
+      false,
+      true
+    );
     setCsrfToken(null);
   },
   me: async () => {
@@ -352,18 +368,33 @@ export const workspaceApi = {
   squad: () =>
     request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad'),
   clearAll: () =>
-    request<{ ok: boolean }>('/api/workspace/clear', {
-      method: 'POST',
-    }),
+    request<{ ok: boolean }>(
+      '/api/workspace/clear',
+      {
+        method: 'POST',
+      },
+      false,
+      true
+    ),
   loadDemo: (state: ZeqonState, confirmOverwrite = false) =>
-    request<{ ok: boolean; syncedAt: string }>('/api/workspace/demo', {
-      method: 'POST',
-      body: { state, confirmOverwrite },
-    }),
+    request<{ ok: boolean; syncedAt: string }>(
+      '/api/workspace/demo',
+      {
+        method: 'POST',
+        body: { state, confirmOverwrite },
+      },
+      false,
+      true
+    ),
   resetProgress: () =>
-    request<{ ok: boolean }>('/api/workspace/reset-progress', {
-      method: 'POST',
-    }),
+    request<{ ok: boolean }>(
+      '/api/workspace/reset-progress',
+      {
+        method: 'POST',
+      },
+      false,
+      true
+    ),
   joinSquad: (inviteCode: string) =>
     request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/join', {
       method: 'POST',

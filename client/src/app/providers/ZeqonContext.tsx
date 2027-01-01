@@ -71,6 +71,8 @@ import {
 } from '../../lib/deriveMetrics';
 import {
   AUTH_THEME_STORAGE_KEY,
+  LEGACY_GUEST_MODE_KEY,
+  LEGACY_WORKSPACE_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
 } from '../../lib/storageKeys';
@@ -262,6 +264,7 @@ interface ZeqonActionsValue {
   ) => void;
   setRealtimeStatus: (status: RealtimeStatus, nudgeCount: number) => void;
   setAvatarUrl: (avatarUrl: string | null) => void;
+  getSessionEpoch: () => number;
 }
 
 type ZeqonContextValue = ZeqonDataValue & ZeqonActionsValue;
@@ -279,8 +282,8 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const fresh = getInitialState();
     if (typeof window === 'undefined') return fresh;
     try {
-      localStorage.removeItem('zeqon_state_v4');
-      localStorage.removeItem('zeqon_guest_mode');
+      localStorage.removeItem(LEGACY_WORKSPACE_STORAGE_KEY);
+      localStorage.removeItem(LEGACY_GUEST_MODE_KEY);
       localStorage.removeItem(WORKSPACE_STORAGE_KEY);
       const savedSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (savedSettings) {
@@ -342,12 +345,16 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingWritesRef = useRef(0);
   const sessionEpochRef = useRef(0);
+  const getSessionEpoch = useCallback(() => sessionEpochRef.current, []);
   const bumpSessionEpoch = useCallback(() => {
     sessionEpochRef.current += 1;
   }, []);
   const resetMutationQueue = useCallback(() => {
     mutationQueueRef.current = Promise.resolve();
     pendingWritesRef.current = 0;
+  }, []);
+  const drainMutationQueue = useCallback(async () => {
+    await mutationQueueRef.current.catch(() => {});
   }, []);
 
   const notify = useCallback((msg: string) => {
@@ -483,16 +490,17 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let active = true;
+    const epoch = sessionEpochRef.current;
     (async () => {
       try {
         const me = await authApi.me();
-        if (!active) return;
+        if (!active || sessionEpochRef.current !== epoch) return;
         const ws = await queryClient.fetchQuery({
           queryKey: ['workspace'],
           queryFn: () => workspaceApi.load(),
           staleTime: 0,
         });
-        if (!active) return;
+        if (!active || sessionEpochRef.current !== epoch) return;
         setAuthUser(me.user);
         setSquadInfo(ws.squad ?? me.squad);
         setLiveFriends(null);
@@ -501,7 +509,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         setSyncStatus('synced');
         setLastSyncedAt(new Date().toISOString());
       } catch (err) {
-        if (!active) return;
+        if (!active || sessionEpochRef.current !== epoch) return;
         const status =
           err && typeof err === 'object' && 'status' in err
             ? Number((err as { status: number }).status)
@@ -687,6 +695,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setState,
     authMode,
     authThemeMode,
+    authUserId: authUser?.id ?? null,
     setAuthMode,
     setAuthThemeMode,
     setAuthUser,
@@ -696,8 +705,10 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setLastSyncedAt,
     enqueueSync,
     notify,
+    getSessionEpoch,
     bumpSessionEpoch,
     resetMutationQueue,
+    drainMutationQueue,
   });
 
   const syncNow = useCallback(async () => {
@@ -894,6 +905,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       recordFocusSession,
       setRealtimeStatus,
       setAvatarUrl,
+      getSessionEpoch,
     }),
     [
       notify,
@@ -907,6 +919,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       recordFocusSession,
       setRealtimeStatus,
       setAvatarUrl,
+      getSessionEpoch,
     ]
   );
 

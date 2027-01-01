@@ -1,8 +1,13 @@
+import {
+  FOCUS_YOUTUBE_KEY,
+  FOCUS_YT_PRESETS_KEY,
+} from '../../lib/storageKeys';
+
 export type AmbientMode = 'off' | 'brown' | 'rain';
 export type FocusMode = 'pomodoro' | 'deep' | 'custom';
 
-export const YT_STORAGE_KEY = 'zeqon_focus_youtube_v1';
-export const YT_PRESETS_KEY = 'zeqon_focus_yt_presets_v1';
+export const YT_STORAGE_KEY = FOCUS_YOUTUBE_KEY;
+export const YT_PRESETS_KEY = FOCUS_YT_PRESETS_KEY;
 
 export interface SavedYtPreset {
   id: string;
