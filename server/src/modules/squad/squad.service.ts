@@ -10,7 +10,7 @@ import { getPool, query } from '../../lib/db';
 import { getUserTimeZone } from '../../lib/repoHelpers';
 import { getFixedWorkoutXp } from '../../../../shared/constants';
 import {
-  buildMemberStatsForUsers,
+  buildUserStatsForUsers,
   type LeaderboardUserRow,
 } from '../leaderboard/leaderboard.service';
 
@@ -70,7 +70,7 @@ export async function buildSquadFriends(currentUserId: string) {
     [squad.id]
   );
 
-  const allSquadMembers = await buildMemberStatsForUsers(
+  const allSquadUsers = await buildUserStatsForUsers(
     membersRes.rows,
     currentUserId,
     ({ lastWorkout, totalXp }) =>
@@ -81,7 +81,7 @@ export async function buildSquadFriends(currentUserId: string) {
           : 'Ready to start logging'
   );
 
-  const friends = allSquadMembers.filter((m) => !m.isCurrentUser);
+  const friends = allSquadUsers.filter((m) => !m.isCurrentUser);
 
   return {
     squad: {
@@ -153,7 +153,7 @@ export async function joinSquadByInvite(userId: string, inviteCode: string) {
       );
       if (countRes.rows[0].cnt >= 4) {
         await client.query('ROLLBACK');
-        return { status: 409 as const, error: 'Squad already has 4 members.' };
+        return { status: 409 as const, error: 'Squad already has 4 users.' };
       }
 
       const departed = await client.query<{ squad_id: string; role: string }>(
@@ -414,7 +414,7 @@ export async function listSquadQuestsAndActivity(userId: string) {
     ),
   ]);
 
-  const members = await buildMemberStatsForUsers(
+  const members = await buildUserStatsForUsers(
     memberIdsRes.rows.map((r) => ({
       id: r.user_id,
       display_name: r.display_name,

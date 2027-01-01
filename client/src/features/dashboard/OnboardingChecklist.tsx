@@ -53,7 +53,7 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
         title: 'Join or invite a squad',
         detail:
           squadLeaderboard.length >= 2
-            ? `${squadLeaderboard.length}/4 members`
+            ? `${squadLeaderboard.length}/4 users`
             : 'Share your code',
         done: squadLeaderboard.length >= 2,
         target: 'leaderboard' as ModuleId,

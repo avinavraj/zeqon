@@ -250,7 +250,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({
               <Section title="3. Visibility to Other Users">
                 <p>
                   Your display name, handle, optional avatar, XP totals, and streak
-                  days may be visible to members of your active squad and on the
+                  days may be visible to users in your active squad and on the
                   Zeqon Leaderboard. Private items such as your email address,
                   password hash, to-do notes, personal habit names, and workout logs
                   are never exposed to other users.

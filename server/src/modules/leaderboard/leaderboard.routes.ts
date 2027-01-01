@@ -4,14 +4,14 @@ import { ensureSchema, query } from '../../lib/db';
 import { logEvent } from '../../lib/logger';
 import { createRateLimiter, requireAuth } from '../../middleware/security';
 import {
-  buildMemberStatsForUsers,
+  buildUserStatsForUsers,
   type LeaderboardUserRow,
 } from './leaderboard.service';
 import {
   DEFAULT_PILLAR_CONFIGS,
   EPOCH_START_KEY,
 } from '../../../../shared/constants';
-import type { SquadMember } from '../../../../shared/types';
+import type { SquadUser } from '../../../../shared/types';
 
 export const leaderboardRouter = Router();
 
@@ -30,9 +30,9 @@ leaderboardRouter.get('/all', leaderboardLimiter, async (req: Request, res: Resp
   try {
     await ensureSchema();
     const uid = req.user!.id;
-    let baseMembers = serverCache.get<SquadMember[]>('leaderboard:all');
+    let baseUsers = serverCache.get<SquadUser[]>('leaderboard:all');
 
-    if (!baseMembers) {
+    if (!baseUsers) {
       // Prioritize active users so veteran contributors are never dropped behind newer inactive signups
       const usersRes = await query<LeaderboardUserRow>(
         `WITH active_users AS (
@@ -60,7 +60,7 @@ leaderboardRouter.get('/all', leaderboardLimiter, async (req: Request, res: Resp
         [EPOCH_START_KEY]
       );
 
-      const computed = await buildMemberStatsForUsers(
+      const computed = await buildUserStatsForUsers(
         usersRes.rows,
         uid,
         ({ totalXp }) => (totalXp !== 0 ? 'Active on Zeqon' : 'Ready to start logging')
@@ -68,7 +68,7 @@ leaderboardRouter.get('/all', leaderboardLimiter, async (req: Request, res: Resp
       computed.sort((a, b) => b.totalXp - a.totalXp);
 
       // Strip user-defined custom pillar keys from global cross-tenant responses
-      baseMembers = computed.slice(0, 100).map((m) => {
+      baseUsers = computed.slice(0, 100).map((m) => {
         const publicPillars: Record<string, number> = {};
         for (const [k, v] of Object.entries(m.pillarScores)) {
           if (CANONICAL_PILLARS.has(k)) {
@@ -80,10 +80,10 @@ leaderboardRouter.get('/all', leaderboardLimiter, async (req: Request, res: Resp
           pillarScores: publicPillars,
         };
       });
-      serverCache.set('leaderboard:all', baseMembers, 10000);
+      serverCache.set('leaderboard:all', baseUsers, 10000);
     }
 
-    const members = baseMembers.map((m) => ({
+    const members = baseUsers.map((m) => ({
       ...m,
       isCurrentUser: m.id === uid,
     }));

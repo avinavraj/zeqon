@@ -275,7 +275,7 @@ squadRouter.post(
       );
       if (!sharedRes.rows[0]?.shared) {
         res.status(403).json({
-          error: 'You can only nudge members of your active squad.',
+          error: 'You can only nudge users in your active squad.',
         });
         return;
       }

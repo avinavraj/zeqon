@@ -33,7 +33,7 @@ import type {
   ExerciseEntry,
   LifePillar,
   PillarMeta,
-  SquadMember,
+  SquadUser,
   WorkoutSession,
   ZeqonState,
 } from '../types/zeqon';
@@ -60,8 +60,8 @@ export interface DerivedZeqonMetrics {
   achievementBonusXp: number;
   personalBests: PersonalBest[];
   workoutPrExerciseIds: string[];
-  squadLeaderboard: SquadMember[];
-  currentUserMember: SquadMember;
+  squadLeaderboard: SquadUser[];
+  currentSquadUser: SquadUser;
   currentUserRank: number;
   detectedGaps: DetectedGap[];
   correlationInsights: CorrelationInsight[];
@@ -82,7 +82,7 @@ export interface DerivedZeqonMetrics {
 export function deriveZeqonMetrics(opts: {
   state: ZeqonState;
   avatarUrl?: string | null;
-  liveFriends: SquadMember[] | null;
+  liveFriends: SquadUser[] | null;
 }): DerivedZeqonMetrics {
   const { state, avatarUrl, liveFriends } = opts;
 
@@ -458,7 +458,7 @@ export function deriveZeqonMetrics(opts: {
       .sort((a, b) => b.score - a.score)
       .findIndex((m) => m.isCurrentUser) + 1;
 
-  // Only award Squad #1 Crown when competing in a real squad (>= 2 members)
+  // Only award Squad #1 Crown when competing in a real squad (>= 2 users)
   const effectiveSquadRank = activeFriends.length > 0 ? preliminaryRank : 99;
 
   const pass1 = evaluateAchievementStatuses({
@@ -487,7 +487,7 @@ export function deriveZeqonMetrics(opts: {
   // Monthly XP strictly reflects this month's activity (matches server leaderboard)
   const userMonthlyXp = baseMonthlyUserXp;
 
-  const currentUserMember: SquadMember = {
+  const currentSquadUser: SquadUser = {
     id: 'current-user',
     name: state.settings.displayName,
     handle: state.settings.handle,
@@ -509,7 +509,7 @@ export function deriveZeqonMetrics(opts: {
     pillarScores,
   };
 
-  const fullSquadSorted = [currentUserMember, ...activeFriends].sort(
+  const fullSquadSorted = [currentSquadUser, ...activeFriends].sort(
     (a, b) => b.totalXp - a.totalXp
   );
   const currentUserRank =
@@ -546,7 +546,7 @@ export function deriveZeqonMetrics(opts: {
     personalBests,
     workoutPrExerciseIds: prIds,
     squadLeaderboard,
-    currentUserMember,
+    currentSquadUser,
     currentUserRank,
     detectedGaps,
     correlationInsights,

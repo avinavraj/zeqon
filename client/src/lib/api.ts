@@ -12,7 +12,7 @@ import type {
   SelfGapBenchmark,
   SocialLink,
   SquadActivityItem,
-  SquadMember,
+  SquadUser,
   SquadQuest,
   TodoHorizon,
   TodoItem,
@@ -366,7 +366,7 @@ export const authApi = {
 export const workspaceApi = {
   load: () => request<WorkspaceResponse>('/api/workspace'),
   squad: () =>
-    request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad'),
+    request<{ squad: SquadInfo | null; friends: SquadUser[] }>('/api/squad'),
   clearAll: () =>
     request<{ ok: boolean }>(
       '/api/workspace/clear',
@@ -396,7 +396,7 @@ export const workspaceApi = {
       true
     ),
   joinSquad: (inviteCode: string) =>
-    request<{ squad: SquadInfo; friends: SquadMember[] }>(
+    request<{ squad: SquadInfo; friends: SquadUser[] }>(
       '/api/squad/join',
       {
         method: 'POST',
@@ -407,7 +407,7 @@ export const workspaceApi = {
     ),
 
   createSquad: (name: string) =>
-    request<{ squad: SquadInfo; friends: SquadMember[] }>(
+    request<{ squad: SquadInfo; friends: SquadUser[] }>(
       '/api/squad/create',
       {
         method: 'POST',
@@ -417,7 +417,7 @@ export const workspaceApi = {
       true
     ),
   leaveSquad: () =>
-    request<{ squad: SquadInfo | null; friends: SquadMember[] }>(
+    request<{ squad: SquadInfo | null; friends: SquadUser[] }>(
       '/api/squad/leave',
       {
         method: 'POST',
@@ -426,7 +426,7 @@ export const workspaceApi = {
       true
     ),
   rotateSquadInvite: () =>
-    request<{ squad: SquadInfo; friends: SquadMember[] }>(
+    request<{ squad: SquadInfo; friends: SquadUser[] }>(
       '/api/squad/rotate-invite',
       {
         method: 'POST',
@@ -435,7 +435,7 @@ export const workspaceApi = {
       true
     ),
   leaderboardAll: () =>
-    request<{ members: SquadMember[] }>('/api/leaderboard/all'),
+    request<{ members: SquadUser[] }>('/api/leaderboard/all'),
   nudge: (toUserId: string) =>
     request<{ ok: boolean; id?: string; txid?: string }>('/api/squad/nudge', {
       method: 'POST',

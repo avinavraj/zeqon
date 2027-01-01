@@ -53,7 +53,7 @@ import {
   PillarConfig,
   PillarMeta,
   SelfGapBenchmark,
-  SquadMember,
+  SquadUser,
   TodoHorizon,
   TodoItem,
   UserSettings,
@@ -120,8 +120,8 @@ interface ZeqonDataValue {
   achievementBonusXp: number;
   personalBests: PersonalBest[];
   workoutPrExerciseIds: string[];
-  squadLeaderboard: SquadMember[];
-  currentUserMember: SquadMember;
+  squadLeaderboard: SquadUser[];
+  currentSquadUser: SquadUser;
   currentUserRank: number;
   detectedGaps: DetectedGap[];
   correlationInsights: CorrelationInsight[];
@@ -334,7 +334,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     setOfflineQueueUserId(authUser?.id ?? null);
   }, [authUser]);
   const [squadInfo, setSquadInfo] = useState<SquadInfo | null>(null);
-  const [liveFriends, setLiveFriends] = useState<SquadMember[] | null>(null);
+  const [liveFriends, setLiveFriends] = useState<SquadUser[] | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [realtimeStatus, setRealtimeStatusState] =

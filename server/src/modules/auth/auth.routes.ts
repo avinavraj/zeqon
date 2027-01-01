@@ -304,7 +304,7 @@ authRouter.post('/signup', requireAllowedOrigin, signupLimiter, async (req: Requ
         );
         if (countRes.rows[0].cnt >= 4) {
           await client.query('ROLLBACK');
-          res.status(409).json({ error: 'That squad already has 4 members.' });
+          res.status(409).json({ error: 'That squad already has 4 users.' });
           return;
         }
         squad = sqRes.rows[0];

@@ -85,7 +85,7 @@ npm run db:migrate   # Applies pending SQL migrations manually
 2. **Server-Authoritative XP:**
    - Fixed XP values live in `shared/constants.ts` and are enforced server-side on both writes and reads (`FIXED_HABIT_XP`, `FIXED_GOAL_XP`, `FIXED_MILESTONE_XP`, `getFixedWorkoutXp`).
    - `totalXp` sums all months; `monthlyXp` sums only the current month.
-   - Squad #1 Crown bonus (`+50 XP`) applies only in real squads with `>= 2` members.
+   - Squad #1 Crown bonus (`+50 XP`) applies only in real squads with `>= 2` users.
 3. **Database Migrations:**
    - Ordered SQL files in `server/sql/migrations/` (`001`→`010`) tracked in `schema_migrations`.
    - Serialized across cold starts via Postgres advisory lock (`pg_advisory_lock`) with `lock_timeout` and `statement_timeout`.

@@ -242,7 +242,7 @@ export interface FocusSession {
   completedAt: string;
 }
 
-export interface SquadMember {
+export interface SquadUser {
   id: string;
   name: string;
   handle: string;
@@ -354,7 +354,7 @@ export interface ZeqonState {
   goals: Goal[];
   benchmarks: SelfGapBenchmark[];
   todos: TodoItem[];
-  friends: SquadMember[];
+  friends: SquadUser[];
   calibrations?: DailyCalibration[];
   focusSessions?: FocusSession[];
   baseXp: number;

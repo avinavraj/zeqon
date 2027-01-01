@@ -17,7 +17,7 @@ import { computeUserXpSnapshot } from '../../../../shared/xpEngine';
 import type {
   Goal,
   SelfGapBenchmark,
-  SquadMember,
+  SquadUser,
   WorkoutSession,
 } from '../../../../shared/types';
 
@@ -52,14 +52,14 @@ function groupByUser<T extends { user_id: string }>(
   return map;
 }
 
-export async function buildMemberStatsForUsers(
+export async function buildUserStatsForUsers(
   rows: LeaderboardUserRow[],
   currentUserId: string,
   formatLastAction: (opts: {
     lastWorkout: { title: string; intensity: string } | undefined;
     totalXp: number;
   }) => string
-): Promise<SquadMember[]> {
+): Promise<SquadUser[]> {
   if (rows.length === 0) return [];
 
   const userIds = rows.map((r) => r.id);
@@ -393,7 +393,7 @@ export async function buildMemberStatsForUsers(
     };
   });
 
-  // Pass 2: determine each real squad's (>= 2 members) top non-crown XP leader for Squad #1 Crown
+  // Pass 2: determine each real squad's (>= 2 users) top non-crown XP leader for Squad #1 Crown
   const squadIds = Array.from(
     new Set(computed.map((c) => c.squadId).filter((s): s is string => Boolean(s)))
   );

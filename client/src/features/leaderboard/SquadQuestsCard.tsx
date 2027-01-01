@@ -9,7 +9,7 @@ const METRIC_LABELS: Record<SquadQuest['metricType'], string> = {
   habit_rate: '% avg habit rate',
   workout_count: 'workouts',
   xp_total: 'weekly XP',
-  active_days: 'active member-days',
+  active_days: 'active user-days',
 };
 
 export const SquadQuestsCard: React.FC<{ hasSquad: boolean }> = ({

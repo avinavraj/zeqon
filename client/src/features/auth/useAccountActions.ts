@@ -17,7 +17,7 @@ import {
 import type {
   LifePillar,
   PillarConfig,
-  SquadMember,
+  SquadUser,
   UserSettings,
   ZeqonState,
 } from '../../types/zeqon';
@@ -61,7 +61,7 @@ export function useAccountActions(deps: {
   setAuthThemeMode: (mode: AuthThemeMode) => void;
   setAuthUser: Dispatch<SetStateAction<AuthUser | null>>;
   setSquadInfo: Dispatch<SetStateAction<SquadInfo | null>>;
-  setLiveFriends: Dispatch<SetStateAction<SquadMember[] | null>>;
+  setLiveFriends: Dispatch<SetStateAction<SquadUser[] | null>>;
   setSyncStatus: Dispatch<SetStateAction<SyncStatus>>;
   setLastSyncedAt: Dispatch<SetStateAction<string | null>>;
   enqueueSync: (op: () => Promise<unknown>, refreshRankings?: boolean) => void;

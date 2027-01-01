@@ -483,16 +483,16 @@ export const DashboardModule: React.FC<{
             </div>
 
             <div className="space-y-1.5">
-              {squadLeaderboard.map((member, index) => {
-                const isMe = member.isCurrentUser;
+              {squadLeaderboard.map((user, index) => {
+                const isMe = user.isCurrentUser;
                 return (
                   <button
-                    key={member.id}
+                    key={user.id}
                     type="button"
                     onClick={() =>
-                      navigateSpa(isMe ? '/profile' : getPublicProfilePath(member.handle))
+                      navigateSpa(isMe ? '/profile' : getPublicProfilePath(user.handle))
                     }
-                    title={`View ${member.name}'s profile`}
+                    title={`View ${user.name}'s profile`}
                     className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-xl transition-[colors,opacity] duration-75 hover:opacity-95 ${isMe ? 'neu-highlight' : 'neu-inset'
                       }`}
                   >
@@ -508,9 +508,9 @@ export const DashboardModule: React.FC<{
                         {index + 1}
                       </span>
                       <UserAvatar
-                        src={member.avatarUrl}
-                        name={member.name}
-                        initials={member.avatarInitials || member.name.slice(0, 1).toUpperCase()}
+                        src={user.avatarUrl}
+                        name={user.name}
+                        initials={user.avatarInitials || user.name.slice(0, 1).toUpperCase()}
                         sizeClass="w-6 h-6"
                         className="rounded-lg object-cover flex-shrink-0 border border-white/15"
                         fallbackClassName={`rounded-lg flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
@@ -525,7 +525,7 @@ export const DashboardModule: React.FC<{
                             className={`text-xs font-semibold truncate ${isMe ? 'text-white' : 'text-zeqon-ink'
                               }`}
                           >
-                            {member.name}
+                            {user.name}
                           </p>
                           {isMe && (
                             <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-white text-[9px] font-bold uppercase tracking-wider">
@@ -537,7 +537,7 @@ export const DashboardModule: React.FC<{
                           className={`text-[10px] tabular-nums ${isMe ? 'text-white/75' : 'text-zeqon-subtle'
                             }`}
                         >
-                          {member.streakDays}d streak
+                          {user.streakDays}d streak
                         </p>
                       </div>
                     </div>
@@ -545,7 +545,7 @@ export const DashboardModule: React.FC<{
                       className={`text-xs font-bold tabular-nums ${isMe ? 'text-white' : 'text-zeqon-ink'
                         }`}
                     >
-                      {member.totalXp.toLocaleString()} XP
+                      {user.totalXp.toLocaleString()} XP
                     </span>
                   </button>
                 );

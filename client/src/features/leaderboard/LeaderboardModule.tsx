@@ -6,7 +6,7 @@ import {
 } from '../../app/providers/ZeqonContext';
 import { getPublicProfilePath, navigateSpa } from '../../app/routes';
 import { workspaceApi } from '../../lib/api';
-import { SquadMember } from '../../types/zeqon';
+import { SquadUser } from '../../types/zeqon';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
 import { UserAvatar } from '../../components/ui/UserAvatar';
@@ -27,7 +27,7 @@ export const LeaderboardModule: React.FC = () => {
     state,
     pillarList,
     squadLeaderboard,
-    currentUserMember,
+    currentSquadUser,
     squadInfo,
   } = useZeqonData();
   const {
@@ -43,7 +43,7 @@ export const LeaderboardModule: React.FC = () => {
   const [scope, setScope] = useState<LeaderboardScope>('squad');
   // Default to All-Time so standings match Dashboard squad ladder & sidebar XP immediately
   const [sortMode, setSortMode] = useState<SortMode>('totalXp');
-  const [allMembers, setAllMembers] = useState<SquadMember[] | null>(null);
+  const [allUsers, setAllUsers] = useState<SquadUser[] | null>(null);
   const [allLoading, setAllLoading] = useState(false);
   const [allError, setAllError] = useState<string | null>(null);
   const squadRivals = useMemo(
@@ -65,11 +65,11 @@ export const LeaderboardModule: React.FC = () => {
     try {
       const res = await workspaceApi.leaderboardAll();
       if (getSessionEpoch() !== epoch) return;
-      setAllMembers(res.members);
+      setAllUsers(res.members);
     } catch (err) {
       if (getSessionEpoch() !== epoch) return;
       setAllError(
-        err instanceof Error ? err.message : 'Failed to load all members.'
+        err instanceof Error ? err.message : 'Failed to load all users.'
       );
     } finally {
       if (getSessionEpoch() === epoch) setAllLoading(false);
@@ -81,46 +81,46 @@ export const LeaderboardModule: React.FC = () => {
   }, [refreshSquad]);
 
   useEffect(() => {
-    if (scope === 'all' && allMembers === null && !allLoading) {
+    if (scope === 'all' && allUsers === null && !allLoading) {
       void loadAllLeaderboard();
     }
-  }, [scope, allMembers, allLoading, loadAllLeaderboard]);
+  }, [scope, allUsers, allLoading, loadAllLeaderboard]);
 
   const getMetric = (
-    m: typeof currentUserMember | undefined,
+    m: typeof currentSquadUser | undefined,
     mode: SortMode
   ): number => Number(m?.[mode] ?? 0);
 
-  const squadMemberIds = useMemo(
+  const squadUserIds = useMemo(
     () => new Set(squadRivals.map((f) => f.id)),
     [squadRivals]
   );
 
-  const sourceMembers = useMemo(() => {
+  const sourceUsers = useMemo(() => {
     if (scope === 'squad') return squadLeaderboard;
-    if (!allMembers) return [currentUserMember];
-    return allMembers.map((m) =>
-      m.isCurrentUser ? currentUserMember : m
+    if (!allUsers) return [currentSquadUser];
+    return allUsers.map((m) =>
+      m.isCurrentUser ? currentSquadUser : m
     );
-  }, [scope, squadLeaderboard, allMembers, currentUserMember]);
+  }, [scope, squadLeaderboard, allUsers, currentSquadUser]);
 
-  const sortedMembers = useMemo(
+  const sortedUsers = useMemo(
     () =>
-      [...sourceMembers].sort(
+      [...sourceUsers].sort(
         (a, b) => getMetric(b, sortMode) - getMetric(a, sortMode)
       ),
-    [sourceMembers, sortMode]
+    [sourceUsers, sortMode]
   );
 
-  const ranked = scope === 'squad' ? sortedMembers.slice(0, 4) : sortedMembers;
+  const ranked = scope === 'squad' ? sortedUsers.slice(0, 4) : sortedUsers;
   const activeRank = Math.max(
     1,
     ranked.findIndex((m) => m.isCurrentUser) + 1
   );
-  const topMember = ranked[0] ?? currentUserMember;
+  const topUser = ranked[0] ?? currentSquadUser;
   const deltaToFirst = Math.max(
     0,
-    getMetric(topMember, sortMode) - getMetric(currentUserMember, sortMode)
+    getMetric(topUser, sortMode) - getMetric(currentSquadUser, sortMode)
   );
   const unitLabel = sortMode === 'streakDays' ? 'days' : 'XP';
 
@@ -137,7 +137,7 @@ export const LeaderboardModule: React.FC = () => {
   return (
     <div>
       <ModuleHeader
-        eyebrow={scope === 'squad' ? state.settings.squadName : 'All Members'}
+        eyebrow={scope === 'squad' ? state.settings.squadName : 'All Users'}
         title={scope === 'squad' ? 'Top 4 Leaderboard' : 'All Leaderboard'}
         subtitle={
           scope === 'squad'
@@ -200,7 +200,7 @@ export const LeaderboardModule: React.FC = () => {
             <h2 className="font-bold tracking-tight text-xl sm:text-2xl text-zeqon-ink leading-tight">
               {activeRank === 1
                 ? `You lead the ${SORT_LABELS[sortMode]} board.`
-                : `${deltaToFirst.toLocaleString()} ${unitLabel} behind ${topMember.name}`}
+                : `${deltaToFirst.toLocaleString()} ${unitLabel} behind ${topUser.name}`}
             </h2>
           </div>
         </div>
@@ -248,15 +248,15 @@ export const LeaderboardModule: React.FC = () => {
           )}
 
           {!(scope === 'all' && allLoading) &&
-            ranked.map((member, index) => {
-            const rankInfo = getRankTitle(member.totalXp);
-            const isNudged = state.nudgedFriendIds.includes(member.id);
-            const isMe = member.isCurrentUser;
-            const canNudge = !isMe && squadMemberIds.has(member.id);
+            ranked.map((user, index) => {
+            const rankInfo = getRankTitle(user.totalXp);
+            const isNudged = state.nudgedFriendIds.includes(user.id);
+            const isMe = user.isCurrentUser;
+            const canNudge = !isMe && squadUserIds.has(user.id);
 
             return (
               <div
-                key={member.id}
+                key={user.id}
                 className={`rounded-2xl px-4 py-3 transition-colors duration-75 ${isMe ? 'neu-highlight' : 'neu-card neu-card-hover'
                   }`}
               >
@@ -265,10 +265,10 @@ export const LeaderboardModule: React.FC = () => {
                     type="button"
                     onClick={() =>
                       navigateSpa(
-                        isMe ? '/profile' : getPublicProfilePath(member.handle)
+                        isMe ? '/profile' : getPublicProfilePath(user.handle)
                       )
                     }
-                    title={`View ${member.name}'s profile`}
+                    title={`View ${user.name}'s profile`}
                     className="flex items-center gap-3 min-w-0 text-left hover:opacity-85 transition-opacity"
                   >
                     <div
@@ -283,9 +283,9 @@ export const LeaderboardModule: React.FC = () => {
                     </div>
 
                     <UserAvatar
-                      src={member.avatarUrl}
-                      name={member.name}
-                      initials={member.avatarInitials}
+                      src={user.avatarUrl}
+                      name={user.name}
+                      initials={user.avatarInitials}
                       sizeClass="w-9 h-9"
                       className="rounded-xl object-cover flex-shrink-0 border border-black/10 dark:border-white/15"
                       fallbackClassName="rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 border border-black/10 dark:border-white/15"
@@ -303,7 +303,7 @@ export const LeaderboardModule: React.FC = () => {
                           className={`text-[13px] font-bold truncate ${isMe ? 'text-white' : 'text-zeqon-ink'
                             }`}
                         >
-                          {member.name}
+                          {user.name}
                         </h3>
                         {isMe && (
                           <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-white text-[9px] font-bold tracking-wider">
@@ -315,13 +315,13 @@ export const LeaderboardModule: React.FC = () => {
                         className={`text-[10.5px] ${isMe ? 'text-white/80' : 'text-zeqon-subtle'
                           }`}
                       >
-                        {member.handle} • Lvl {rankInfo.level} {rankInfo.tier}
+                        {user.handle} • Lvl {rankInfo.level} {rankInfo.tier}
                       </p>
                       <p
                         className={`text-[11px] mt-0.5 truncate ${isMe ? 'text-white/75' : 'text-zeqon-muted'
                           }`}
                       >
-                        {member.lastAction}
+                        {user.lastAction}
                       </p>
                     </div>
                   </button>
@@ -332,7 +332,7 @@ export const LeaderboardModule: React.FC = () => {
                         className={`font-bold tracking-tight text-xl leading-none tabular-nums ${isMe ? 'text-white' : 'text-zeqon-ink'
                           }`}
                       >
-                        {getMetric(member, sortMode).toLocaleString()}
+                        {getMetric(user, sortMode).toLocaleString()}
                         <span
                           className={`font-sans text-[11px] font-semibold ml-1 ${isMe ? 'text-white/75' : 'text-zeqon-subtle'
                             }`}
@@ -349,15 +349,15 @@ export const LeaderboardModule: React.FC = () => {
                             }`}
                         >
                           <GlossIcon name="sparkles" size={11} />
-                          {member.streakDays}d
+                          {user.streakDays}d
                         </span>
-                        <span>• {member.habitRatePct}%</span>
+                        <span>• {user.habitRatePct}%</span>
                       </p>
                     </div>
 
                     {canNudge && (
                       <button
-                        onClick={() => nudgeFriend(member.id)}
+                        onClick={() => nudgeFriend(user.id)}
                         disabled={isNudged}
                         className={`px-2.5 py-1 rounded-lg text-[10.5px] font-semibold flex items-center gap-1 ${isNudged
                           ? 'neu-inset text-zeqon-accent'
@@ -409,14 +409,14 @@ export const LeaderboardModule: React.FC = () => {
 
               <div className="flex items-center justify-between text-[11px] font-semibold text-zeqon-muted mb-3 pb-2 border-b border-black/5 dark:border-white/5">
                 <span className="text-zeqon-accent">
-                  {currentUserMember.name} (You)
+                  {currentSquadUser.name} (You)
                 </span>
                 <span>{selectedRival.name}</span>
               </div>
 
               <div className="space-y-3">
                 {pillarList.map((p) => {
-                  const mine = currentUserMember.pillarScores[p.id] ?? 0;
+                  const mine = currentSquadUser.pillarScores[p.id] ?? 0;
                   const theirs = selectedRival.pillarScores[p.id] ?? 0;
                   const winning = mine >= theirs;
 
@@ -466,17 +466,17 @@ export const LeaderboardModule: React.FC = () => {
               </div>
               <p className="text-xs text-zeqon-muted leading-relaxed">
                 {squadInfo
-                  ? 'No teammates in your squad yet. Share your invite code below to add up to 3 squad members, or join another squad.'
+                  ? 'No teammates in your squad yet. Share your invite code below to add up to 3 squad users, or join another squad.'
                   : 'You are in Solo Mode. Join an existing squad with an invite code or create a new one below.'}
               </p>
             </div>
           )}
 
-          {/* Squad Membership Controls (Join / Create / Leave) */}
+          {/* Squad Settings Controls (Join / Create / Leave) */}
           <div className="neu-card rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zeqon-subtle">
-                Squad Membership
+                Squad Settings
               </span>
               {squadInfo ? (
                 !confirmLeave ? (
