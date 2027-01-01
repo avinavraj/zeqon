@@ -396,24 +396,44 @@ export const workspaceApi = {
       true
     ),
   joinSquad: (inviteCode: string) =>
-    request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/join', {
-      method: 'POST',
-      body: { inviteCode },
-    }),
+    request<{ squad: SquadInfo; friends: SquadMember[] }>(
+      '/api/squad/join',
+      {
+        method: 'POST',
+        body: { inviteCode },
+      },
+      false,
+      true
+    ),
 
   createSquad: (name: string) =>
-    request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/create', {
-      method: 'POST',
-      body: { name },
-    }),
+    request<{ squad: SquadInfo; friends: SquadMember[] }>(
+      '/api/squad/create',
+      {
+        method: 'POST',
+        body: { name },
+      },
+      false,
+      true
+    ),
   leaveSquad: () =>
-    request<{ squad: SquadInfo | null; friends: SquadMember[] }>('/api/squad/leave', {
-      method: 'POST',
-    }),
+    request<{ squad: SquadInfo | null; friends: SquadMember[] }>(
+      '/api/squad/leave',
+      {
+        method: 'POST',
+      },
+      false,
+      true
+    ),
   rotateSquadInvite: () =>
-    request<{ squad: SquadInfo; friends: SquadMember[] }>('/api/squad/rotate-invite', {
-      method: 'POST',
-    }),
+    request<{ squad: SquadInfo; friends: SquadMember[] }>(
+      '/api/squad/rotate-invite',
+      {
+        method: 'POST',
+      },
+      false,
+      true
+    ),
   leaderboardAll: () =>
     request<{ members: SquadMember[] }>('/api/leaderboard/all'),
   nudge: (toUserId: string) =>
@@ -436,9 +456,14 @@ export const workspaceApi = {
       { method: 'POST', body: payload }
     ),
   deleteSquadQuest: (id: string) =>
-    request<{ ok: boolean }>(`/api/squad/quests/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
+    request<{ ok: boolean }>(
+      `/api/squad/quests/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      },
+      false,
+      true
+    ),
   listBackups: () =>
     request<{
       backups: Array<{
@@ -479,7 +504,7 @@ export const workspaceApi = {
         };
         createdAt: string;
       };
-    }>('/api/workspace/backups', { method: 'POST' }),
+    }>('/api/workspace/backups', { method: 'POST' }, false, true),
   getBackup: (id: string) =>
     request<{ metadata: { id: string; createdAt: string }; payload: unknown }>(
       `/api/workspace/backups/${encodeURIComponent(id)}`
@@ -487,7 +512,9 @@ export const workspaceApi = {
   restoreBackup: (id: string) =>
     request<{ ok: boolean; restoredAt: string }>(
       `/api/workspace/backups/${encodeURIComponent(id)}/restore`,
-      { method: 'POST' }
+      { method: 'POST' },
+      false,
+      true
     ),
 };
 
@@ -755,14 +782,24 @@ export const storageApi = {
       id: string;
       filename: string;
       url: string;
-    }>('/api/storage/avatar', {
-      method: 'POST',
-      body: payload,
-    }),
+    }>(
+      '/api/storage/avatar',
+      {
+        method: 'POST',
+        body: payload,
+      },
+      false,
+      true
+    ),
   removeAvatar: () =>
-    request<{ ok: boolean }>('/api/storage/avatar', {
-      method: 'DELETE',
-    }),
+    request<{ ok: boolean }>(
+      '/api/storage/avatar',
+      {
+        method: 'DELETE',
+      },
+      false,
+      true
+    ),
 };
 
 export const realtimeApi = {
