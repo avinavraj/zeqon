@@ -2,6 +2,7 @@ import React, { memo, useMemo, useState } from 'react';
 import { FIXED_HABIT_XP } from '../../../../shared/constants';
 import { toDateKey } from '../../../../shared/dateUtils';
 import { useZeqonData } from '../../app/providers/ZeqonContext';
+import { useClock } from '../../hooks/useClock';
 import type { PublicDailyActivity } from '../../lib/api';
 
 interface ContributionHeatmapProps {
@@ -96,7 +97,7 @@ export const ContributionHeatmap: React.FC<ContributionHeatmapProps> = memo(({
   const [range, setRange] = useState<RangeMode>('6m');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
-  const todayKey = useMemo(() => toDateKey(), []);
+  const { todayKey } = useClock();
 
   const { weeks, monthLabels, stats, byDate } = useMemo(() => {
     const habitMap = new Map<string, { count: number; xp: number }>();

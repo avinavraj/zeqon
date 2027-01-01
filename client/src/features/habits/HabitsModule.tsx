@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EPOCH_MONTH_KEY,
   FIXED_HABIT_FLOOR_XP,
@@ -10,6 +10,7 @@ import {
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
+import { useClock } from '../../hooks/useClock';
 import { Habit, HabitType, LifePillar, RoutinePhase } from '../../types/zeqon';
 import { UrgeSurfModal } from './UrgeSurfModal';
 import {
@@ -18,8 +19,6 @@ import {
   getHabitEffectiveMissDates,
   getRolling7Days,
   shiftMonthKey,
-  toDateKey,
-  toMonthKey,
 } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
@@ -49,9 +48,16 @@ export const HabitsModule: React.FC = () => {
     deleteHabit,
   } = useZeqonActions();
 
-  const currentMonthKey = useMemo(() => toMonthKey(), []);
-  const todayKey = useMemo(() => toDateKey(), []);
+  const { todayKey, currentMonthKey } = useClock();
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const prevMonthKeyRef = useRef(currentMonthKey);
+  useEffect(() => {
+    if (prevMonthKeyRef.current !== currentMonthKey) {
+      const prev = prevMonthKeyRef.current;
+      prevMonthKeyRef.current = currentMonthKey;
+      setSelectedMonth((curr) => (curr === prev ? currentMonthKey : curr));
+    }
+  }, [currentMonthKey]);
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [filter, setFilter] = useState<LifePillar | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | HabitType>('all');
@@ -64,10 +70,10 @@ export const HabitsModule: React.FC = () => {
   const isCurrentMonth = selectedMonth === currentMonthKey;
   const effectiveViewMode = isCurrentMonth ? viewMode : 'month';
 
-  const rolling7 = useMemo(() => getRolling7Days(), []);
+  const rolling7 = useMemo(() => getRolling7Days(), [todayKey]);
   const monthDays = useMemo(
     () => getCalendarMonthDays(selectedMonth),
-    [selectedMonth]
+    [selectedMonth, todayKey]
   );
   const elapsedMonthDays = useMemo(
     () => Math.max(1, monthDays.filter((d) => !d.isFuture).length),

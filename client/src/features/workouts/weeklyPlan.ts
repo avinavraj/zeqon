@@ -89,9 +89,13 @@ export function readWeeklyPlan(): WeeklyPlanMap {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<Record<string, DayPlanEntry>>;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return base;
+    }
+    const map = parsed as Partial<Record<string, DayPlanEntry>>;
     for (let i = 0; i < 7; i++) {
-      const entry = parsed[String(i)];
+      const entry = map[String(i)];
       if (
         entry &&
         typeof entry.type === 'string' &&

@@ -218,6 +218,8 @@ export function computeMonthlyVolume(workouts: WorkoutSession[]): MonthlyVolumeS
             totalHoldSec += s.value;
           } else if (ex.unit === 'min') {
             totalHoldSec += s.value * 60;
+          } else if (ex.unit === 'kg' && s.value > 0) {
+            totalTonnageKg += s.value;
           }
         }
       } else if (ex.unit === 'reps') {
@@ -226,6 +228,8 @@ export function computeMonthlyVolume(workouts: WorkoutSession[]): MonthlyVolumeS
         totalHoldSec += ex.sets * ex.amount;
       } else if (ex.unit === 'min') {
         totalHoldSec += ex.sets * ex.amount * 60;
+      } else if (ex.unit === 'kg' && ex.amount > 0) {
+        totalTonnageKg += ex.sets * ex.amount;
       }
     }
   }

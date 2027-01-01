@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { addDaysToKey, toDateKey } from '../../../../shared/dateUtils';
+import { addDaysToKey } from '../../../../shared/dateUtils';
+import { useClock } from '../../hooks/useClock';
 import type { WorkoutSession } from '../../types/zeqon';
 import {
   formatSlugLabel,
@@ -14,13 +15,13 @@ function normalizeKey(raw: string): string {
 export const WeeklyMuscleBalance: React.FC<{
   workouts: WorkoutSession[];
 }> = ({ workouts }) => {
+  const { todayKey } = useClock();
   const [catalog, setCatalog] = useState<RepDbExercise[]>([]);
 
   const hasRecent = useMemo(() => {
-    const todayKey = toDateKey();
     const cutoff = addDaysToKey(todayKey, -6);
     return workouts.some((w) => w.dateISO >= cutoff && w.dateISO <= todayKey);
-  }, [workouts]);
+  }, [workouts, todayKey]);
 
   useEffect(() => {
     if (!hasRecent) return;
@@ -36,7 +37,6 @@ export const WeeklyMuscleBalance: React.FC<{
   }, [hasRecent]);
 
   const stats = useMemo(() => {
-    const todayKey = toDateKey();
     const cutoff = addDaysToKey(todayKey, -6);
     const recent = workouts.filter(
       (w) => w.dateISO >= cutoff && w.dateISO <= todayKey

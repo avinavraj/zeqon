@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   formatMonthKeyLabel,
   toDateKey,
-  toMonthKey,
 } from '../../../../shared/dateUtils';
+import { useClock } from '../../hooks/useClock';
 import {
   FIXED_GOAL_XP,
   FIXED_MILESTONE_XP,
@@ -19,8 +19,16 @@ import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Pr
 export const GoalsModule: React.FC = () => {
   const { state, pillarList } = useZeqonData();
   const { toggleMilestone, addGoal, updateGoal, deleteGoal } = useZeqonActions();
-  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const { currentMonthKey } = useClock();
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const prevMonthKeyRef = useRef(currentMonthKey);
+  useEffect(() => {
+    if (prevMonthKeyRef.current !== currentMonthKey) {
+      const prev = prevMonthKeyRef.current;
+      prevMonthKeyRef.current = currentMonthKey;
+      setSelectedMonth((curr) => (curr === prev ? currentMonthKey : curr));
+    }
+  }, [currentMonthKey]);
   const [showForm, setShowForm] = useState(false);
 
   const monthGoals = useMemo(
@@ -72,17 +80,20 @@ export const GoalsModule: React.FC = () => {
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingId || !editTitle.trim() || !editDate) return;
+    const cleanedExisting = editMilestones
+      .map((m) => ({ ...m, title: m.title.trim().slice(0, 100) }))
+      .filter((m) => m.title.length > 0);
     const pendingExtra =
-      newMilestoneTitle.trim() && editMilestones.length < 30
+      newMilestoneTitle.trim() && cleanedExisting.length < 30
         ? [
-            ...editMilestones,
+            ...cleanedExisting,
             {
               id: `ms-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               title: newMilestoneTitle.trim().slice(0, 100),
               done: false,
             },
           ]
-        : editMilestones;
+        : cleanedExisting;
     updateGoal(editingId, {
       title: editTitle.trim().slice(0, 100),
       pillar: effectiveEditPillar,
@@ -94,11 +105,15 @@ export const GoalsModule: React.FC = () => {
   };
 
   const handleAppendMilestone = () => {
-    const clean = newMilestoneTitle.trim();
+    const clean = newMilestoneTitle.trim().slice(0, 100);
     if (!clean) return;
     setEditMilestones((prev) => [
       ...prev,
-      { id: `ms-${Date.now()}-${prev.length}`, title: clean, done: false },
+      {
+        id: `ms-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: clean,
+        done: false,
+      },
     ]);
     setNewMilestoneTitle('');
   };

@@ -1,12 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   addDaysToKey,
   formatMonthKeyLabel,
   shiftMonthKey,
-  toDateKey,
-  toMonthKey,
 } from '../../../../shared/dateUtils';
+import { useClock } from '../../hooks/useClock';
 import {
   useZeqonActions,
   useZeqonData,
@@ -15,6 +14,8 @@ import { DetectedGap, LifePillar, ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
+
+const safeTargetDenominator = (target: number) => Math.max(0.001, target);
 
 interface GapsModuleProps {
   onNavigate?: (id: ModuleId) => void;
@@ -32,8 +33,16 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
     toggleHabitFloorDate,
   } = useZeqonActions();
 
-  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const { todayKey, currentMonthKey } = useClock();
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const prevMonthKeyRef = useRef(currentMonthKey);
+  useEffect(() => {
+    if (prevMonthKeyRef.current !== currentMonthKey) {
+      const prev = prevMonthKeyRef.current;
+      prevMonthKeyRef.current = currentMonthKey;
+      setSelectedMonth((curr) => (curr === prev ? currentMonthKey : curr));
+    }
+  }, [currentMonthKey]);
   const prevMonthKey = useMemo(
     () => shiftMonthKey(selectedMonth, -1),
     [selectedMonth]
@@ -74,7 +83,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
   );
 
   const handleScheduleTomorrow = (gap: DetectedGap) => {
-    const tomorrow = addDaysToKey(toDateKey(), 1);
+    const tomorrow = addDaysToKey(todayKey, 1);
     addTodo({
       title: `Recover: ${gap.title.replace(/^[^:]+:\s*/, '')}`,
       horizon: 'daily',
@@ -96,7 +105,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
       targetDaysPerWeek: 6,
       cue: bench?.actionStep ? bench.actionStep.slice(0, 60) : undefined,
       goalId: bench?.goalId,
-      monthKey: toMonthKey(),
+      monthKey: currentMonthKey,
       habitType: 'build',
       phase: 'anytime',
     });
@@ -107,7 +116,8 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
       ? Math.round(
           monthBenchmarks.reduce(
             (acc, b) =>
-              acc + Math.min(100, (b.current / Math.max(0.001, b.target)) * 100),
+              acc +
+              Math.min(100, (b.current / safeTargetDenominator(b.target)) * 100),
             0
           ) / monthBenchmarks.length
         )
@@ -123,7 +133,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
       metric: metric.trim(),
       unit: unit.trim() || 'pts',
       current: Math.max(0, Number(current) || 0),
-      target: Math.max(1, Number(target) || 10),
+      target: Math.max(0.5, Number(target) || 10),
       actionStep:
         actionStep.trim() ||
         'Take one small daily step to close this gap.',
@@ -264,7 +274,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
               id="gap-target-input"
               name="gapTarget"
               type="number"
-              min={1}
+              min={0.5}
               step={0.5}
               value={target}
               onChange={(e) => setTarget(Number(e.target.value))}
@@ -399,10 +409,10 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
           {monthBenchmarks.map((b) => {
             const pct = Math.min(
               100,
-              Math.round((b.current / Math.max(1, b.target)) * 100)
+              Math.round((b.current / safeTargetDenominator(b.target)) * 100)
             );
-            const deficit = Math.max(0, +(b.target - b.current).toFixed(1));
-            const step = b.target >= 20 ? 1 : 0.5;
+            const deficit = Math.max(0, Number((b.target - b.current).toFixed(2)));
+            const step = b.target >= 20 ? 1 : b.target < 2 ? 0.1 : 0.5;
             const closed = deficit === 0;
 
             return (
@@ -459,7 +469,10 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
                     <button
                       type="button"
                       onClick={() =>
-                        updateBenchmark(b.id, Math.max(0, +(b.current - step).toFixed(1)))
+                        updateBenchmark(
+                          b.id,
+                          Math.max(0, Number((b.current - step).toFixed(2)))
+                        )
                       }
                       className="w-7 h-7 rounded-lg neu-btn text-xs font-bold text-zeqon-ink flex items-center justify-center"
                       aria-label={`Decrease ${b.metric}`}
@@ -472,7 +485,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
                     <button
                       type="button"
                       onClick={() =>
-                        updateBenchmark(b.id, +(b.current + step).toFixed(1))
+                        updateBenchmark(b.id, Number((b.current + step).toFixed(2)))
                       }
                       className="w-7 h-7 rounded-lg neu-btn text-xs font-bold text-zeqon-ink flex items-center justify-center"
                       aria-label={`Increase ${b.metric}`}
@@ -613,7 +626,7 @@ export const GapsModule: React.FC<GapsModuleProps> = ({ onNavigate }) => {
                     {linkedHabit?.floorVersion && !linkedHabit.completedToday && !linkedHabit.floorToday && (
                       <button
                         type="button"
-                        onClick={() => toggleHabitFloorDate(linkedHabit.id, toDateKey())}
+                        onClick={() => toggleHabitFloorDate(linkedHabit.id, todayKey)}
                         className="neu-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-zeqon-accent inline-flex items-center gap-1"
                       >
                         Floor Rep (+10 XP)

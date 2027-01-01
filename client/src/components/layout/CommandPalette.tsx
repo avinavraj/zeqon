@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
-import { toMonthKey } from '../../../../shared/dateUtils';
 import { useZeqon } from '../../app/providers/ZeqonContext';
+import { useClock } from '../../hooks/useClock';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { ModuleId } from '../../types/zeqon';
 import { GlossIcon } from '../icons/GlossIcon';
@@ -53,6 +53,8 @@ export const CommandPalette: React.FC<{
     }
   }, [open]);
 
+  const { currentMonthKey } = useClock();
+
   const items: CommandItem[] = useMemo(() => {
     if (!open) return [];
     const q = query.trim().toLowerCase();
@@ -72,7 +74,6 @@ export const CommandPalette: React.FC<{
       });
     });
 
-    const currentMonthKey = toMonthKey();
     state.habits
       .filter((h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey)
       .forEach((h) => {
@@ -224,7 +225,7 @@ export const CommandPalette: React.FC<{
         item.label.toLowerCase().includes(q) ||
         (item.hint?.toLowerCase().includes(q) ?? false)
     );
-  }, [open, query, state.habits, state.todos, state.settings.theme, state.settings.primaryPractice, pillars, onNavigate, onClose, onOpenFocus, toggleHabitToday, toggleTodo, updateSettings]);
+  }, [open, query, currentMonthKey, state.habits, state.todos, state.settings.theme, state.settings.primaryPractice, pillars, onNavigate, onClose, onOpenFocus, toggleHabitToday, toggleTodo, updateSettings]);
 
   useEffect(() => {
     if (selectedIdx >= items.length) {

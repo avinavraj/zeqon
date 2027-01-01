@@ -3,8 +3,8 @@ import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   formatMonthKeyLabel,
   shiftMonthKey,
-  toMonthKey,
 } from '../../../../shared/dateUtils';
+import { useClock } from '../../hooks/useClock';
 import { GlossIcon } from '../icons/GlossIcon';
 
 interface MonthNavigatorProps {
@@ -18,7 +18,7 @@ export const MonthNavigator: React.FC<MonthNavigatorProps> = ({
   onChange,
   compact = false,
 }) => {
-  const currentMonthKey = toMonthKey();
+  const { currentMonthKey } = useClock();
   const isCurrent = monthKey === currentMonthKey;
   const isPast = monthKey < currentMonthKey;
   const canGoPrev = monthKey > EPOCH_MONTH_KEY;

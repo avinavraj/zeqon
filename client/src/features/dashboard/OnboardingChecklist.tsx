@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
-import { toMonthKey } from '../../../../shared/dateUtils';
 import { useZeqonData } from '../../app/providers/ZeqonContext';
+import { useClock } from '../../hooks/useClock';
 import { ONBOARDING_DISMISSED_KEY } from '../../lib/storageKeys';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import type { ModuleId } from '../../types/zeqon';
@@ -23,7 +23,7 @@ export const OnboardingChecklist: React.FC<OnboardingChecklistProps> = ({
     }
   });
 
-  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const { currentMonthKey } = useClock();
   const monthHabitCount = useMemo(
     () =>
       state.habits.filter(

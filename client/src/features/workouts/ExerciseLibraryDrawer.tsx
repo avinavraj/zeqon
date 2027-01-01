@@ -244,7 +244,7 @@ export const ExerciseLibraryDrawer: React.FC<{
     const clean = query.trim();
     if (!clean || !onSelectExercise) return;
     onSelectExercise({
-      id: `custom-${Date.now()}`,
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name_en: clean,
       is_bodyweight: true,
       category: 'strength',

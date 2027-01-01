@@ -1,16 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader } from '../../components/ui/Primitives';
 import { useZeqon } from '../../app/providers/ZeqonContext';
+import { useClock } from '../../hooks/useClock';
 import { TodoHorizon, TodoItem } from '../../types/zeqon';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
   addDaysToKey,
   monthKeyFromDate,
   parseDateKey,
-  toDateKey,
-  toMonthKey,
-  tomorrowDateKey,
 } from '../../../../shared/dateUtils';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { CalendarLogSidebar } from './CalendarLogSidebar';
@@ -37,8 +35,8 @@ export const TodosModule: React.FC = () => {
     carryForwardTodos,
   } = useZeqon();
 
-  const todayKey = toDateKey();
-  const tomorrowKey = tomorrowDateKey();
+  const { todayKey, currentMonthKey } = useClock();
+  const tomorrowKey = addDaysToKey(todayKey, 1);
   const yesterdayKey = addDaysToKey(todayKey, -1);
 
   const [viewMode, setViewMode] = useState<'calendar' | 'horizons'>('calendar');
@@ -49,7 +47,21 @@ export const TodosModule: React.FC = () => {
   });
 
   const [horizonFilter, setHorizonFilter] = useState<TodoHorizon | 'all'>('all');
-  const [horizonMonth, setHorizonMonth] = useState<string>(() => toMonthKey());
+  const [horizonMonth, setHorizonMonth] = useState<string>(currentMonthKey);
+  const prevTodayRef = useRef(todayKey);
+  const prevMonthRef = useRef(currentMonthKey);
+  useEffect(() => {
+    if (prevTodayRef.current !== todayKey) {
+      const prevDay = prevTodayRef.current;
+      prevTodayRef.current = todayKey;
+      setSelectedDate((curr) => (curr === prevDay ? todayKey : curr));
+    }
+    if (prevMonthRef.current !== currentMonthKey) {
+      const prevMonth = prevMonthRef.current;
+      prevMonthRef.current = currentMonthKey;
+      setHorizonMonth((curr) => (curr === prevMonth ? currentMonthKey : curr));
+    }
+  }, [todayKey, currentMonthKey]);
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'done'>('all');
   const [query, setQuery] = useState('');
 

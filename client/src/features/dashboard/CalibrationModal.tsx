@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { toDateKey, toMonthKey } from '../../../../shared/dateUtils';
 import {
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useClock } from '../../hooks/useClock';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 export const CalibrationModal: React.FC<{
@@ -14,8 +14,7 @@ export const CalibrationModal: React.FC<{
 }> = ({ open, initialMode, onClose }) => {
   const { state } = useZeqonData();
   const { saveCalibration, checkAllHabitsToday } = useZeqonActions();
-  const todayKey = toDateKey();
-  const currentMonthKey = toMonthKey();
+  const { todayKey, currentMonthKey } = useClock();
 
   const existing = useMemo(
     () => (state.calibrations ?? []).find((c) => c.dateKey === todayKey),

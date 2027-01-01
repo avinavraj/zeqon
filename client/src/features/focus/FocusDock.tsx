@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFixedFocusXp } from '../../../../shared/constants';
-import { toDateKey, toMonthKey } from '../../../../shared/dateUtils';
+import { toDateKey } from '../../../../shared/dateUtils';
 import {
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
 import { GlossIcon } from '../../components/icons/GlossIcon';
+import { useClock } from '../../hooks/useClock';
 import { subscribeQuickAction } from '../../lib/quickActions';
 import {
   getFocusAudioCtx,
@@ -29,7 +30,7 @@ export const FocusDock: React.FC<{
 }> = ({ open, onClose, onOpen }) => {
   const { state, pillarList } = useZeqonData();
   const { recordFocusSession } = useZeqonActions();
-  const currentMonthKey = toMonthKey();
+  const { todayKey, currentMonthKey } = useClock();
 
   const [mode, setMode] = useState<FocusMode>('pomodoro');
   const [durationMin, setDurationMin] = useState(25);
@@ -98,11 +99,10 @@ export const FocusDock: React.FC<{
   );
 
   const todayFocusMin = useMemo(() => {
-    const today = toDateKey();
     return (state.focusSessions ?? [])
-      .filter((s) => s.dateKey === today)
+      .filter((s) => s.dateKey === todayKey)
       .reduce((sum, s) => sum + (s.durationMin || 0), 0);
-  }, [state.focusSessions]);
+  }, [state.focusSessions, todayKey]);
 
   const finishSession = useCallback(() => {
     if (completedSignalRef.current) return;
@@ -394,7 +394,7 @@ export const FocusDock: React.FC<{
     const label = `Track ${n}`;
     const next = [
       ...ytPresets,
-      { id: `yt-${Date.now()}`, label, url: trimmed },
+      { id: `yt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, label, url: trimmed },
     ].slice(-4);
     setYtPresets(next);
     writeYtPresets(next);

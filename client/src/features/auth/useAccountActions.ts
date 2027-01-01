@@ -173,7 +173,7 @@ export function useAccountActions(deps: {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'pillar'
     ).slice(0, 60);
-    const id = `${baseSlug}-${Date.now().toString(36)}`.slice(0, 80);
+    const id = `${baseSlug}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`.slice(0, 80);
     const shortLabel = (
       cfg.shortLabel?.trim() || cleanLabel.slice(0, 4)
     )

@@ -291,6 +291,9 @@ export const ActiveWorkoutModal: React.FC<{
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (raw) {
         const draft = JSON.parse(raw) as Partial<SavedDraft>;
+        const validUnits = new Set<ExerciseEntry['unit']>(['reps', 'sec', 'min', 'kg']);
+        const validGroups = new Set(['A', 'B', 'C', 'D']);
+        const validTags = new Set<ExerciseSetEntry['tag']>(['warmup', 'normal', 'failure']);
         const validExercises = Array.isArray(draft?.exercises)
           ? draft.exercises
               .filter(
@@ -298,37 +301,64 @@ export const ActiveWorkoutModal: React.FC<{
                   Boolean(ex) &&
                   typeof ex.key === 'string' &&
                   typeof ex.name === 'string' &&
-                  (ex.unit === 'reps' || ex.unit === 'sec' || ex.unit === 'min') &&
+                  validUnits.has(ex.unit) &&
                   Array.isArray(ex.sets)
               )
               .map((ex) => ({
-                ...ex,
-                sets: ex.sets.filter(
-                  (s) =>
-                    Boolean(s) &&
-                    typeof s.value === 'number' &&
-                    Number.isFinite(s.value) &&
-                    typeof s.completed === 'boolean'
-                ),
+                key: ex.key,
+                name: ex.name,
+                unit: ex.unit,
+                supersetGroup:
+                  typeof ex.supersetGroup === 'string' && validGroups.has(ex.supersetGroup)
+                    ? ex.supersetGroup
+                    : undefined,
+                sets: ex.sets
+                  .filter(
+                    (s) =>
+                      Boolean(s) &&
+                      typeof s.value === 'number' &&
+                      Number.isFinite(s.value) &&
+                      typeof s.completed === 'boolean'
+                  )
+                  .map((s) => ({
+                    value: s.value,
+                    weightKg:
+                      typeof s.weightKg === 'number' && Number.isFinite(s.weightKg) && s.weightKg > 0
+                        ? s.weightKg
+                        : undefined,
+                    completed: s.completed,
+                    tag: typeof s.tag === 'string' && validTags.has(s.tag) ? s.tag : 'normal',
+                    rpe:
+                      typeof s.rpe === 'number' && Number.isFinite(s.rpe) && s.rpe >= 6 && s.rpe <= 10
+                        ? s.rpe
+                        : undefined,
+                  })),
               }))
               .filter((ex) => ex.sets.length > 0)
           : [];
+        const now = Date.now();
         if (
           draft &&
           typeof draft.startedAt === 'number' &&
           Number.isFinite(draft.startedAt) &&
-          Date.now() - draft.startedAt < 12 * 60 * 60 * 1000 &&
+          draft.startedAt <= now + 60_000 &&
+          now - draft.startedAt < 12 * 60 * 60 * 1000 &&
           validExercises.length > 0
         ) {
           const draftCat = draft.category === 'yoga' ? 'yoga' : 'calisthenics';
           const fallbackTitle = draftCat === 'yoga' ? 'Yoga Session' : 'Calisthenics Session';
           setStartedAt(draft.startedAt);
-          setElapsedSec(Math.max(0, Math.floor((Date.now() - draft.startedAt) / 1000)));
+          setElapsedSec(Math.max(0, Math.floor((now - draft.startedAt) / 1000)));
           setTitle(typeof draft.title === 'string' && draft.title ? draft.title : fallbackTitle);
           setCategory(draftCat);
           setPillar(typeof draft.pillar === 'string' && draft.pillar ? draft.pillar : defaultPillar);
           setIntensity(draft.intensity === 'moderate' || draft.intensity === 'high' || draft.intensity === 'max' ? draft.intensity : 'high');
           setNotes(typeof draft.notes === 'string' ? draft.notes : '');
+          setShowRpe(
+            validExercises.some((ex) =>
+              ex.sets.some((s) => typeof s.rpe === 'number')
+            )
+          );
           setExercises(validExercises);
           hydratedRef.current = true;
           return;
@@ -586,7 +616,7 @@ export const ActiveWorkoutModal: React.FC<{
       });
     const cleanExercises: ExerciseEntry[] = activeExercises
       .map((ex, idx) => {
-        const exId = `ex-${Date.now()}-${idx}`;
+        const exId = `ex-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
         const cleanName = ex.name.trim().slice(0, 80) || 'Movement';
         const doneSets = ex.sets.filter((s) => s.completed && s.value > 0);
         const pool = (doneSets.length > 0 ? doneSets : ex.sets).slice(0, 30);
@@ -637,6 +667,7 @@ export const ActiveWorkoutModal: React.FC<{
       title.trim() || (category === 'yoga' ? 'Yoga Session' : 'Calisthenics Session')
     ).slice(0, 100);
     const safeNotes = notes.trim().slice(0, 400) || undefined;
+    const workoutDateISO = toDateKey(new Date(startedAt));
     return {
       cleanExercises,
       durationMin,
@@ -646,7 +677,7 @@ export const ActiveWorkoutModal: React.FC<{
         title: safeTitle,
         category,
         pillar,
-        dateISO: toDateKey(),
+        dateISO: workoutDateISO,
         durationMin,
         intensity,
         xpEarned: getFixedWorkoutXp(intensity),
@@ -664,7 +695,7 @@ export const ActiveWorkoutModal: React.FC<{
         title: draftSession.title,
         category,
         pillar,
-        dateISO: toDateKey(),
+        dateISO: draftSession.dateISO,
         durationMin,
         intensity,
         exercises: cleanExercises,
@@ -944,6 +975,7 @@ export const ActiveWorkoutModal: React.FC<{
                               <option value="reps">reps</option>
                               <option value="sec">sec</option>
                               <option value="min">min</option>
+                              <option value="kg">kg</option>
                             </select>
                             <button
                               type="button"

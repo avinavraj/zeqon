@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatMonthKeyLabel,
   getMonthBounds,
   toDateKey,
-  toMonthKey,
 } from '../../../../shared/dateUtils';
 import {
   useZeqonActions,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
+import { useClock } from '../../hooks/useClock';
 import { entitiesApi } from '../../lib/api';
 import {
   ExerciseEntry,
@@ -64,7 +64,7 @@ function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
           Math.min(2000, Math.round(Math.max(0, ...summaryPool.map((s) => s.value || 0))))
         );
         return {
-          id: `ex-${Date.now()}-${idx}`,
+          id: `ex-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
           name: cleanName,
           sets: Math.max(1, Math.min(100, completedSets.length || cleanSets.length)),
           amount: peakAmount,
@@ -79,7 +79,7 @@ function sanitizeExercises(exercises: DraftExercise[]): ExerciseEntry[] {
         name: cleanName,
         sets: Math.max(1, Math.min(100, Math.round(Number(ex.sets) || 1))),
         amount: Math.max(1, Math.min(2000, Math.round(Number(ex.amount) || 1))),
-        id: `ex-${Date.now()}-${idx}`,
+        id: `ex-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
       };
     });
 }
@@ -95,8 +95,16 @@ export const WorkoutsModule: React.FC = () => {
   } = useZeqonData();
   const { addWorkout, updateWorkout, deleteWorkout, notify } = useZeqonActions();
 
-  const currentMonthKey = useMemo(() => toMonthKey(), []);
+  const { currentMonthKey } = useClock();
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const prevMonthKeyRef = useRef(currentMonthKey);
+  useEffect(() => {
+    if (prevMonthKeyRef.current !== currentMonthKey) {
+      const prev = prevMonthKeyRef.current;
+      prevMonthKeyRef.current = currentMonthKey;
+      setSelectedMonth((curr) => (curr === prev ? currentMonthKey : curr));
+    }
+  }, [currentMonthKey]);
   const [selectedDateFilter, setSelectedDateFilter] = useState<string | null>(
     null
   );
@@ -173,13 +181,12 @@ export const WorkoutsModule: React.FC = () => {
   }, []);
 
   const linkedHabits = useMemo(() => {
-    const mk = toMonthKey();
     return state.habits.filter(
       (h) =>
         Boolean(h.linkedWorkoutCategory) &&
-        (h.monthKey || mk) === mk
+        (h.monthKey || currentMonthKey) === currentMonthKey
     );
-  }, [state.habits]);
+  }, [state.habits, currentMonthKey]);
 
   const activePhysicalGoals = useMemo(
     () =>
@@ -210,10 +217,13 @@ export const WorkoutsModule: React.FC = () => {
         title?: string;
         exercises?: unknown[];
       };
+      const now = Date.now();
       if (
         draft &&
         typeof draft.startedAt === 'number' &&
-        Date.now() - draft.startedAt < 12 * 60 * 60 * 1000 &&
+        Number.isFinite(draft.startedAt) &&
+        draft.startedAt <= now + 60_000 &&
+        now - draft.startedAt < 12 * 60 * 60 * 1000 &&
         Array.isArray(draft.exercises) &&
         draft.exercises.length > 0
       ) {

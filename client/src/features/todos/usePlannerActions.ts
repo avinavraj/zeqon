@@ -198,7 +198,7 @@ export function usePlannerActions(deps: {
     const milestones = goal.milestones
       .filter((m) => m.trim().length > 0)
       .map((m, i) => ({
-        id: `ms-${Date.now()}-${i}`,
+        id: `ms-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
         title: m.trim(),
         done: false,
       }));
@@ -260,7 +260,7 @@ export function usePlannerActions(deps: {
       patch.milestones !== undefined
         ? patch.milestones
             .map((m, i) => ({
-              id: m.id || `ms-${Date.now()}-${i}`,
+              id: m.id || `ms-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
               title: m.title.trim(),
               done: Boolean(m.done),
             }))
@@ -310,7 +310,7 @@ export function usePlannerActions(deps: {
 
   const updateBenchmark = (id: string, current: number, target?: number) => {
     const cleanCurrent = Math.max(0, current);
-    const cleanTarget = target !== undefined ? Math.max(1, target) : undefined;
+    const cleanTarget = target !== undefined ? Math.max(0.001, target) : undefined;
     setState((prev) => ({
       ...prev,
       benchmarks: prev.benchmarks.map((b) =>

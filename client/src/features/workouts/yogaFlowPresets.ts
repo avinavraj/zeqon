@@ -289,7 +289,7 @@ export function saveCustomFlows(list: FlowPreset[]) {
 
 export function makePoses(preset: FlowPreset): FlowPose[] {
   return preset.poses.map((p, idx) => ({
-    id: `${preset.id}-${idx}-${Date.now()}`,
+    id: `${preset.id}-${idx}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     name: p.name,
     seconds: p.seconds,
     cue: p.cue,

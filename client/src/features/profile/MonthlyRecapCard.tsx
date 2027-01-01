@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EPOCH_MONTH_KEY,
   FIXED_GOAL_XP,
@@ -14,13 +14,12 @@ import {
   formatMonthKeyLabel,
   getHabitEffectiveMissDates,
   getMonthBounds,
-  toDateKey,
-  toMonthKey,
 } from '../../../../shared/dateUtils';
 import {
   getRankTitle,
   useZeqonData,
 } from '../../app/providers/ZeqonContext';
+import { useClock } from '../../hooks/useClock';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
 
 function roundRect(
@@ -42,9 +41,16 @@ function roundRect(
 
 export const MonthlyRecapCard: React.FC = () => {
   const { state, authUser, userTotalXp, userStreak } = useZeqonData();
-  const currentMonthKey = useMemo(() => toMonthKey(), []);
-  const todayKey = useMemo(() => toDateKey(), []);
+  const { todayKey, currentMonthKey } = useClock();
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const prevMonthKeyRef = useRef(currentMonthKey);
+  useEffect(() => {
+    if (prevMonthKeyRef.current !== currentMonthKey) {
+      const prev = prevMonthKeyRef.current;
+      prevMonthKeyRef.current = currentMonthKey;
+      setSelectedMonth((curr) => (curr === prev ? currentMonthKey : curr));
+    }
+  }, [currentMonthKey]);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
 

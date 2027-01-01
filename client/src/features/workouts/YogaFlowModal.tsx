@@ -248,11 +248,11 @@ export const YogaFlowModal: React.FC<{
       title: (flowTitle.trim() || 'Guided Yoga Flow').slice(0, 100),
       category: 'yoga',
       pillar: defaultPillar,
-      dateISO: toDateKey(),
+      dateISO: toDateKey(new Date(startedAt)),
       durationMin: Math.max(1, Math.min(600, Math.round(activeSeconds / 60))),
       intensity: actualIntensity,
       exercises: loggedPoses.slice(0, 40).map((p, idx) => ({
-        id: `flow-${Date.now()}-${idx}`,
+        id: `flow-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
         name: p.name.trim().slice(0, 80) || 'Pose',
         sets: 1,
         amount: Math.max(1, Math.min(2000, Math.round(p.seconds))),

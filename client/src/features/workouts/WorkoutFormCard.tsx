@@ -520,6 +520,7 @@ export const WorkoutFormCard: React.FC<WorkoutFormCardProps> = ({
                   <option value="reps">reps</option>
                   <option value="sec">sec</option>
                   <option value="min">min</option>
+                  <option value="kg">kg</option>
                 </select>
                 <button
                   type="button"

@@ -105,7 +105,7 @@ export interface ExerciseEntry {
   name: string;
   sets: number;
   amount: number;
-  unit: 'reps' | 'sec' | 'min';
+  unit: 'reps' | 'sec' | 'min' | 'kg';
   setEntries?: ExerciseSetEntry[];
   /** Optional superset group label (e.g., 'A', 'B', 'C') */
   supersetGroup?: string;
