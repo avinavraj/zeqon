@@ -71,7 +71,10 @@ app.use(
 // Tighter global body limit; /api/storage/avatar parses up to 4mb only AFTER requireAuth + uploadLimiter
 const defaultJsonParser = express.json({ limit: '512kb' });
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.method === 'POST' && req.path === '/api/storage/avatar') {
+  if (
+    req.method === 'POST' &&
+    req.path.replace(/\/+$/, '') === '/api/storage/avatar'
+  ) {
     next();
     return;
   }
@@ -177,7 +180,9 @@ app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Re
     error:
       safeStatus === 503
         ? 'Service temporarily unavailable.'
-        : 'Internal server error.',
+        : safeStatus >= 400 && safeStatus < 500
+          ? 'Request rejected.'
+          : 'Internal server error.',
   });
 });
 
