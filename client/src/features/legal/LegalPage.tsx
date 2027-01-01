@@ -180,12 +180,15 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                   We may update these Terms from time to time and will revise the
                   effective date above. Continued use after changes take effect
                   constitutes acceptance. For legal or support inquiries, contact{' '}
-                  <span className="text-zeqon-ink font-medium">
-                    [legal@yourdomain.com]
-                  </span>{' '}
+                  <a
+                    href="mailto:avinav.business@gmail.com"
+                    className="text-zeqon-ink font-medium hover:text-zeqon-accent underline underline-offset-2"
+                  >
+                    avinav.business@gmail.com
+                  </a>{' '}
                   (operated by{' '}
                   <span className="text-zeqon-ink font-medium">
-                    [Your Name / Legal Entity]
+                    Avinav Raj
                   </span>
                   ).
                 </p>
@@ -279,8 +282,8 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                   </li>
                   <li>
                     <strong className="text-zeqon-ink">Deletion:</strong> wipe all
-                    workspace records under Settings → Workspace Data, or request full
-                    account deletion by contacting us below.
+                    workspace records or permanently delete your account under
+                    Settings → Workspace Data, or email us below for assistance.
                   </li>
                   <li>
                     <strong className="text-zeqon-ink">Withdraw Consent:</strong>{' '}
@@ -294,9 +297,12 @@ export const LegalPage: React.FC<LegalPageProps> = ({
                   We retain your data for as long as your account remains active or
                   as needed for security, abuse prevention, or legal obligations. For
                   privacy requests, data deletion, or questions, email{' '}
-                  <span className="text-zeqon-ink font-medium">
-                    [privacy@yourdomain.com]
-                  </span>
+                  <a
+                    href="mailto:avinav.business@gmail.com"
+                    className="text-zeqon-ink font-medium hover:text-zeqon-accent underline underline-offset-2"
+                  >
+                    avinav.business@gmail.com
+                  </a>
                   .
                 </p>
               </Section>
@@ -351,8 +357,14 @@ export const LegalPage: React.FC<LegalPageProps> = ({
 
           <div className="pt-4 border-t border-black/[0.06] dark:border-white/[0.06] text-[10.5px] text-zeqon-subtle flex flex-wrap items-center justify-between gap-2">
             <span>
-              Replace bracketed contact placeholders before public commercial launch
-              and review with qualified legal counsel for your jurisdiction.
+              Questions about these policies? Contact{' '}
+              <a
+                href="mailto:avinav.business@gmail.com"
+                className="text-zeqon-muted hover:text-zeqon-accent underline underline-offset-2"
+              >
+                avinav.business@gmail.com
+              </a>
+              .
             </span>
           </div>
         </div>
