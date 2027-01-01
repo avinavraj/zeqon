@@ -12,6 +12,7 @@ import {
   getFixedWorkoutXp,
 } from '../../../../shared/constants';
 import {
+  addDaysToKey,
   dateFromKey,
   getRolling7Days,
   toDateKeyInTimeZone,
@@ -244,10 +245,7 @@ export async function getPublicProfileByHandle(
   const userToday = dateFromKey(todayKey);
   const rolling = getRolling7Days(userToday);
   const weekKeys = new Set(rolling.map((d) => d.key));
-  const windowDays = Math.max(1, weekKeys.size);
-  const heatmapCutoffDate = new Date(userToday);
-  heatmapCutoffDate.setDate(heatmapCutoffDate.getDate() - 370);
-  const heatmapCutoffKey = toDateKeyInTimeZone(heatmapCutoffDate, userSet?.timezone);
+  const heatmapCutoffKey = addDaysToKey(todayKey, -370);
 
   const activityMap = new Map<string, PublicDailyActivity>();
   const groupByHabit = (rows: Array<{ habit_id: string; dt: string }>) => {

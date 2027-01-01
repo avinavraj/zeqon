@@ -448,6 +448,7 @@ export const workspaceApi = {
         summary: {
           habits: number;
           workouts: number;
+          workoutTemplates?: number;
           goals: number;
           benchmarks: number;
           todos: number;
@@ -468,6 +469,7 @@ export const workspaceApi = {
         summary: {
           habits: number;
           workouts: number;
+          workoutTemplates?: number;
           goals: number;
           benchmarks: number;
           todos: number;

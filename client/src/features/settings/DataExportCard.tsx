@@ -11,6 +11,7 @@ interface BackupItem {
   summary: {
     habits: number;
     workouts: number;
+    workoutTemplates?: number;
     goals: number;
     benchmarks: number;
     todos: number;
@@ -284,7 +285,11 @@ export const DataExportCard: React.FC = () => {
                   </span>
                   <p className="text-[10px] text-zeqon-muted tabular-nums">
                     {b.summary.habits} habits • {b.summary.todos} tasks •{' '}
-                    {b.summary.workouts} workouts • {b.summary.goals} goals •{' '}
+                    {b.summary.workouts} workouts
+                    {typeof b.summary.workoutTemplates === 'number'
+                      ? ` • ${b.summary.workoutTemplates} templates`
+                      : ''}{' '}
+                    • {b.summary.goals} goals •{' '}
                     {b.summary.calibrations} check-ins • {b.summary.focusSessions} focus
                   </p>
                 </div>

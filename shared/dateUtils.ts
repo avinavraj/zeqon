@@ -75,6 +75,11 @@ export function tomorrowDateKey(date: Date = new Date()): string {
   );
 }
 
+/** Tomorrow in explicit UTC YYYY-MM-DD (server upper bound independent of host OS timezone) */
+export function utcTomorrowDateKey(date: Date = new Date()): string {
+  return addDaysToKey(toDateKeyInTimeZone(date, 'UTC'), 1);
+}
+
 /** Local YYYY-MM key for current calendar month & year */
 export function toMonthKey(date: Date = new Date()): string {
   return toDateKey(date).slice(0, 7);

@@ -3,7 +3,11 @@ import { serverCache } from '../../lib/cache';
 import { ensureSchema, getPool, query } from '../../lib/db';
 import type { goalPatchSchema, goalSchema } from './goals.schema';
 import { FIXED_GOAL_XP } from '../../../../shared/constants';
-import { assertIdOwnedOrAvailable, resolveMonthKey } from '../../lib/repoHelpers';
+import {
+  assertIdOwnedOrAvailable,
+  getUserTimeZone,
+  resolveMonthKey,
+} from '../../lib/repoHelpers';
 
 export type GoalInput = z.infer<typeof goalSchema>;
 export type GoalPatchInput = z.infer<typeof goalPatchSchema>;
@@ -16,7 +20,8 @@ export async function createGoalEntity(
   if (!(await assertIdOwnedOrAvailable('goals', g.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
-  const monthKey = resolveMonthKey(g.monthKey);
+  const userTz = await getUserTimeZone(uid);
+  const monthKey = resolveMonthKey(g.monthKey, undefined, userTz);
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
@@ -40,9 +45,11 @@ export async function createGoalEntity(
     }
     // New goals start with incomplete milestones server-side to prevent instant XP farming via POST /api/goals
     const initialMilestones = g.milestones.map((m) => ({ ...m, done: false }));
-    await client.query(
+    const insertRes = await client.query<{ id: string }>(
       `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'active', $8)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'active', $8)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [
         g.id,
         uid,
@@ -54,6 +61,15 @@ export async function createGoalEntity(
         monthKey,
       ]
     );
+    if ((insertRes.rowCount ?? 0) === 0) {
+      const owner = await client.query<{ user_id: string }>(
+        'SELECT user_id FROM goals WHERE id = $1 LIMIT 1',
+        [g.id]
+      );
+      await client.query('COMMIT');
+      if (owner.rows[0]?.user_id === uid) return { status: 200 };
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');
     return { status: 201 };

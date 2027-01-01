@@ -887,7 +887,10 @@ export function computePillarScores(opts: {
       pBench.length > 0
         ? pBench.reduce(
             (sum, b) =>
-              sum + Math.min(100, (Math.max(0, b.current) / Math.max(b.target, 1)) * 100),
+              sum +
+              (b.target > 0
+                ? Math.min(100, (Math.max(0, b.current) / Math.max(b.target, 0.001)) * 100)
+                : 0),
             0
           ) / pBench.length
         : habitConsistency;

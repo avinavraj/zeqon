@@ -247,7 +247,6 @@ export async function buildMemberStatsForUsers(
     const userToday = dateFromKey(tKey);
     const rolling = getRolling7Days(userToday);
     const weekKeys = new Set(rolling.map((d) => d.key));
-    const windowDays = Math.max(1, weekKeys.size);
 
     const groupByHabit = (rowsList: Array<{ habit_id: string; dt: string }>) => {
       const map = new Map<string, string[]>();

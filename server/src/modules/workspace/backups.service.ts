@@ -10,16 +10,21 @@ import {
 } from '../../../../shared/constants';
 import {
   computeStreakFromDates,
+  dateFromKey,
   getMonthBounds,
   getRolling7Days,
   monthKeyFromDate,
-  toDateKey,
-  toMonthKey,
-  tomorrowDateKey,
+  safeTimeZone,
+  toDateKeyInTimeZone,
+  toMonthKeyInTimeZone,
+  utcTomorrowDateKey,
 } from '../../../../shared/dateUtils';
 import { serverCache } from '../../lib/cache';
 import { ensureSchema, getPool, query } from '../../lib/db';
-import { isValidIsoDate } from '../../lib/validationHelpers';
+import {
+  isValidIsoDate,
+  MONTH_KEY_REGEX,
+} from '../../lib/validationHelpers';
 import { clampEpochDate } from '../leaderboard/leaderboard.service';
 import type { loadWorkspace } from './workspace.service';
 import {
@@ -334,28 +339,45 @@ async function buildUserBackupPayloadWithClient(
   const urgesByHabit = new Map<string, typeof urgeRes.rows>();
   for (const r of urgeRes.rows) pushToGroupMap(urgesByHabit, r.habit_id, r);
 
-  const today = toDateKey();
-  const rolling7 = getRolling7Days();
   const userRow = uRes.rows[0];
   const setRow = setRes.rows[0];
+  const now = new Date();
+  const today = toDateKeyInTimeZone(now, setRow?.timezone ?? 'UTC');
+  const userToday = dateFromKey(today);
+  const rolling7 = getRolling7Days(userToday);
+
+  // Aggregate protected dates across shared lineage ids so streaks match live workspace
+  const datesByLineage = new Map<string, Set<string>>();
+  for (const h of habRes.rows) {
+    const lin = h.lineage_id || h.id;
+    const set = datesByLineage.get(lin) ?? new Set<string>();
+    for (const dt of logsByHabit.get(h.id) ?? []) set.add(dt);
+    for (const dt of floorsByHabit.get(h.id) ?? []) set.add(dt);
+    for (const dt of shieldsByHabit.get(h.id) ?? []) set.add(dt);
+    datesByLineage.set(lin, set);
+  }
 
   const habits = habRes.rows.map((h) => {
     const completedDates = Array.from(new Set(logsByHabit.get(h.id) ?? [])).sort();
-    const missedDates = Array.from(new Set(missesByHabit.get(h.id) ?? [])).sort();
     const floorDates = Array.from(new Set(floorsByHabit.get(h.id) ?? [])).sort();
     const shieldDates = Array.from(new Set(shieldsByHabit.get(h.id) ?? [])).sort();
     const doneSet = new Set(completedDates);
     const activeSet = new Set([...completedDates, ...floorDates, ...shieldDates]);
+    const missedDates = Array.from(new Set(missesByHabit.get(h.id) ?? []))
+      .filter((d) => !activeSet.has(d))
+      .sort();
+    const lineageId = h.lineage_id || h.id;
+    const lineageDates = Array.from(datesByLineage.get(lineageId) ?? activeSet);
     return {
       id: h.id,
       title: h.title,
       pillar: h.pillar,
       xp: FIXED_HABIT_XP,
       targetDaysPerWeek: h.target_days_per_week,
-      cue: h.cue || '',
+      cue: h.cue || undefined,
       createdAt: h.created_dt,
       monthKey: h.month_key,
-      lineageId: h.lineage_id || h.id,
+      lineageId,
       habitType: (h.habit_type === 'break' ? 'break' : 'build') as 'build' | 'break',
       floorVersion: h.floor_version || undefined,
       phase: (h.phase === 'morning' || h.phase === 'work' || h.phase === 'evening'
@@ -370,14 +392,16 @@ async function buildUserBackupPayloadWithClient(
       completedToday: doneSet.has(today),
       floorToday: floorDates.includes(today),
       shieldToday: shieldDates.includes(today),
-      streak: computeStreakFromDates(Array.from(activeSet), new Date()),
-      history7d: rolling7.map((d) => doneSet.has(d.key)),
+      missedToday: missedDates.includes(today),
+      streak: computeStreakFromDates(lineageDates, userToday),
+      history7d: rolling7.map((d) => activeSet.has(d.key)),
       completedDates,
       missedDates,
       floorDates,
       shieldDates,
       triggers: (triggersByHabit.get(h.id) ?? []).map((t) => ({
         id: t.id,
+        habitId: t.habit_id,
         dateKey: t.date_key,
         mood: t.mood,
         cueNote: t.cue_note || undefined,
@@ -385,6 +409,7 @@ async function buildUserBackupPayloadWithClient(
       })),
       urgeSurfs: (urgesByHabit.get(h.id) ?? []).map((u) => ({
         id: u.id,
+        habitId: u.habit_id,
         durationSec: u.duration_sec,
         dateKey: u.date_key,
         xpEarned: u.xp_earned,
@@ -443,9 +468,14 @@ async function buildUserBackupPayloadWithClient(
           setRow?.primary_practice === 'calisthenics' || setRow?.primary_practice === 'yoga'
             ? setRow.primary_practice
             : 'both',
-        activePillars: Array.isArray(setRow?.active_pillars)
-          ? setRow.active_pillars
-          : [...DEFAULT_ACTIVE_PILLARS],
+        activePillars:
+          Array.isArray(setRow?.active_pillars) && setRow.active_pillars.length > 0
+            ? setRow.active_pillars
+            : setRow?.pillar_configs &&
+                typeof setRow.pillar_configs === 'object' &&
+                Object.keys(setRow.pillar_configs).length > 0
+              ? Object.keys(setRow.pillar_configs)
+              : [...DEFAULT_ACTIVE_PILLARS],
         pillarConfigs:
           setRow?.pillar_configs && typeof setRow.pillar_configs === 'object'
             ? setRow.pillar_configs
@@ -453,7 +483,7 @@ async function buildUserBackupPayloadWithClient(
         nudgeNotifications: setRow?.nudge_notifications ?? true,
         compactSidebar: setRow?.compact_sidebar ?? false,
         timezone: setRow?.timezone || undefined,
-        bio: setRow?.bio || undefined,
+        bio: setRow?.bio ?? undefined,
         socialLinks: Array.isArray(setRow?.social_links) ? setRow.social_links : [],
       } as UserBackupPayload['data']['settings'],
       habits: habits as UserBackupPayload['data']['habits'],
@@ -714,9 +744,26 @@ export async function restoreUserBackup(
   const calibrations = Array.isArray(data.calibrations) ? data.calibrations : [];
   const focusSessions = Array.isArray(data.focusSessions) ? data.focusSessions : [];
 
-  const maxDate = tomorrowDateKey();
-  const defaultCreated = toDateKey();
-  const currentMonth = toMonthKey();
+  const s = data.settings;
+  const restoredTz =
+    s && isPlainObject(s) && typeof s.timezone === 'string'
+      ? safeTimeZone(s.timezone)
+      : null;
+  const now = new Date();
+  const maxDate = utcTomorrowDateKey(now);
+  const defaultCreated = toDateKeyInTimeZone(now, restoredTz ?? 'UTC');
+  const currentMonth = toMonthKeyInTimeZone(now, restoredTz ?? 'UTC');
+  const toSafeMonth = (raw: unknown, fallback = currentMonth): string => {
+    if (typeof raw !== 'string' || !MONTH_KEY_REGEX.test(raw)) return fallback;
+    return raw < EPOCH_MONTH_KEY ? EPOCH_MONTH_KEY : raw;
+  };
+  const toSafeTimestamp = (raw: unknown): string | null => {
+    if (typeof raw !== 'string') return null;
+    const ms = Date.parse(raw);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  };
+  const isStringId = (id: unknown): id is string =>
+    typeof id === 'string' && id.length > 0;
 
   const client = await getPool().connect();
   try {
@@ -725,21 +772,21 @@ export async function restoreUserBackup(
 
     // Pre-flight cross-tenant ID collision check BEFORE creating pre-restore or deleting any rows
     const triggerIds = habits.flatMap((h) =>
-      Array.isArray(h?.triggers) ? h.triggers.map((t) => t?.id).filter(Boolean) : []
+      Array.isArray(h?.triggers) ? h.triggers.map((t) => t?.id).filter(isStringId) : []
     );
     const urgeIds = habits.flatMap((h) =>
-      Array.isArray(h?.urgeSurfs) ? h.urgeSurfs.map((u) => u?.id).filter(Boolean) : []
+      Array.isArray(h?.urgeSurfs) ? h.urgeSurfs.map((u) => u?.id).filter(isStringId) : []
     );
     const idGroups: Array<{ table: string; ids: string[] }> = [
-      { table: 'habits', ids: habits.map((h) => h?.id).filter(Boolean) },
-      { table: 'habit_triggers', ids: triggerIds as string[] },
-      { table: 'urge_surfs', ids: urgeIds as string[] },
-      { table: 'workouts', ids: workouts.map((w) => w?.id).filter(Boolean) },
-      { table: 'workout_templates', ids: workoutTemplates.map((t) => t?.id).filter(Boolean) },
-      { table: 'goals', ids: goals.map((g) => g?.id).filter(Boolean) },
-      { table: 'benchmarks', ids: benchmarks.map((b) => b?.id).filter(Boolean) },
-      { table: 'todos', ids: todos.map((t) => t?.id).filter(Boolean) },
-      { table: 'focus_sessions', ids: focusSessions.map((f) => f?.id).filter(Boolean) },
+      { table: 'habits', ids: habits.map((h) => h?.id).filter(isStringId) },
+      { table: 'habit_triggers', ids: triggerIds },
+      { table: 'urge_surfs', ids: urgeIds },
+      { table: 'workouts', ids: workouts.map((w) => w?.id).filter(isStringId) },
+      { table: 'workout_templates', ids: workoutTemplates.map((t) => t?.id).filter(isStringId) },
+      { table: 'goals', ids: goals.map((g) => g?.id).filter(isStringId) },
+      { table: 'benchmarks', ids: benchmarks.map((b) => b?.id).filter(isStringId) },
+      { table: 'todos', ids: todos.map((t) => t?.id).filter(isStringId) },
+      { table: 'focus_sessions', ids: focusSessions.map((f) => f?.id).filter(isStringId) },
     ];
     for (const grp of idGroups) {
       if (grp.ids.length === 0) continue;
@@ -763,8 +810,49 @@ export async function restoreUserBackup(
       keepBackupId: backupId,
     });
 
-    const s = data.settings;
     if (s && isPlainObject(s)) {
+      const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+      const safePillarConfigs: Record<string, unknown> = {};
+      if (isPlainObject(s.pillarConfigs)) {
+        for (const [k, v] of Object.entries(s.pillarConfigs)) {
+          if (RESERVED_KEYS.has(k) || !isPlainObject(v)) continue;
+          safePillarConfigs[k] = v;
+        }
+      }
+      const configKeys = Object.keys(safePillarConfigs);
+      const rawActive = Array.isArray(s.activePillars)
+        ? s.activePillars.filter(
+            (p): p is string =>
+              typeof p === 'string' &&
+              p.length > 0 &&
+              !RESERVED_KEYS.has(p) &&
+              (configKeys.length === 0 || Object.prototype.hasOwnProperty.call(safePillarConfigs, p))
+          )
+        : [];
+      const safeActivePillars =
+        rawActive.length > 0
+          ? rawActive
+          : configKeys.length > 0
+            ? configKeys
+            : [...DEFAULT_ACTIVE_PILLARS];
+      const safeSocialLinks = Array.isArray(s.socialLinks)
+        ? s.socialLinks
+            .filter((l): l is { label: string; url: string } => {
+              if (!isPlainObject(l)) return false;
+              if (typeof l.label !== 'string' || typeof l.url !== 'string') return false;
+              try {
+                const parsed = new URL(l.url);
+                return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+              } catch {
+                return false;
+              }
+            })
+            .slice(0, 6)
+            .map((l) => ({
+              label: l.label.trim().slice(0, 24) || 'Link',
+              url: l.url.trim().slice(0, 300),
+            }))
+        : [];
       await client.query(
         `INSERT INTO user_settings (
            user_id, theme, daily_xp_target, primary_practice,
@@ -792,13 +880,13 @@ export async function restoreUserBackup(
           s.primaryPractice === 'calisthenics' || s.primaryPractice === 'yoga'
             ? s.primaryPractice
             : 'both',
-          JSON.stringify(Array.isArray(s.activePillars) ? s.activePillars : []),
-          JSON.stringify(isPlainObject(s.pillarConfigs) ? s.pillarConfigs : {}),
+          JSON.stringify(safeActivePillars),
+          JSON.stringify(safePillarConfigs),
           typeof s.nudgeNotifications === 'boolean' ? s.nudgeNotifications : true,
           typeof s.compactSidebar === 'boolean' ? s.compactSidebar : false,
-          typeof s.timezone === 'string' && s.timezone ? s.timezone : null,
+          restoredTz,
           typeof s.bio === 'string' ? s.bio.slice(0, 400) : null,
-          JSON.stringify(Array.isArray(s.socialLinks) ? s.socialLinks : []),
+          JSON.stringify(safeSocialLinks),
         ]
       );
     }
@@ -831,11 +919,14 @@ export async function restoreUserBackup(
       };
     };
 
+    const validGoalIds = new Set(goals.map((g) => g?.id).filter(isStringId));
+    const validHabitIds = new Set(habits.map((h) => h?.id).filter(isStringId));
+    const validTodoIds = new Set(todos.map((t) => t?.id).filter(isStringId));
+
     for (let idx = 0; idx < habits.length; idx++) {
       const h = habits[idx];
-      if (!h?.id || typeof h.title !== 'string') continue;
-      const monthKey =
-        h.monthKey && h.monthKey >= EPOCH_MONTH_KEY ? h.monthKey : currentMonth;
+      if (!isStringId(h?.id) || typeof h.title !== 'string') continue;
+      const monthKey = toSafeMonth(h.monthKey);
       const bounds = getMonthBounds(monthKey);
       const createdDate = isSafeRestoreDate(h.createdAt, maxDate)
         ? h.createdAt
@@ -844,6 +935,18 @@ export async function restoreUserBackup(
             monthKey === currentMonth ? defaultCreated : bounds.start,
             maxDate
           );
+      const safeTargetDays = Math.max(
+        1,
+        Math.min(7, Math.round(Number(h.targetDaysPerWeek) || 6))
+      );
+      const safeAnchorId =
+        isStringId(h.anchorHabitId) &&
+        h.anchorHabitId !== h.id &&
+        validHabitIds.has(h.anchorHabitId)
+          ? h.anchorHabitId
+          : null;
+      const safeGoalId =
+        isStringId(h.goalId) && validGoalIds.has(h.goalId) ? h.goalId : null;
       const ins = await client.query(
         `INSERT INTO habits (
            id, user_id, title, pillar, xp, target_days_per_week, cue,
@@ -855,9 +958,9 @@ export async function restoreUserBackup(
           h.id,
           uid,
           h.title,
-          h.pillar,
+          typeof h.pillar === 'string' && h.pillar ? h.pillar : 'physical',
           FIXED_HABIT_XP,
-          h.targetDaysPerWeek ?? 6,
+          safeTargetDays,
           h.cue || null,
           idx,
           createdDate,
@@ -868,8 +971,8 @@ export async function restoreUserBackup(
           h.phase === 'morning' || h.phase === 'work' || h.phase === 'evening'
             ? h.phase
             : 'anytime',
-          h.anchorHabitId || null,
-          h.goalId || null,
+          safeAnchorId,
+          safeGoalId,
           h.linkedWorkoutCategory === 'calisthenics' || h.linkedWorkoutCategory === 'yoga'
             ? h.linkedWorkoutCategory
             : null,
@@ -877,8 +980,10 @@ export async function restoreUserBackup(
       );
       if ((ins.rowCount ?? 0) === 0) return await conflictRollback('habits');
 
+      const protectedDates = new Set<string>();
       for (const dt of new Set(h.completedDates ?? [])) {
         if (!isSafeRestoreDate(dt, maxDate)) continue;
+        protectedDates.add(dt);
         await client.query(
           `INSERT INTO habit_logs (habit_id, user_id, completed_date)
            VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
@@ -886,7 +991,8 @@ export async function restoreUserBackup(
         );
       }
       for (const dt of new Set(h.floorDates ?? [])) {
-        if (!isSafeRestoreDate(dt, maxDate)) continue;
+        if (!isSafeRestoreDate(dt, maxDate) || protectedDates.has(dt)) continue;
+        protectedDates.add(dt);
         await client.query(
           `INSERT INTO habit_floor_logs (habit_id, user_id, completed_date)
            VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
@@ -894,7 +1000,8 @@ export async function restoreUserBackup(
         );
       }
       for (const dt of new Set(h.shieldDates ?? [])) {
-        if (!isSafeRestoreDate(dt, maxDate)) continue;
+        if (!isSafeRestoreDate(dt, maxDate) || protectedDates.has(dt)) continue;
+        protectedDates.add(dt);
         await client.query(
           `INSERT INTO habit_shield_logs (habit_id, user_id, shield_date)
            VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
@@ -902,7 +1009,7 @@ export async function restoreUserBackup(
         );
       }
       for (const dt of new Set(h.missedDates ?? [])) {
-        if (!isSafeRestoreDate(dt, maxDate)) continue;
+        if (!isSafeRestoreDate(dt, maxDate) || protectedDates.has(dt)) continue;
         await client.query(
           `INSERT INTO habit_misses (habit_id, user_id, missed_date)
            VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
@@ -910,20 +1017,34 @@ export async function restoreUserBackup(
         );
       }
       for (const tr of h.triggers ?? []) {
-        if (!tr?.id || !isSafeRestoreDate(tr.dateKey, maxDate)) continue;
+        if (!isStringId(tr?.id) || !isSafeRestoreDate(tr.dateKey, maxDate)) continue;
+        const trCreated = toSafeTimestamp((tr as { createdAt?: unknown }).createdAt);
         const trIns = await client.query(
-          `INSERT INTO habit_triggers (id, habit_id, user_id, date_key, mood, cue_note)
-           VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
-          [tr.id, h.id, uid, tr.dateKey, tr.mood, tr.cueNote || null]
+          `INSERT INTO habit_triggers (id, habit_id, user_id, date_key, mood, cue_note, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::timestamptz, NOW())) ON CONFLICT (id) DO NOTHING`,
+          [
+            tr.id,
+            h.id,
+            uid,
+            tr.dateKey,
+            typeof tr.mood === 'string' && tr.mood ? tr.mood : 'urge',
+            tr.cueNote || null,
+            trCreated,
+          ]
         );
         if ((trIns.rowCount ?? 0) === 0) return await conflictRollback('habit_triggers');
       }
       for (const u of h.urgeSurfs ?? []) {
-        if (!u?.id || !isSafeRestoreDate(u.dateKey, maxDate)) continue;
+        if (!isStringId(u?.id) || !isSafeRestoreDate(u.dateKey, maxDate)) continue;
+        const uDuration = Math.max(
+          10,
+          Math.min(1800, Math.round(Number(u.durationSec) || 60))
+        );
+        const uCreated = toSafeTimestamp((u as { createdAt?: unknown }).createdAt);
         const uIns = await client.query(
-          `INSERT INTO urge_surfs (id, habit_id, user_id, duration_sec, date_key, xp_earned)
-           VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
-          [u.id, h.id, uid, u.durationSec || 60, u.dateKey, FIXED_URGE_SURF_XP]
+          `INSERT INTO urge_surfs (id, habit_id, user_id, duration_sec, date_key, xp_earned, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::timestamptz, NOW())) ON CONFLICT (id) DO NOTHING`,
+          [u.id, h.id, uid, uDuration, u.dateKey, FIXED_URGE_SURF_XP, uCreated]
         );
         if ((uIns.rowCount ?? 0) === 0) return await conflictRollback('urge_surfs');
       }
@@ -965,7 +1086,11 @@ export async function restoreUserBackup(
           tpl.category === 'yoga' ? 'yoga' : 'calisthenics',
           tpl.pillar || 'physical',
           Math.max(1, Math.min(600, Math.round(Number(tpl.durationMin) || 35))),
-          tpl.intensity === 'max' || tpl.intensity === 'high' ? tpl.intensity : 'moderate',
+          tpl.intensity === 'max' || (tpl.intensity as string) === 'peak'
+            ? 'max'
+            : tpl.intensity === 'high'
+              ? 'high'
+              : 'moderate',
           JSON.stringify(Array.isArray(tpl.exercises) ? tpl.exercises : []),
           tpl.notes || null,
         ]
@@ -992,14 +1117,18 @@ export async function restoreUserBackup(
           FIXED_GOAL_XP,
           JSON.stringify(ms),
           done ? 'completed' : 'active',
-          g.monthKey && g.monthKey >= EPOCH_MONTH_KEY ? g.monthKey : currentMonth,
+          toSafeMonth(g.monthKey),
         ]
       );
       if ((ins.rowCount ?? 0) === 0) return await conflictRollback('goals');
     }
 
     for (const b of benchmarks) {
-      if (!b?.id) continue;
+      if (!isStringId(b?.id)) continue;
+      const safeCurrent = Math.max(0, Number(b.current) || 0);
+      const safeTarget = Math.max(0.001, Number(b.target) || 10);
+      const safeGoalId =
+        isStringId(b.goalId) && validGoalIds.has(b.goalId) ? b.goalId : null;
       const ins = await client.query(
         `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key, goal_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -1007,14 +1136,14 @@ export async function restoreUserBackup(
         [
           b.id,
           uid,
-          b.pillar,
-          b.metric,
-          b.unit,
-          b.current,
-          b.target,
+          typeof b.pillar === 'string' && b.pillar ? b.pillar : 'physical',
+          typeof b.metric === 'string' && b.metric ? b.metric : 'Target',
+          typeof b.unit === 'string' && b.unit ? b.unit : 'pts',
+          safeCurrent,
+          safeTarget,
           b.actionStep ?? '',
-          b.monthKey && b.monthKey >= EPOCH_MONTH_KEY ? b.monthKey : currentMonth,
-          b.goalId || null,
+          toSafeMonth(b.monthKey),
+          safeGoalId,
         ]
       );
       if ((ins.rowCount ?? 0) === 0) return await conflictRollback('benchmarks');
@@ -1022,12 +1151,26 @@ export async function restoreUserBackup(
 
     for (let idx = 0; idx < todos.length; idx++) {
       const t = todos[idx];
-      if (!t?.id) continue;
-      const isUnscoped = t.horizon === 'yearly' || t.horizon === 'lifetime';
+      if (!isStringId(t?.id)) continue;
+      const safeHorizon =
+        t.horizon === 'daily' ||
+        t.horizon === 'weekly' ||
+        t.horizon === 'monthly' ||
+        t.horizon === 'yearly' ||
+        t.horizon === 'lifetime'
+          ? t.horizon
+          : 'daily';
+      const safePriority =
+        t.priority === 'low' || t.priority === 'medium' || t.priority === 'high'
+          ? t.priority
+          : 'medium';
+      const isUnscoped = safeHorizon === 'yearly' || safeHorizon === 'lifetime';
       const dueDate = t.dueDate && isValidIsoDate(t.dueDate) ? t.dueDate : null;
       const monthKey = isUnscoped
         ? null
-        : t.monthKey || (dueDate ? monthKeyFromDate(dueDate) : currentMonth);
+        : toSafeMonth(t.monthKey, dueDate ? monthKeyFromDate(dueDate) : currentMonth);
+      const safeGoalId =
+        isStringId(t.goalId) && validGoalIds.has(t.goalId) ? t.goalId : null;
       const ins = await client.query(
         `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, goal_id, sort_order)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
@@ -1035,16 +1178,16 @@ export async function restoreUserBackup(
         [
           t.id,
           uid,
-          t.title,
-          t.horizon,
-          t.pillar,
-          t.priority,
+          typeof t.title === 'string' && t.title ? t.title : 'Task',
+          safeHorizon,
+          typeof t.pillar === 'string' && t.pillar ? t.pillar : 'productivity',
+          safePriority,
           Boolean(t.done),
           dueDate,
           t.scheduledTime || null,
           t.notes || null,
           monthKey,
-          t.goalId || null,
+          safeGoalId,
           idx,
         ]
       );
@@ -1053,11 +1196,28 @@ export async function restoreUserBackup(
 
     for (const c of calibrations) {
       if (!isSafeRestoreDate(c?.dateKey, maxDate)) continue;
+      const safeNonNeg =
+        isStringId(c.nonNegotiableTodoId) && validTodoIds.has(c.nonNegotiableTodoId)
+          ? c.nonNegotiableTodoId
+          : null;
+      const safeEnergy =
+        typeof c.eveningEnergy === 'number' && Number.isFinite(c.eveningEnergy)
+          ? Math.max(1, Math.min(5, Math.round(c.eveningEnergy)))
+          : null;
+      const safeMood =
+        typeof c.eveningMood === 'number' && Number.isFinite(c.eveningMood)
+          ? Math.max(1, Math.min(5, Math.round(c.eveningMood)))
+          : null;
+      const safeSleep =
+        typeof c.sleepHours === 'number' && Number.isFinite(c.sleepHours)
+          ? Math.max(0, Math.min(24, Number(c.sleepHours)))
+          : null;
+      const safeUpdatedAt = toSafeTimestamp(c.updatedAt);
       await client.query(
         `INSERT INTO daily_calibrations (
            user_id, date_key, morning_intention, non_negotiable_todo_id,
            evening_energy, evening_mood, evening_reflection, sleep_hours, updated_at
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::timestamptz, NOW()))
          ON CONFLICT (user_id, date_key) DO UPDATE SET
            morning_intention = EXCLUDED.morning_intention,
            non_negotiable_todo_id = EXCLUDED.non_negotiable_todo_id,
@@ -1065,39 +1225,56 @@ export async function restoreUserBackup(
            evening_mood = EXCLUDED.evening_mood,
            evening_reflection = EXCLUDED.evening_reflection,
            sleep_hours = EXCLUDED.sleep_hours,
-           updated_at = NOW()`,
+           updated_at = EXCLUDED.updated_at`,
         [
           uid,
           c.dateKey,
           c.morningIntention || null,
-          c.nonNegotiableTodoId || null,
-          c.eveningEnergy ?? null,
-          c.eveningMood ?? null,
+          safeNonNeg,
+          safeEnergy,
+          safeMood,
           c.eveningReflection || null,
-          c.sleepHours ?? null,
+          safeSleep,
+          safeUpdatedAt,
         ]
       );
     }
 
     for (const f of focusSessions) {
-      if (!f?.id || !isSafeRestoreDate(f.dateKey, maxDate)) continue;
+      if (!isStringId(f?.id) || !isSafeRestoreDate(f.dateKey, maxDate)) continue;
+      const safeMode =
+        f.mode === 'deep' || f.mode === 'custom' ? f.mode : 'pomodoro';
+      const safeDuration = Math.max(
+        1,
+        Math.min(180, Math.round(Number(f.durationMin) || 25))
+      );
+      const safeTodoId =
+        isStringId(f.linkedTodoId) && validTodoIds.has(f.linkedTodoId)
+          ? f.linkedTodoId
+          : null;
+      const safeHabitId =
+        isStringId(f.linkedHabitId) && validHabitIds.has(f.linkedHabitId)
+          ? f.linkedHabitId
+          : null;
+      const safeCompletedAt = toSafeTimestamp(f.completedAt);
       const ins = await client.query(
         `INSERT INTO focus_sessions (
            id, user_id, title, mode, duration_min, linked_todo_id, linked_habit_id,
-           pillar, date_key, xp_earned
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           pillar, date_key, xp_earned, completed_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11::timestamptz, NOW()))
          ON CONFLICT (id) DO NOTHING`,
         [
           f.id,
           uid,
-          f.title,
-          f.mode || 'pomodoro',
-          f.durationMin || 25,
-          f.linkedTodoId || null,
-          f.linkedHabitId || null,
-          f.pillar || 'productivity',
+          typeof f.title === 'string' && f.title ? f.title : 'Focus Block',
+          safeMode,
+          safeDuration,
+          safeTodoId,
+          safeHabitId,
+          typeof f.pillar === 'string' && f.pillar ? f.pillar : 'productivity',
           f.dateKey,
-          getFixedFocusXp(f.durationMin),
+          getFixedFocusXp(safeDuration),
+          safeCompletedAt,
         ]
       );
       if ((ins.rowCount ?? 0) === 0) return await conflictRollback('focus_sessions');

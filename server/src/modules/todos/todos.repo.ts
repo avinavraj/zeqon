@@ -1,7 +1,12 @@
 import type { z } from 'zod';
 import { ensureSchema, getPool, query } from '../../lib/db';
 import type { todoPatchSchema, todoSchema } from './todos.schema';
-import { assertIdOwnedOrAvailable, resolveMonthKey } from '../../lib/repoHelpers';
+import {
+  assertIdOwnedOrAvailable,
+  getUserTimeZone,
+  isEntityOwnedByUser,
+  resolveMonthKey,
+} from '../../lib/repoHelpers';
 
 export type TodoInput = z.infer<typeof todoSchema>;
 export type TodoPatchInput = z.infer<typeof todoPatchSchema>;
@@ -9,19 +14,23 @@ export type TodoPatchInput = z.infer<typeof todoPatchSchema>;
 export async function createTodoEntity(
   uid: string,
   todo: TodoInput
-): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 400 | 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('todos', todo.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
+  if (todo.goalId && !(await isEntityOwnedByUser('goals', todo.goalId, uid))) {
+    return { status: 400, error: 'Referenced goal not found.' };
+  }
 
+  const userTz = await getUserTimeZone(uid);
   const resolvedMonthKey =
     todo.horizon === 'daily'
       ? todo.dueDate
-        ? resolveMonthKey(todo.monthKey, todo.dueDate)
-        : resolveMonthKey(todo.monthKey)
+        ? resolveMonthKey(todo.monthKey, todo.dueDate, userTz)
+        : resolveMonthKey(todo.monthKey, undefined, userTz)
       : todo.horizon === 'weekly' || todo.horizon === 'monthly'
-        ? resolveMonthKey(todo.monthKey, todo.dueDate)
+        ? resolveMonthKey(todo.monthKey, todo.dueDate, userTz)
         : null;
 
   const insertRes = await query<{ id: string }>(
@@ -64,7 +73,7 @@ export async function patchTodoEntity(
   uid: string,
   id: string,
   patch: TodoPatchInput
-): Promise<{ status: 200 } | { status: 404; error: string }> {
+): Promise<{ status: 200 } | { status: 400 | 404; error: string }> {
   await ensureSchema();
   const existing = await query<{
     title: string;
@@ -107,15 +116,19 @@ export async function patchTodoEntity(
         ? null
         : patch.notes;
   const isUnscoped = nextHorizon === 'yearly' || nextHorizon === 'lifetime';
+  const userTz =
+    !isUnscoped && !nextDue && (patch.monthKey === null || patch.monthKey === '')
+      ? await getUserTimeZone(uid)
+      : null;
   const nextMonthKey = isUnscoped
     ? null
     : patch.monthKey === undefined
       ? nextDue
-        ? resolveMonthKey(row.month_key, nextDue)
+        ? resolveMonthKey(row.month_key, nextDue, userTz)
         : row.month_key
       : patch.monthKey === null || patch.monthKey === ''
-        ? resolveMonthKey(null, nextDue)
-        : resolveMonthKey(patch.monthKey, nextDue);
+        ? resolveMonthKey(null, nextDue, userTz)
+        : resolveMonthKey(patch.monthKey, nextDue, userTz);
 
   const nextGoalId =
     patch.goalId === undefined
@@ -123,6 +136,12 @@ export async function patchTodoEntity(
       : patch.goalId === null || patch.goalId === ''
         ? null
         : patch.goalId;
+
+  if (patch.goalId !== undefined && nextGoalId) {
+    if (!(await isEntityOwnedByUser('goals', nextGoalId, uid))) {
+      return { status: 400, error: 'Referenced goal not found.' };
+    }
+  }
 
   await query(
     `UPDATE todos

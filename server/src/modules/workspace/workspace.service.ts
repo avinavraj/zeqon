@@ -11,13 +11,15 @@ import {
 } from '../../../../shared/constants';
 import {
   computeStreakFromDates,
+  dateFromKey,
   getMonthBounds,
   getRolling7Days,
   monthKeyFromDate,
-  toDateKey,
-  toMonthKey,
-  tomorrowDateKey,
+  toDateKeyInTimeZone,
+  toMonthKeyInTimeZone,
+  utcTomorrowDateKey,
 } from '../../../../shared/dateUtils';
+import { getUserTimeZone, normalizeHandle } from '../../lib/repoHelpers';
 import { clampEpochDate } from '../leaderboard/leaderboard.service';
 import { buildSquadFriends } from '../squad/squad.service';
 import {
@@ -309,8 +311,10 @@ export async function loadWorkspace(uid: string) {
     });
   }
 
-  const r7 = getRolling7Days();
-  const tKey = toDateKey();
+  const now = new Date();
+  const tKey = toDateKeyInTimeZone(now, setRow?.timezone ?? 'UTC');
+  const userToday = dateFromKey(tKey);
+  const r7 = getRolling7Days(userToday);
 
   // Aggregate protected dates across shared lineage ids so streaks remain unbroken across Dec 31 -> Jan 1
   const datesByLineage = new Map<string, Set<string>>();
@@ -370,7 +374,7 @@ export async function loadWorkspace(uid: string) {
       shieldToday: shieldDates.includes(tKey),
       missedToday: missedDates.includes(tKey),
       history7d: r7.map((d) => protectedSet.has(d.key)),
-      streak: computeStreakFromDates(lineageDates),
+      streak: computeStreakFromDates(lineageDates, userToday),
     };
   });
 
@@ -481,10 +485,7 @@ export async function saveWorkspace(
     const s = state.settings;
     if (s?.displayName || s?.handle) {
       const normalizedHandle = s.handle
-        ? (() => {
-            const cleaned = s.handle.trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_]/g, '').slice(0, 32);
-            return cleaned ? `@${cleaned}` : fallbackUser.handle;
-          })()
+        ? normalizeHandle(s.handle)
         : fallbackUser.handle;
       try {
         await client.query(
@@ -530,9 +531,9 @@ export async function saveWorkspace(
            pillar_configs = EXCLUDED.pillar_configs,
            nudge_notifications = EXCLUDED.nudge_notifications,
            compact_sidebar = EXCLUDED.compact_sidebar,
-           timezone = COALESCE(EXCLUDED.timezone, user_settings.timezone),
-           bio = COALESCE(EXCLUDED.bio, user_settings.bio),
-           social_links = CASE WHEN EXCLUDED.social_links = '[]'::jsonb THEN user_settings.social_links ELSE EXCLUDED.social_links END,
+           timezone = CASE WHEN $12::boolean THEN EXCLUDED.timezone ELSE user_settings.timezone END,
+           bio = CASE WHEN $13::boolean THEN EXCLUDED.bio ELSE user_settings.bio END,
+           social_links = CASE WHEN $14::boolean THEN EXCLUDED.social_links ELSE user_settings.social_links END,
            updated_at = NOW()`,
         [
           uid,
@@ -546,6 +547,9 @@ export async function saveWorkspace(
           s.timezone ?? null,
           s.bio ?? null,
           JSON.stringify(s.socialLinks ?? []),
+          s.timezone !== undefined,
+          s.bio !== undefined,
+          s.socialLinks !== undefined,
         ]
       );
     }
@@ -571,8 +575,11 @@ export async function saveWorkspace(
       existingHabitsRes.rows.map((r) => [r.id, r])
     );
 
-    const defaultCreated = toDateKey();
-    const maxDate = tomorrowDateKey();
+    const effectiveTz = s?.timezone ?? (await getUserTimeZone(uid, client));
+    const saveNow = new Date();
+    const defaultCreated = toDateKeyInTimeZone(saveNow, effectiveTz ?? 'UTC');
+    const currentMonth = toMonthKeyInTimeZone(saveNow, effectiveTz ?? 'UTC');
+    const maxDate = utcTomorrowDateKey(saveNow);
 
     for (const table of [
       'habit_misses',
@@ -600,7 +607,6 @@ export async function saveWorkspace(
     );
 
     if (state.habits.length > 0) {
-      const currentMonth = toMonthKey();
       const habitMonthKeys = state.habits.map((h) => {
         const existingMeta = existingHabitMeta.get(h.id);
         const mk = existingMeta?.month_key || h.monthKey || currentMonth;
@@ -772,7 +778,6 @@ export async function saveWorkspace(
     }
 
     if (state.goals.length > 0) {
-      const currentMonth = toMonthKey();
       await client.query(
         `INSERT INTO goals (id, user_id, title, pillar, target_date, xp_reward, milestones, status, month_key)
          SELECT t.id, $2, t.title, t.pillar, t.target_date, t.xp_reward, t.milestones, t.status, t.month_key
@@ -807,7 +812,6 @@ export async function saveWorkspace(
     }
 
     if (state.benchmarks.length > 0) {
-      const currentMonth = toMonthKey();
       await client.query(
         `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key, goal_id)
          SELECT t.id, $2, t.pillar, t.metric, t.unit, t.current_value, t.target_value, t.action_step, t.month_key, t.goal_id
@@ -840,7 +844,6 @@ export async function saveWorkspace(
     }
 
     if (state.todos.length > 0) {
-      const currentMonth = toMonthKey();
       await client.query(
         `INSERT INTO todos (id, user_id, title, horizon, pillar, priority, done, due_date, scheduled_time, notes, month_key, goal_id, sort_order)
          SELECT t.id, $2, t.title, t.horizon, t.pillar, t.priority, t.done, t.due_date, t.scheduled_time, t.notes, t.month_key, t.goal_id, t.sort_order
@@ -894,7 +897,8 @@ export async function saveWorkspace(
 
 export async function resetUserProgressKeepHabits(uid: string): Promise<void> {
   const client = await getPool().connect();
-  const today = toDateKey();
+  const userTz = await getUserTimeZone(uid, client);
+  const today = toDateKeyInTimeZone(new Date(), userTz ?? 'UTC');
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);

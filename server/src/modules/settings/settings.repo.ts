@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { serverCache } from '../../lib/cache';
-import { ensureSchema, getPool, query } from '../../lib/db';
+import { ensureSchema, getPool } from '../../lib/db';
 import type {
   deletePillarSchema,
   settingsPatchSchema,

@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 import type { PoolClient } from 'pg';
+import {
+  addDaysToKey,
+  dateFromKey,
+  toDateKeyInTimeZone,
+} from '../../../../shared/dateUtils';
 import { serverCache } from '../../lib/cache';
 import { getPool, query } from '../../lib/db';
+import { getUserTimeZone } from '../../lib/repoHelpers';
 import { getFixedWorkoutXp } from '../../../../shared/constants';
 import {
   buildMemberStatsForUsers,
@@ -335,15 +341,12 @@ export async function rotateSquadInviteCode(userId: string) {
   return { status: 200 as const, data: squadData };
 }
 
-function currentWeekStartKey(): string {
-  const now = new Date();
-  const day = now.getDay(); // 0=Sun
+function currentWeekStartKey(timeZone?: string | null): string {
+  const todayKey = toDateKeyInTimeZone(new Date(), timeZone ?? 'UTC');
+  const dt = dateFromKey(todayKey);
+  const day = dt.getDay(); // 0=Sun
   const diff = day === 0 ? -6 : 1 - day;
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff);
-  const y = monday.getFullYear();
-  const m = String(monday.getMonth() + 1).padStart(2, '0');
-  const d = String(monday.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return addDaysToKey(todayKey, diff);
 }
 
 export async function listSquadQuestsAndActivity(userId: string) {
@@ -363,7 +366,8 @@ export async function listSquadQuestsAndActivity(userId: string) {
   );
   const memberIds = memberIdsRes.rows.map((r) => r.user_id);
   const memberMap = new Map(memberIdsRes.rows.map((r) => [r.user_id, r]));
-  const weekStart = currentWeekStartKey();
+  const userTz = await getUserTimeZone(userId);
+  const weekStart = currentWeekStartKey(userTz);
 
   const [questRes, woRes, habLogRes, nudgeRes] = await Promise.all([
     query<{
@@ -524,7 +528,8 @@ export async function createSquadQuest(
   if (!squadId) {
     return { status: 400 as const, error: 'Join or create a squad first.' };
   }
-  const weekStart = currentWeekStartKey();
+  const userTz = await getUserTimeZone(userId);
+  const weekStart = currentWeekStartKey(userTz);
   const existing = await query<{ squad_id: string }>(
     `SELECT squad_id FROM squad_quests WHERE id = $1 LIMIT 1`,
     [input.id]
@@ -539,7 +544,8 @@ export async function createSquadQuest(
      RETURNING id`,
     [input.id, squadId, input.title, input.metricType, input.targetValue, weekStart, userId]
   );
-  if ((ins.rowCount ?? 0) === 0) {
+  const isReplay = (ins.rowCount ?? 0) === 0;
+  if (isReplay) {
     const ownerCheck = await query<{ squad_id: string }>(
       `SELECT squad_id FROM squad_quests WHERE id = $1 LIMIT 1`,
       [input.id]
@@ -548,7 +554,10 @@ export async function createSquadQuest(
       return { status: 409 as const, error: 'Resource identifier conflict.' };
     }
   }
-  return { status: 201 as const, data: await listSquadQuestsAndActivity(userId) };
+  return {
+    status: (isReplay ? 200 : 201) as 200 | 201,
+    data: await listSquadQuestsAndActivity(userId),
+  };
 }
 
 export async function deleteSquadQuest(
@@ -571,6 +580,9 @@ export async function deleteSquadQuest(
   if (!member || (quest.created_by !== userId && member.role !== 'owner')) {
     return { status: 403, error: 'Only the quest creator or squad owner can delete this quest.' };
   }
-  await query('DELETE FROM squad_quests WHERE id = $1', [questId]);
+  await query('DELETE FROM squad_quests WHERE id = $1 AND squad_id = $2', [
+    questId,
+    quest.squad_id,
+  ]);
   return { status: 200 };
 }

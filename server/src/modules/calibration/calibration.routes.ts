@@ -26,8 +26,12 @@ calibrationRouter.put('/', async (req: Request, res: Response) => {
     return;
   }
   try {
-    const calibration = await upsertCalibrationEntity(req.user!.id, parsed.data);
-    res.json({ ok: true, calibration });
+    const result = await upsertCalibrationEntity(req.user!.id, parsed.data);
+    if ('error' in result) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, calibration: result.calibration });
   } catch (err) {
     console.error('Upsert calibration error:', err);
     res.status(500).json({ error: 'Failed to save calibration.' });

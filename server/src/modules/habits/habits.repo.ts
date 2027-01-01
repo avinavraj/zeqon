@@ -14,12 +14,17 @@ import {
   computeStreakFromDates,
   dateFromKey,
   getMonthBounds,
-  toDateKey,
-  toMonthKey,
-  tomorrowDateKey,
+  toDateKeyInTimeZone,
+  toMonthKeyInTimeZone,
+  utcTomorrowDateKey,
 } from '../../../../shared/dateUtils';
 import { clampEpochDate } from '../leaderboard/leaderboard.service';
-import { assertIdOwnedOrAvailable, resolveMonthKey } from '../../lib/repoHelpers';
+import {
+  assertIdOwnedOrAvailable,
+  getUserTimeZone,
+  isEntityOwnedByUser,
+  resolveMonthKey,
+} from '../../lib/repoHelpers';
 
 export type HabitInput = z.infer<typeof habitSchema>;
 export type HabitPatchInput = z.infer<typeof habitPatchSchema>;
@@ -27,21 +32,37 @@ export type HabitPatchInput = z.infer<typeof habitPatchSchema>;
 export async function createHabitEntity(
   uid: string,
   habit: HabitInput
-): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 400 | 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('habits', habit.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
 
-  const maxDate = tomorrowDateKey();
-  const monthKey = resolveMonthKey(habit.monthKey, habit.createdAt);
+  const now = new Date();
+  const userTz = await getUserTimeZone(uid);
+  const todayKey = toDateKeyInTimeZone(now, userTz ?? 'UTC');
+  const currentMonth = toMonthKeyInTimeZone(now, userTz ?? 'UTC');
+  const maxDate = utcTomorrowDateKey(now);
+  const monthKey = resolveMonthKey(habit.monthKey, habit.createdAt, userTz);
   const bounds = getMonthBounds(monthKey);
-  const defaultCreated = toMonthKey() === monthKey ? toDateKey() : bounds.start;
+  const defaultCreated = currentMonth === monthKey ? todayKey : bounds.start;
   const createdDate = clampEpochDate(
     habit.createdAt,
     defaultCreated,
     bounds.end < maxDate ? bounds.end : maxDate
   );
+
+  if (habit.anchorHabitId) {
+    if (habit.anchorHabitId === habit.id) {
+      return { status: 400, error: 'A habit cannot anchor to itself.' };
+    }
+    if (!(await isEntityOwnedByUser('habits', habit.anchorHabitId, uid))) {
+      return { status: 400, error: 'Referenced anchor habit not found.' };
+    }
+  }
+  if (habit.goalId && !(await isEntityOwnedByUser('goals', habit.goalId, uid))) {
+    return { status: 400, error: 'Referenced goal not found.' };
+  }
 
   let lineageId = habit.id;
   if (habit.lineageId && habit.lineageId !== habit.id) {
@@ -122,28 +143,8 @@ export async function createHabitEntity(
       return { status: 409, error: 'Resource identifier conflict.' };
     }
 
-    const validDates = Array.from(
-      new Set(
-        (habit.completedDates ?? []).filter(
-          (dt) =>
-            dt >= EPOCH_START_KEY &&
-            dt <= maxDate &&
-            dt >= bounds.start &&
-            dt <= bounds.end &&
-            dt >= createdDate
-        )
-      )
-    );
-    if (validDates.length > 0) {
-      await client.query(
-        `INSERT INTO habit_logs (habit_id, user_id, completed_date)
-         SELECT $1, $2, dt
-         FROM UNNEST($3::date[]) AS dt
-         ON CONFLICT DO NOTHING`,
-        [habit.id, uid, validDates]
-      );
-    }
-
+    // New habits start with zero completions server-side to prevent instant backdated XP farming;
+    // clients record completions via POST /api/habits/:id/toggle-date.
     await client.query('COMMIT');
     serverCache.invalidatePrefix('leaderboard:');
     return { status: 201 };
@@ -159,7 +160,7 @@ export async function patchHabitEntity(
   uid: string,
   id: string,
   patch: HabitPatchInput
-): Promise<{ status: 200 } | { status: 404; error: string }> {
+): Promise<{ status: 200 } | { status: 400 | 404; error: string }> {
   await ensureSchema();
   const res = await query<{
     title: string;
@@ -184,6 +185,22 @@ export async function patchHabitEntity(
   const normalizeOpt = (val: string | null | undefined, prev: string | null) =>
     val === undefined ? prev : val === null || val === '' ? null : val;
 
+  const nextAnchor = normalizeOpt(patch.anchorHabitId, row.anchor_habit_id);
+  const nextGoal = normalizeOpt(patch.goalId, row.goal_id);
+  if (patch.anchorHabitId !== undefined && nextAnchor) {
+    if (nextAnchor === id) {
+      return { status: 400, error: 'A habit cannot anchor to itself.' };
+    }
+    if (!(await isEntityOwnedByUser('habits', nextAnchor, uid))) {
+      return { status: 400, error: 'Referenced anchor habit not found.' };
+    }
+  }
+  if (patch.goalId !== undefined && nextGoal) {
+    if (!(await isEntityOwnedByUser('goals', nextGoal, uid))) {
+      return { status: 400, error: 'Referenced goal not found.' };
+    }
+  }
+
   await query(
     `UPDATE habits
      SET title = $3,
@@ -207,8 +224,8 @@ export async function patchHabitEntity(
       patch.habitType ?? row.habit_type ?? 'build',
       normalizeOpt(patch.floorVersion, row.floor_version),
       patch.phase ?? row.phase ?? 'anytime',
-      normalizeOpt(patch.anchorHabitId, row.anchor_habit_id),
-      normalizeOpt(patch.goalId, row.goal_id),
+      nextAnchor,
+      nextGoal,
       normalizeOpt(patch.linkedWorkoutCategory, row.linked_workout_category),
     ]
   );
@@ -247,6 +264,10 @@ export async function toggleHabitDateEntity(
   active: boolean
 ): Promise<{ status: 200 } | { status: 400 | 404 | 409; error: string }> {
   await ensureSchema();
+  const now = new Date();
+  const userTz = await getUserTimeZone(uid);
+  const todayKey = toDateKeyInTimeZone(now, userTz ?? 'UTC');
+  const currentMonth = toMonthKeyInTimeZone(now, userTz ?? 'UTC');
   const habRes = await query<{ created_dt: string; month_key: string }>(
     `SELECT COALESCE(
               TO_CHAR(created_date, 'YYYY-MM-DD'),
@@ -254,12 +275,12 @@ export async function toggleHabitDateEntity(
             ) AS created_dt,
             COALESCE(month_key, $3) AS month_key
      FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1`,
-    [habitId, uid, toMonthKey()]
+    [habitId, uid, currentMonth]
   );
   const row = habRes.rows[0];
   if (!row) return { status: 404, error: 'Habit not found.' };
 
-  const maxDate = tomorrowDateKey();
+  const maxDate = utcTomorrowDateKey(now);
   const bounds = getMonthBounds(row.month_key);
   const floor =
     row.created_dt > EPOCH_START_KEY ? row.created_dt : EPOCH_START_KEY;
@@ -378,7 +399,7 @@ export async function toggleHabitDateEntity(
           }
           set.add(r.dt);
         }
-        const refToday = dateFromKey(toDateKey() < bounds.end ? toDateKey() : bounds.end);
+        const refToday = dateFromKey(todayKey < bounds.end ? todayKey : bounds.end);
         let bestStreak = 0;
         for (const dates of byLineage.values()) {
           const streak = computeStreakFromDates(Array.from(dates), refToday);
@@ -459,15 +480,34 @@ export async function logHabitTriggerEntity(
   input: { id: string; dateKey: string; mood: string; cueNote?: string }
 ): Promise<{ status: 201 | 200 } | { status: 400 | 404 | 409; error: string }> {
   await ensureSchema();
-  const maxDate = tomorrowDateKey();
+  const now = new Date();
+  const maxDate = utcTomorrowDateKey(now);
   if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
     return { status: 400, error: 'Date outside allowed logging range.' };
   }
-  const hab = await query<{ ok: number }>(
-    'SELECT 1 AS ok FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1',
-    [habitId, uid]
+  const userTz = await getUserTimeZone(uid);
+  const currentMonth = toMonthKeyInTimeZone(now, userTz ?? 'UTC');
+  const hab = await query<{ created_dt: string; month_key: string }>(
+    `SELECT COALESCE(
+              TO_CHAR(created_date, 'YYYY-MM-DD'),
+              TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+            ) AS created_dt,
+            COALESCE(month_key, $3) AS month_key
+     FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1`,
+    [habitId, uid, currentMonth]
   );
-  if (hab.rows.length === 0) return { status: 404, error: 'Habit not found.' };
+  const habRow = hab.rows[0];
+  if (!habRow) return { status: 404, error: 'Habit not found.' };
+  const trigBounds = getMonthBounds(habRow.month_key);
+  const trigFloor =
+    habRow.created_dt > EPOCH_START_KEY ? habRow.created_dt : EPOCH_START_KEY;
+  if (
+    input.dateKey < trigBounds.start ||
+    input.dateKey > trigBounds.end ||
+    input.dateKey < trigFloor
+  ) {
+    return { status: 400, error: 'Date outside this habit month or before creation.' };
+  }
   if (!(await assertIdOwnedOrAvailable('habit_triggers', input.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
@@ -499,7 +539,8 @@ export async function logUrgeSurfEntity(
   input: { id: string; dateKey: string; durationSec: number }
 ): Promise<{ status: 201 | 200; xpEarned: number } | { status: 400 | 404 | 409 | 429; error: string }> {
   await ensureSchema();
-  const maxDate = tomorrowDateKey();
+  const now = new Date();
+  const maxDate = utcTomorrowDateKey(now);
   if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
     return { status: 400, error: 'Date outside allowed logging range.' };
   }
@@ -508,13 +549,32 @@ export async function logUrgeSurfEntity(
     await client.query('BEGIN');
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]);
 
-    const hab = await client.query<{ ok: number }>(
-      'SELECT 1 AS ok FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1',
-      [habitId, uid]
+    const userTz = await getUserTimeZone(uid, client);
+    const currentMonth = toMonthKeyInTimeZone(now, userTz ?? 'UTC');
+    const hab = await client.query<{ created_dt: string; month_key: string }>(
+      `SELECT COALESCE(
+                TO_CHAR(created_date, 'YYYY-MM-DD'),
+                TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
+              ) AS created_dt,
+              COALESCE(month_key, $3) AS month_key
+       FROM habits WHERE id = $1 AND user_id = $2 LIMIT 1`,
+      [habitId, uid, currentMonth]
     );
-    if (hab.rows.length === 0) {
+    const habRow = hab.rows[0];
+    if (!habRow) {
       await client.query('ROLLBACK').catch(() => {});
       return { status: 404, error: 'Habit not found.' };
+    }
+    const surfBounds = getMonthBounds(habRow.month_key);
+    const surfFloor =
+      habRow.created_dt > EPOCH_START_KEY ? habRow.created_dt : EPOCH_START_KEY;
+    if (
+      input.dateKey < surfBounds.start ||
+      input.dateKey > surfBounds.end ||
+      input.dateKey < surfFloor
+    ) {
+      await client.query('ROLLBACK').catch(() => {});
+      return { status: 400, error: 'Date outside this habit month or before creation.' };
     }
 
     // Check idempotent retry BEFORE enforcing daily cap
@@ -539,9 +599,11 @@ export async function logUrgeSurfEntity(
       return { status: 429, error: 'Daily urge surf logging limit reached.' };
     }
 
-    await client.query(
+    const insertRes = await client.query<{ id: string }>(
       `INSERT INTO urge_surfs (id, habit_id, user_id, duration_sec, date_key, xp_earned)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [
         input.id,
         habitId,
@@ -551,6 +613,17 @@ export async function logUrgeSurfEntity(
         FIXED_URGE_SURF_XP,
       ]
     );
+    if ((insertRes.rowCount ?? 0) === 0) {
+      const owner = await client.query<{ user_id: string; xp_earned: number }>(
+        'SELECT user_id, xp_earned FROM urge_surfs WHERE id = $1 LIMIT 1',
+        [input.id]
+      );
+      await client.query('COMMIT');
+      if (owner.rows[0]?.user_id !== uid) {
+        return { status: 409, error: 'Resource identifier conflict.' };
+      }
+      return { status: 200, xpEarned: owner.rows[0].xp_earned ?? FIXED_URGE_SURF_XP };
+    }
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -571,11 +644,13 @@ export async function checkAllHabitsDateEntity(
   monthKey?: string
 ): Promise<{ status: 200 } | { status: 400; error: string }> {
   await ensureSchema();
-  const maxDate = tomorrowDateKey();
+  const now = new Date();
+  const maxDate = utcTomorrowDateKey(now);
   if (dateKey < EPOCH_START_KEY || dateKey > maxDate) {
     return { status: 400, error: 'Date outside allowed logging range.' };
   }
-  const targetMonth = resolveMonthKey(monthKey, dateKey);
+  const userTz = await getUserTimeZone(uid);
+  const targetMonth = resolveMonthKey(monthKey, dateKey, userTz);
   const bounds = getMonthBounds(targetMonth);
   if (dateKey < bounds.start || dateKey > bounds.end) {
     return { status: 400, error: 'Date does not belong to the target month.' };
@@ -644,9 +719,13 @@ export async function copyHabitsMonthEntity(
   if (fromMonth === toMonth) {
     return { status: 400, error: 'Source and target months must differ.' };
   }
-  const targetMonth = resolveMonthKey(toMonth);
+  const now = new Date();
+  const userTz = await getUserTimeZone(uid);
+  const todayKey = toDateKeyInTimeZone(now, userTz ?? 'UTC');
+  const currentMonth = toMonthKeyInTimeZone(now, userTz ?? 'UTC');
+  const targetMonth = resolveMonthKey(toMonth, undefined, userTz);
   const bounds = getMonthBounds(targetMonth);
-  const createdDate = toMonthKey() === targetMonth ? toDateKey() : bounds.start;
+  const createdDate = currentMonth === targetMonth ? todayKey : bounds.start;
   const clampedCreated =
     createdDate < EPOCH_START_KEY ? EPOCH_START_KEY : createdDate;
 

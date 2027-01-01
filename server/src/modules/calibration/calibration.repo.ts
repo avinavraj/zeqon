@@ -1,5 +1,8 @@
 import type { z } from 'zod';
+import { EPOCH_START_KEY } from '../../../../shared/constants';
+import { utcTomorrowDateKey } from '../../../../shared/dateUtils';
 import { ensureSchema, query } from '../../lib/db';
+import { isEntityOwnedByUser } from '../../lib/repoHelpers';
 import type { calibrationUpsertSchema } from './calibration.schema';
 
 export type CalibrationInput = z.infer<typeof calibrationUpsertSchema>;
@@ -7,8 +10,33 @@ export type CalibrationInput = z.infer<typeof calibrationUpsertSchema>;
 export async function upsertCalibrationEntity(
   uid: string,
   input: CalibrationInput
-) {
+): Promise<
+  | {
+      status: 200;
+      calibration: {
+        dateKey: string;
+        morningIntention: string | undefined;
+        nonNegotiableTodoId: string | undefined;
+        eveningEnergy: number | undefined;
+        eveningMood: number | undefined;
+        eveningReflection: string | undefined;
+        sleepHours: number | undefined;
+        updatedAt: string;
+      };
+    }
+  | { status: 400; error: string }
+> {
   await ensureSchema();
+  const maxDate = utcTomorrowDateKey();
+  if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
+    return { status: 400, error: 'Calibration date outside allowed range.' };
+  }
+  if (
+    input.nonNegotiableTodoId &&
+    !(await isEntityOwnedByUser('todos', input.nonNegotiableTodoId, uid))
+  ) {
+    return { status: 400, error: 'Referenced task not found.' };
+  }
   const hasIntention = input.morningIntention !== undefined;
   const hasNonNeg = input.nonNegotiableTodoId !== undefined;
   const hasEnergy = input.eveningEnergy !== undefined;
@@ -59,14 +87,17 @@ export async function upsertCalibrationEntity(
 
   const row = res.rows[0];
   return {
-    dateKey: input.dateKey,
-    morningIntention: row?.morning_intention ?? undefined,
-    nonNegotiableTodoId: row?.non_negotiable_todo_id ?? undefined,
-    eveningEnergy: row?.evening_energy ?? undefined,
-    eveningMood: row?.evening_mood ?? undefined,
-    eveningReflection: row?.evening_reflection ?? undefined,
-    sleepHours: row?.sleep_hours ?? undefined,
-    updatedAt: row?.updated_at ?? new Date().toISOString(),
+    status: 200,
+    calibration: {
+      dateKey: input.dateKey,
+      morningIntention: row?.morning_intention ?? undefined,
+      nonNegotiableTodoId: row?.non_negotiable_todo_id ?? undefined,
+      eveningEnergy: row?.evening_energy ?? undefined,
+      eveningMood: row?.evening_mood ?? undefined,
+      eveningReflection: row?.evening_reflection ?? undefined,
+      sleepHours: row?.sleep_hours ?? undefined,
+      updatedAt: row?.updated_at ?? new Date().toISOString(),
+    },
   };
 }
 

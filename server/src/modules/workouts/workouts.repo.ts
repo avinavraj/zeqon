@@ -11,7 +11,7 @@ import {
   EPOCH_START_KEY,
   getFixedWorkoutXp,
 } from '../../../../shared/constants';
-import { tomorrowDateKey } from '../../../../shared/dateUtils';
+import { utcTomorrowDateKey } from '../../../../shared/dateUtils';
 import { assertIdOwnedOrAvailable } from '../../lib/repoHelpers';
 
 export type WorkoutInput = z.infer<typeof workoutSchema>;
@@ -85,7 +85,7 @@ export async function createWorkoutEntity(
     return { status: 409, error: 'Resource identifier conflict.' };
   }
 
-  const maxDate = tomorrowDateKey();
+  const maxDate = utcTomorrowDateKey();
   if (w.dateISO < EPOCH_START_KEY || w.dateISO > maxDate) {
     return { status: 400, error: 'Workout date outside allowed range.' };
   }
@@ -115,9 +115,11 @@ export async function createWorkoutEntity(
       return { status: 429, error: 'Daily workout logging limit reached.' };
     }
 
-    await client.query(
+    const insertRes = await client.query<{ id: string }>(
       `INSERT INTO workouts (id, user_id, title, category, pillar, date_iso, duration_min, intensity, xp_earned, exercises, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [
         w.id,
         uid,
@@ -132,6 +134,15 @@ export async function createWorkoutEntity(
         w.notes || null,
       ]
     );
+    if ((insertRes.rowCount ?? 0) === 0) {
+      const owner = await client.query<{ user_id: string }>(
+        'SELECT user_id FROM workouts WHERE id = $1 LIMIT 1',
+        [w.id]
+      );
+      await client.query('COMMIT');
+      if (owner.rows[0]?.user_id === uid) return { status: 200 };
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
 
     await autoCheckLinkedHabitsForWorkout(client, uid, w.category, w.dateISO);
     await client.query('COMMIT');
@@ -181,7 +192,7 @@ export async function patchWorkoutEntity(
     }
 
     const nextDate = patch.dateISO ?? row.date_iso;
-    const maxDate = tomorrowDateKey();
+    const maxDate = utcTomorrowDateKey();
     if (nextDate < EPOCH_START_KEY || nextDate > maxDate) {
       await client.query('ROLLBACK').catch(() => {});
       return { status: 400, error: 'Workout date outside allowed range.' };
@@ -321,9 +332,11 @@ export async function createWorkoutTemplateEntity(
       await client.query('ROLLBACK').catch(() => {});
       return { status: 429, error: 'Maximum saved workout templates (30) reached.' };
     }
-    await client.query(
+    const insertRes = await client.query<{ id: string }>(
       `INSERT INTO workout_templates (id, user_id, name, category, pillar, duration_min, intensity, exercises, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [
         tpl.id,
         uid,
@@ -336,6 +349,15 @@ export async function createWorkoutTemplateEntity(
         tpl.notes || null,
       ]
     );
+    if ((insertRes.rowCount ?? 0) === 0) {
+      const owner = await client.query<{ user_id: string }>(
+        'SELECT user_id FROM workout_templates WHERE id = $1 LIMIT 1',
+        [tpl.id]
+      );
+      await client.query('COMMIT');
+      if (owner.rows[0]?.user_id === uid) return { status: 200 };
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
     await client.query('COMMIT');
     return { status: 201 };
   } catch (err) {

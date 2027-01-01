@@ -1,9 +1,12 @@
 import type { z } from 'zod';
 import { EPOCH_START_KEY, getFixedFocusXp } from '../../../../shared/constants';
-import { tomorrowDateKey } from '../../../../shared/dateUtils';
+import { utcTomorrowDateKey } from '../../../../shared/dateUtils';
 import { serverCache } from '../../lib/cache';
 import { ensureSchema, getPool, query } from '../../lib/db';
-import { assertIdOwnedOrAvailable } from '../../lib/repoHelpers';
+import {
+  assertIdOwnedOrAvailable,
+  isEntityOwnedByUser,
+} from '../../lib/repoHelpers';
 import type { focusCreateSchema } from './focus.schema';
 
 export type FocusCreateInput = z.infer<typeof focusCreateSchema>;
@@ -18,12 +21,24 @@ export async function createFocusSessionEntity(
   | { status: 400 | 409 | 429; error: string }
 > {
   await ensureSchema();
-  const maxDate = tomorrowDateKey();
+  const maxDate = utcTomorrowDateKey();
   if (input.dateKey < EPOCH_START_KEY || input.dateKey > maxDate) {
     return { status: 400, error: 'Focus date outside allowed range.' };
   }
   if (!(await assertIdOwnedOrAvailable('focus_sessions', input.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
+  }
+  if (
+    input.linkedTodoId &&
+    !(await isEntityOwnedByUser('todos', input.linkedTodoId, uid))
+  ) {
+    return { status: 400, error: 'Referenced task not found.' };
+  }
+  if (
+    input.linkedHabitId &&
+    !(await isEntityOwnedByUser('habits', input.linkedHabitId, uid))
+  ) {
+    return { status: 400, error: 'Referenced habit not found.' };
   }
 
   const xpEarned = getFixedFocusXp(input.durationMin);
@@ -55,11 +70,13 @@ export async function createFocusSessionEntity(
       return { status: 429, error: 'Daily focus session limit reached.' };
     }
 
-    await client.query(
+    const insertRes = await client.query<{ id: string }>(
       `INSERT INTO focus_sessions (
          id, user_id, title, mode, duration_min, linked_todo_id, linked_habit_id,
          pillar, date_key, xp_earned
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [
         input.id,
         uid,
@@ -73,6 +90,17 @@ export async function createFocusSessionEntity(
         xpEarned,
       ]
     );
+    if ((insertRes.rowCount ?? 0) === 0) {
+      const owner = await client.query<{ user_id: string; xp_earned: number }>(
+        'SELECT user_id, xp_earned FROM focus_sessions WHERE id = $1 LIMIT 1',
+        [input.id]
+      );
+      await client.query('COMMIT');
+      if (owner.rows[0]?.user_id === uid) {
+        return { status: 200 as const, xpEarned: owner.rows[0].xp_earned };
+      }
+      return { status: 409, error: 'Resource identifier conflict.' };
+    }
 
     if (input.markLinkedComplete) {
       if (input.linkedTodoId) {

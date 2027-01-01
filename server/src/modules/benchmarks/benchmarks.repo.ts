@@ -6,7 +6,12 @@ import type {
   benchmarkPatchSchema,
   benchmarkSchema,
 } from './benchmarks.schema';
-import { assertIdOwnedOrAvailable, resolveMonthKey } from '../../lib/repoHelpers';
+import {
+  assertIdOwnedOrAvailable,
+  getUserTimeZone,
+  isEntityOwnedByUser,
+  resolveMonthKey,
+} from '../../lib/repoHelpers';
 
 export type BenchmarkInput = z.infer<typeof benchmarkSchema>;
 export type BenchmarkPatchInput = z.infer<typeof benchmarkPatchSchema>;
@@ -14,12 +19,16 @@ export type BenchmarkPatchInput = z.infer<typeof benchmarkPatchSchema>;
 export async function createBenchmarkEntity(
   uid: string,
   b: BenchmarkInput
-): Promise<{ status: 200 | 201 } | { status: 409; error: string }> {
+): Promise<{ status: 200 | 201 } | { status: 400 | 409; error: string }> {
   await ensureSchema();
   if (!(await assertIdOwnedOrAvailable('benchmarks', b.id, uid))) {
     return { status: 409, error: 'Resource identifier conflict.' };
   }
-  const monthKey = resolveMonthKey(b.monthKey);
+  if (b.goalId && !(await isEntityOwnedByUser('goals', b.goalId, uid))) {
+    return { status: 400, error: 'Referenced goal not found.' };
+  }
+  const userTz = await getUserTimeZone(uid);
+  const monthKey = resolveMonthKey(b.monthKey, undefined, userTz);
   const insertRes = await query<{ id: string }>(
     `INSERT INTO benchmarks (id, user_id, pillar, metric, unit, current_value, target_value, action_step, month_key, goal_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -131,7 +140,7 @@ export async function patchBenchmarkEntity(
   uid: string,
   id: string,
   patch: BenchmarkPatchInput
-): Promise<{ status: 200 } | { status: 404; error: string }> {
+): Promise<{ status: 200 } | { status: 400 | 404; error: string }> {
   await ensureSchema();
   const res = await query<{
     current_value: number;
@@ -152,6 +161,12 @@ export async function patchBenchmarkEntity(
       : patch.goalId === null || patch.goalId === ''
         ? null
         : patch.goalId;
+
+  if (patch.goalId !== undefined && nextGoalId) {
+    if (!(await isEntityOwnedByUser('goals', nextGoalId, uid))) {
+      return { status: 400, error: 'Referenced goal not found.' };
+    }
+  }
 
   await query(
     `UPDATE benchmarks
