@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   MONTH_KEY_REGEX,
-  SAFE_ID_REGEX,
   isoDateSchema,
   safeIdSchema,
   safeText,
@@ -32,7 +31,7 @@ export const habitSchema = z.object({
 
 export const habitPatchSchema = z.object({
   title: safeText(1, 100).optional(),
-  pillar: z.string().regex(SAFE_ID_REGEX).optional(),
+  pillar: safeIdSchema.optional(),
   targetDaysPerWeek: strictNumber({ int: true, min: 1, max: 7 }).optional(),
   cue: z.union([safeText(0, 80), z.null()]).optional(),
   habitType: z.enum(['build', 'break']).optional(),

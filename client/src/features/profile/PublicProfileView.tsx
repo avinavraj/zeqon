@@ -3,6 +3,7 @@ import { getRankTitle } from '../../app/providers/ZeqonContext';
 import { getPublicProfilePath } from '../../app/routes';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { ApiError, profileApi, type PublicProfileResponse } from '../../lib/api';
 import { ContributionHeatmap } from './ContributionHeatmap';
 import { normalizeSafeUrl } from './ProfileBioLinksEditor';
@@ -155,17 +156,14 @@ export const PublicProfileView: React.FC<PublicProfileViewProps> = ({
       <div className="neu-card rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="flex items-center gap-4 min-w-0">
-            {profile.avatarUrl ? (
-              <img
-                src={profile.avatarUrl}
-                alt={profile.displayName}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-zeqon-border flex-shrink-0"
-              />
-            ) : (
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl neu-inset flex items-center justify-center text-xl font-bold text-zeqon-ink flex-shrink-0">
-                {initials}
-              </div>
-            )}
+            <UserAvatar
+              src={profile.avatarUrl}
+              name={profile.displayName}
+              initials={initials}
+              sizeClass="w-16 h-16 sm:w-20 sm:h-20"
+              className="rounded-2xl object-cover border border-zeqon-border flex-shrink-0"
+              fallbackClassName="rounded-2xl neu-inset flex items-center justify-center text-xl font-bold text-zeqon-ink flex-shrink-0"
+            />
 
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">

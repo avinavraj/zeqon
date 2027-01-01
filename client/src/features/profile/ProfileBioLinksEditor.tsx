@@ -16,12 +16,17 @@ const QUICK_PRESETS = [
 
 export function normalizeSafeUrl(raw: string): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  if (!trimmed || trimmed.length > 300) return null;
+  // Reject any explicit non-https scheme (javascript:, data:, vbscript:, http:, etc.) before prepending https://
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !/^https:\/\//i.test(trimmed)) {
+    return null;
+  }
+  const candidate = /^https:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    if (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost') {
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (!parsed.hostname.includes('.') || parsed.hostname === 'localhost') {
       return null;
     }
     return parsed.toString();

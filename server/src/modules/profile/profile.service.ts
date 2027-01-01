@@ -83,7 +83,13 @@ function sanitizePublicSocialLinks(raw: unknown): SocialLink[] {
     if (!label || !url) continue;
     try {
       const parsed = new URL(url);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      if (
+        parsed.protocol === 'https:' &&
+        !parsed.username &&
+        !parsed.password &&
+        parsed.hostname !== 'localhost' &&
+        parsed.hostname.includes('.')
+      ) {
         clean.push({ label, url: parsed.toString() });
       }
     } catch {
@@ -217,7 +223,12 @@ export async function getPublicProfileByHandle(
       milestones: unknown;
       month_key: string;
     }>(
-      `SELECT id, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_dt, status, milestones,
+      `SELECT id, pillar, TO_CHAR(target_date, 'YYYY-MM-DD') AS target_dt, status,
+              COALESCE(
+                (SELECT jsonb_agg(jsonb_build_object('id', m->'id', 'done', m->'done'))
+                 FROM jsonb_array_elements(COALESCE(milestones, '[]'::jsonb)) AS m),
+                '[]'::jsonb
+              ) AS milestones,
               COALESCE(NULLIF(month_key, ''), $2) AS month_key
        FROM goals WHERE user_id = $1`,
       [uid, EPOCH_MONTH_KEY]

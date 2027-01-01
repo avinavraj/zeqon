@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
 import {
+  addDaysToKey,
   formatMonthKeyLabel,
-  toDateKey,
 } from '../../../../shared/dateUtils';
 import { useClock } from '../../hooks/useClock';
 import {
@@ -19,7 +19,11 @@ import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Pr
 export const GoalsModule: React.FC = () => {
   const { state, pillarList } = useZeqonData();
   const { toggleMilestone, addGoal, updateGoal, deleteGoal } = useZeqonActions();
-  const { currentMonthKey } = useClock();
+  const { todayKey, currentMonthKey } = useClock();
+  const defaultTargetDate = useMemo(
+    () => addDaysToKey(todayKey, 30),
+    [todayKey]
+  );
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const prevMonthKeyRef = useRef(currentMonthKey);
   useEffect(() => {
@@ -30,6 +34,7 @@ export const GoalsModule: React.FC = () => {
     }
   }, [currentMonthKey]);
   const [showForm, setShowForm] = useState(false);
+  const prevShowFormRef = useRef(false);
 
   const monthGoals = useMemo(
     () =>
@@ -43,9 +48,13 @@ export const GoalsModule: React.FC = () => {
   const [pillar, setPillar] = useState<LifePillar>(
     () => pillarList[0]?.id ?? 'physical'
   );
-  const [targetDate, setTargetDate] = useState(() =>
-    toDateKey(new Date(Date.now() + 30 * 86400000))
-  );
+  const [targetDate, setTargetDate] = useState<string>(defaultTargetDate);
+  useEffect(() => {
+    if (showForm && !prevShowFormRef.current) {
+      setTargetDate(defaultTargetDate);
+    }
+    prevShowFormRef.current = showForm;
+  }, [showForm, defaultTargetDate]);
   const [milestonesText, setMilestonesText] = useState(
     'Define clear scope\nExecute 50% milestone\nShip final outcome'
   );
@@ -129,6 +138,7 @@ export const GoalsModule: React.FC = () => {
       monthKey: selectedMonth,
     });
     setTitle('');
+    setTargetDate(defaultTargetDate);
     setShowForm(false);
   };
 

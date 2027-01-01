@@ -280,18 +280,38 @@ export function createRateLimiter(options: {
   };
 }
 
+const INVALID_ORIGIN = '__invalid_origin__';
+
 function getRequestOrigin(req: Request): string | null {
   const origin = req.headers.origin;
-  if (typeof origin === 'string' && origin.trim()) return origin.trim();
+  if (typeof origin === 'string' && origin.trim()) {
+    return origin.trim().replace(/\/+$/, '');
+  }
   const referer = req.headers.referer;
   if (typeof referer === 'string' && referer.trim()) {
     try {
-      return new URL(referer).origin;
+      return new URL(referer).origin.replace(/\/+$/, '');
     } catch {
-      return null;
+      return INVALID_ORIGIN;
     }
   }
   return null;
+}
+
+export function requireAllowedOrigin(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  const reqOrigin = getRequestOrigin(req);
+  if (
+    reqOrigin &&
+    (reqOrigin === INVALID_ORIGIN || !getAllowedOrigins().includes(reqOrigin))
+  ) {
+    res.status(403).json({ error: 'Origin not allowed' });
+    return;
+  }
+  next();
 }
 
 export async function requireAuth(
@@ -351,7 +371,10 @@ export async function requireAuth(
     const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
     if (authTransport === 'cookie' && isMutating) {
       const reqOrigin = getRequestOrigin(req);
-      if (reqOrigin && !getAllowedOrigins().includes(reqOrigin)) {
+      if (
+        reqOrigin &&
+        (reqOrigin === INVALID_ORIGIN || !getAllowedOrigins().includes(reqOrigin))
+      ) {
         res.status(403).json({ error: 'Origin not allowed' });
         return;
       }

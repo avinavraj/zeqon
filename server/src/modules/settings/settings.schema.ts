@@ -14,23 +14,54 @@ export const pillarConfigSchema = z.object({
   description: safeText(0, 160).default('Custom pillar.'),
 });
 
+const RESERVED_PILLAR_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export const pillarConfigsRecordSchema = z
-  .record(safeIdSchema, pillarConfigSchema)
-  .refine((obj) => Object.keys(obj).length <= 20, 'Maximum 20 pillars allowed.');
+  .custom<Record<string, unknown>>(
+    (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v)),
+    'Invalid pillarConfigs object.'
+  )
+  .refine(
+    (obj) =>
+      Object.getOwnPropertyNames(obj).every((k) => !RESERVED_PILLAR_KEYS.has(k)),
+    'Reserved pillar key not allowed.'
+  )
+  .pipe(
+    z
+      .record(safeIdSchema, pillarConfigSchema)
+      .refine((obj) => Object.keys(obj).length <= 20, 'Maximum 20 pillars allowed.')
+  );
 
 const safeHttpUrlSchema = z
   .string()
   .trim()
   .min(1, 'URL is required.')
   .max(300, 'URL must be 300 characters or fewer.')
-  .refine((raw) => {
+  .transform((raw, ctx) => {
     try {
       const parsed = new URL(raw);
-      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.username ||
+        parsed.password ||
+        parsed.hostname === 'localhost' ||
+        !parsed.hostname.includes('.')
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Only valid public https:// links are allowed.',
+        });
+        return z.NEVER;
+      }
+      return parsed.toString();
     } catch {
-      return false;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Only valid public https:// links are allowed.',
+      });
+      return z.NEVER;
     }
-  }, 'Only valid http:// or https:// links are allowed.');
+  });
 
 export const socialLinkSchema = z.object({
   label: safeText(1, 24),

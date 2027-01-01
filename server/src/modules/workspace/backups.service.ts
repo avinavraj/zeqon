@@ -798,7 +798,7 @@ export async function restoreUserBackup(
         await client.query('ROLLBACK').catch(() => {});
         return {
           status: 409,
-          error: `Backup contains an ID already owned by another account in ${grp.table}.`,
+          error: 'Backup contains an ID already owned by another account.',
         };
       }
     }
@@ -837,21 +837,32 @@ export async function restoreUserBackup(
             : [...DEFAULT_ACTIVE_PILLARS];
       const safeSocialLinks = Array.isArray(s.socialLinks)
         ? s.socialLinks
-            .filter((l): l is { label: string; url: string } => {
-              if (!isPlainObject(l)) return false;
-              if (typeof l.label !== 'string' || typeof l.url !== 'string') return false;
+            .map((l): { label: string; url: string } | null => {
+              if (!isPlainObject(l)) return null;
+              if (typeof l.label !== 'string' || typeof l.url !== 'string') return null;
+              const trimmedUrl = l.url.trim();
+              if (!trimmedUrl || trimmedUrl.length > 300) return null;
               try {
-                const parsed = new URL(l.url);
-                return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+                const parsed = new URL(trimmedUrl);
+                if (
+                  parsed.protocol !== 'https:' ||
+                  parsed.username ||
+                  parsed.password ||
+                  parsed.hostname === 'localhost' ||
+                  !parsed.hostname.includes('.')
+                ) {
+                  return null;
+                }
+                return {
+                  label: l.label.trim().slice(0, 24) || 'Link',
+                  url: parsed.toString(),
+                };
               } catch {
-                return false;
+                return null;
               }
             })
+            .filter((l): l is { label: string; url: string } => l !== null)
             .slice(0, 6)
-            .map((l) => ({
-              label: l.label.trim().slice(0, 24) || 'Link',
-              url: l.url.trim().slice(0, 300),
-            }))
         : [];
       await client.query(
         `INSERT INTO user_settings (
@@ -911,11 +922,11 @@ export async function restoreUserBackup(
       await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [uid]);
     }
 
-    const conflictRollback = async (table: string) => {
+    const conflictRollback = async (_table: string) => {
       await client.query('ROLLBACK').catch(() => {});
       return {
         status: 409 as const,
-        error: `Restore conflict in ${table}. Please try again.`,
+        error: 'Restore conflict. Please try again.',
       };
     };
 

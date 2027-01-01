@@ -37,11 +37,32 @@ const squadMutationLimiter = createRateLimiter({
   keyBy: 'user',
 });
 
+const squadJoinUserLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  keyPrefix: 'squad-join-user',
+  keyBy: 'user',
+});
+
+const squadJoinIpLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyPrefix: 'squad-join-ip',
+  keyBy: 'ip',
+});
+
 const nudgeLimiter = createRateLimiter({
   windowMs: 5 * 60 * 1000,
   max: 20,
   keyPrefix: 'squad-nudge',
   keyBy: 'user',
+});
+
+const nudgeIpLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 60,
+  keyPrefix: 'squad-nudge-ip',
+  keyBy: 'ip',
 });
 
 squadRouter.get('/', squadReadLimiter, async (req: Request, res: Response) => {
@@ -57,7 +78,8 @@ squadRouter.get('/', squadReadLimiter, async (req: Request, res: Response) => {
 
 squadRouter.post(
   '/join',
-  squadMutationLimiter,
+  squadJoinIpLimiter,
+  squadJoinUserLimiter,
   async (req: Request, res: Response) => {
     const parsed = joinSquadSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -225,6 +247,7 @@ squadRouter.delete(
 
 squadRouter.post(
   '/nudge',
+  nudgeIpLimiter,
   nudgeLimiter,
   async (req: Request, res: Response) => {
     const uid = req.user!.id;

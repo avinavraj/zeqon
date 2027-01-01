@@ -4,6 +4,7 @@ import { safeIdSchema, safeText, strictNumber } from '../../lib/validationHelper
 export const joinSquadSchema = z.object({
   inviteCode: z
     .string()
+    .max(16)
     .trim()
     .toUpperCase()
     .regex(/^[A-Z0-9]{4,12}$/, 'Invalid invite code format.'),

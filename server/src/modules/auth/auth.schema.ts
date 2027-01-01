@@ -27,7 +27,7 @@ export const passwordResetRequestSchema = z.object({
 });
 
 export const passwordResetConfirmSchema = z.object({
-  token: z.string().trim().regex(/^[a-f0-9]{64}$/, 'Invalid reset token.'),
+  token: z.string().max(128).trim().regex(/^[a-f0-9]{64}$/, 'Invalid reset token.'),
   newPassword: passwordPolicySchema,
 });
 

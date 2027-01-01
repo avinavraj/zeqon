@@ -27,8 +27,13 @@ export const UserAvatar: React.FC<{
     setFailed(false);
   }, [src]);
 
+  const allowHttp =
+    typeof import.meta !== 'undefined' && !import.meta.env?.PROD;
   const safeSrc =
-    src && (src.startsWith('https://') || src.startsWith('http://') || src.startsWith('/api/'))
+    src &&
+    (src.startsWith('https://') ||
+      (allowHttp && src.startsWith('http://')) ||
+      src.startsWith('/api/'))
       ? src
       : null;
 

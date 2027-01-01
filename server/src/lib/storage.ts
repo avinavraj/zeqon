@@ -70,6 +70,7 @@ export async function uploadObject(
       Key: safeKey,
       Body: body,
       ContentType: contentType,
+      ContentDisposition: 'attachment',
       CacheControl: 'private, max-age=21600',
     })
   );
@@ -77,7 +78,8 @@ export async function uploadObject(
 
 export async function getPresignedUrl(
   key: string,
-  expiresIn = 3600
+  expiresIn = 3600,
+  contentType?: string
 ): Promise<string> {
   const safeKey = assertSafeObjectKey(key);
   const boundedExpires = Math.max(60, Math.min(86400, Math.floor(expiresIn)));
@@ -87,6 +89,8 @@ export async function getPresignedUrl(
     new GetObjectCommand({
       Bucket: getStorageBucketName(),
       Key: safeKey,
+      ResponseContentDisposition: 'attachment',
+      ...(contentType ? { ResponseContentType: contentType } : {}),
     }),
     { expiresIn: boundedExpires }
   );

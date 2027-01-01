@@ -33,7 +33,11 @@ import {
   passwordResetRequestSchema,
   signupSchema,
 } from './auth.schema';
-import { createRateLimiter, requireAuth } from '../../middleware/security';
+import {
+  createRateLimiter,
+  requireAllowedOrigin,
+  requireAuth,
+} from '../../middleware/security';
 import { DEFAULT_PILLAR_CONFIGS } from '../../../../shared/constants';
 
 export const authRouter = Router();
@@ -53,10 +57,16 @@ const loginLimiter = createRateLimiter({
   keyPrefix: 'auth-login',
 });
 
-const resetLimiter = createRateLimiter({
+const resetRequestLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 10,
-  keyPrefix: 'auth-reset',
+  keyPrefix: 'auth-reset-request',
+});
+
+const resetConfirmLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyPrefix: 'auth-reset-confirm',
 });
 
 const authSessionLimiter = createRateLimiter({
@@ -115,7 +125,7 @@ async function getUserSquad(userId: string) {
   return null;
 }
 
-authRouter.post('/signup', signupLimiter, async (req: Request, res: Response) => {
+authRouter.post('/signup', requireAllowedOrigin, signupLimiter, async (req: Request, res: Response) => {
   if (!isDbConfigured()) {
     res.status(503).json({ error: 'Database service is not configured.' });
     return;
@@ -360,7 +370,7 @@ authRouter.post('/signup', signupLimiter, async (req: Request, res: Response) =>
   }
 });
 
-authRouter.post('/login', loginLimiter, async (req: Request, res: Response) => {
+authRouter.post('/login', requireAllowedOrigin, loginLimiter, async (req: Request, res: Response) => {
   if (!isDbConfigured()) {
     res.status(503).json({ error: 'Database service is not configured.' });
     return;
@@ -642,7 +652,8 @@ authRouter.get('/me', requireAuth, authSessionLimiter, async (req: Request, res:
 
 authRouter.post(
   '/password-reset/request',
-  resetLimiter,
+  requireAllowedOrigin,
+  resetRequestLimiter,
   async (req: Request, res: Response) => {
     if (!isDbConfigured()) {
       res.status(503).json({ error: 'Database service is not configured.' });
@@ -655,7 +666,37 @@ authRouter.post(
       return;
     }
 
+    const genericResponse = {
+      ok: true,
+      message:
+        'If an account exists for that email, a single-use 15-minute reset link will be dispatched once transactional email delivery is configured.',
+    };
+
     try {
+      // Per-email hashed bucket prevents distributed reset flooding against a single account
+      const emailBucket = `auth-reset-email:${hashOpaqueToken(parsed.data.email)}`;
+      const windowSec = 15 * 60;
+      const rlRes = await query<{ hits: number }>(
+        `INSERT INTO rate_limit_buckets (bucket_key, hits, reset_at)
+         VALUES ($1, 1, NOW() + make_interval(secs => $2::int))
+         ON CONFLICT (bucket_key) DO UPDATE SET
+           hits = CASE
+             WHEN rate_limit_buckets.reset_at <= NOW() THEN 1
+             ELSE rate_limit_buckets.hits + 1
+           END,
+           reset_at = CASE
+             WHEN rate_limit_buckets.reset_at <= NOW()
+               THEN NOW() + make_interval(secs => $2::int)
+             ELSE rate_limit_buckets.reset_at
+           END
+         RETURNING hits`,
+        [emailBucket, windowSec]
+      );
+      if ((rlRes.rows[0]?.hits ?? 0) > 3) {
+        res.json(genericResponse);
+        return;
+      }
+
       const userRes = await query<{ id: string }>(
         'SELECT id FROM users WHERE email = $1',
         [parsed.data.email]
@@ -691,11 +732,7 @@ authRouter.post(
       }
 
       // Always respond identically to avoid email enumeration and never return reset tokens in HTTP responses.
-      res.json({
-        ok: true,
-        message:
-          'If an account exists for that email, a single-use 15-minute reset link will be dispatched once transactional email delivery is configured.',
-      });
+      res.json(genericResponse);
     } catch (err) {
       console.error('Password reset request error:', err);
       res.status(500).json({ error: 'Failed to process reset request.' });
@@ -705,7 +742,8 @@ authRouter.post(
 
 authRouter.post(
   '/password-reset/confirm',
-  resetLimiter,
+  requireAllowedOrigin,
+  resetConfirmLimiter,
   async (req: Request, res: Response) => {
     if (!isDbConfigured()) {
       res.status(503).json({ error: 'Database service is not configured.' });

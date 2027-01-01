@@ -23,7 +23,12 @@ export function verifyBufferSignature(buffer: Buffer, contentType: string): bool
         buffer[7] === 0x0a
       );
     case 'image/jpeg':
-      return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      return (
+        buffer.length >= 3 &&
+        buffer[0] === 0xff &&
+        buffer[1] === 0xd8 &&
+        buffer[2] === 0xff
+      );
     case 'image/gif':
       return (
         buffer.subarray(0, 6).toString('ascii') === 'GIF87a' ||
