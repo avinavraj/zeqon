@@ -215,7 +215,7 @@ export async function buildMemberStatsForUsers(
     Promise.all(
       rows.map((m) =>
         m.avatar_key && storageReady
-          ? getPresignedUrl(m.avatar_key, 3600).catch(() => null)
+          ? getPresignedUrl(m.avatar_key, 21600).catch(() => null)
           : Promise.resolve(null)
       )
     ),
@@ -537,11 +537,12 @@ export async function buildMemberStatsForUsers(
     const pillarCount = Math.max(1, pillarConfigCount > 0 ? pillarConfigCount : 6);
     const dailyXpTarget = Math.max(1, userSet?.daily_xp_target ?? 240);
 
+    // Evaluate lifetime achievements against all-time history so month rollover never wipes earned trophies/XP
     const nonCrownBonus = evaluateNonCrownBonusXp({
-      habits,
+      habits: allHabits,
       workouts,
       goals,
-      benchmarks,
+      benchmarks: allBenchmarks,
       userStreak: streakDays,
       userXp: baseTotalXp,
       todayXp,
@@ -640,7 +641,8 @@ export async function buildMemberStatsForUsers(
     const achievementBonusXp =
       c.baseTotalXp > 0 ? c.nonCrownBonus + crownBonus : 0;
     const totalXp = c.baseTotalXp + achievementBonusXp;
-    const monthlyXp = c.baseMonthlyXp + achievementBonusXp;
+    // Monthly XP strictly reflects this month's activity (never inflated by lifetime trophy bonuses)
+    const monthlyXp = c.baseMonthlyXp;
 
     return {
       id: c.m.id,

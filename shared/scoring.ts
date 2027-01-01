@@ -16,6 +16,20 @@ import type {
   WorkoutSession,
 } from './types';
 
+function getUniqueHabitCount(habits: Habit[]): number {
+  return new Set(habits.map((h) => h.lineageId || h.id)).size;
+}
+
+function getLatestMonthHabits(habits: Habit[]): Habit[] {
+  if (habits.length === 0) return [];
+  let latest = '';
+  for (const h of habits) {
+    const mk = h.monthKey || '';
+    if (mk > latest) latest = mk;
+  }
+  return latest ? habits.filter((h) => (h.monthKey || '') === latest) : habits;
+}
+
 export const ACHIEVEMENTS: AchievementDef[] = [
   // --- Small Wins & First Steps ---
   {
@@ -49,11 +63,14 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'small-wins',
     rarity: 'Common',
     xpBonus: 30,
-    check: ({ habits }) => ({
-      unlocked: habits.length >= 3,
-      progress: Math.min(habits.length, 3),
-      max: 3,
-    }),
+    check: ({ habits }) => {
+      const count = getUniqueHabitCount(habits);
+      return {
+        unlocked: count >= 3,
+        progress: Math.min(count, 3),
+        max: 3,
+      };
+    },
   },
   {
     id: 'ach-total-checks-5',
@@ -129,8 +146,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     rarity: 'Common',
     xpBonus: 45,
     check: ({ habits }) => {
-      const total = habits.length;
-      const done = habits.filter((h) => h.completedToday).length;
+      const active = getLatestMonthHabits(habits);
+      const total = active.length;
+      const done = active.filter((h) => h.completedToday).length;
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
       return {
         unlocked: total > 0 && pct >= 50,
@@ -187,8 +205,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     rarity: 'Rare',
     xpBonus: 110,
     check: ({ habits }) => {
-      const total = habits.length;
-      const done = habits.filter((h) => h.completedToday).length;
+      const active = getLatestMonthHabits(habits);
+      const total = active.length;
+      const done = active.filter((h) => h.completedToday).length;
       return {
         unlocked: total > 0 && done === total,
         progress: done,
@@ -203,12 +222,15 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'habits',
     rarity: 'Rare',
     xpBonus: 90,
-    check: ({ habits }) => ({
-      unlocked:
-        habits.length >= 10 && habits.some((h) => h.completedDates.length > 0),
-      progress: Math.min(habits.length, 10),
-      max: 10,
-    }),
+    check: ({ habits }) => {
+      const count = getUniqueHabitCount(habits);
+      return {
+        unlocked:
+          count >= 10 && habits.some((h) => h.completedDates.length > 0),
+        progress: Math.min(count, 10),
+        max: 10,
+      };
+    },
   },
   {
     id: 'ach-checks-25',

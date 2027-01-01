@@ -10,6 +10,7 @@ import { CalibrationModal } from './CalibrationModal';
 import { OnboardingChecklist } from './OnboardingChecklist';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, PillarBadge, ProgressTrack } from '../../components/ui/Primitives';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { WeeklyPlanCard } from '../workouts/WeeklyPlanCard';
 import { dispatchQuickAction } from '../../lib/quickActions';
 import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
@@ -446,6 +447,9 @@ export const DashboardModule: React.FC<{
                 <h3 className="text-sm font-semibold text-zeqon-ink truncate">
                   {squadInfo?.name || 'Squad Ladder'}
                 </h3>
+                <span className="text-[9.5px] font-medium uppercase tracking-wider text-zeqon-subtle flex-shrink-0">
+                  All-Time
+                </span>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
                 <button
@@ -496,24 +500,18 @@ export const DashboardModule: React.FC<{
                       >
                         {index + 1}
                       </span>
-                      {member.avatarUrl ? (
-                        <img
-                          src={member.avatarUrl}
-                          alt={member.name}
-                          className="w-6 h-6 rounded-lg object-cover flex-shrink-0 border border-white/15"
-                        />
-                      ) : (
-                        <span
-                          className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
-                            isMe
-                              ? 'bg-white/20 text-white'
-                              : 'bg-black/[0.06] dark:bg-white/[0.08] text-zeqon-ink'
-                          }`}
-                          aria-hidden="true"
-                        >
-                          {member.avatarInitials || member.name.slice(0, 1).toUpperCase()}
-                        </span>
-                      )}
+                      <UserAvatar
+                        src={member.avatarUrl}
+                        name={member.name}
+                        initials={member.avatarInitials || member.name.slice(0, 1).toUpperCase()}
+                        sizeClass="w-6 h-6"
+                        className="rounded-lg object-cover flex-shrink-0 border border-white/15"
+                        fallbackClassName={`rounded-lg flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
+                          isMe
+                            ? 'bg-white/20 text-white'
+                            : 'bg-black/[0.06] dark:bg-white/[0.08] text-zeqon-ink'
+                        }`}
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p

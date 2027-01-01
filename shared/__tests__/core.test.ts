@@ -21,6 +21,7 @@ import {
   computeCorrelationInsights,
   computePillarScores,
   detectSelfGaps,
+  evaluateAchievementStatuses,
   evaluateNonCrownBonusXp,
   getRankTitle,
 } from '../scoring';
@@ -357,4 +358,54 @@ test('computePillarScores clamps negative benchmark values to 0', () => {
     windowDays: 7,
   });
   assert.equal(scores.business, 0);
+});
+
+test('achievements survive month rollover without double-counting carried lineages', () => {
+  const decHabits: Habit[] = Array.from({ length: 5 }, (_, i) => ({
+    id: `dec-${i}`,
+    lineageId: `lin-${i}`,
+    title: `Habit ${i}`,
+    pillar: 'discipline',
+    xp: 25,
+    streak: 5,
+    targetDaysPerWeek: 7,
+    completedToday: false,
+    completedDates: ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'],
+    history7d: [false, false, true, true, true, true, true],
+    monthKey: '2026-12',
+  }));
+  const janHabits: Habit[] = Array.from({ length: 5 }, (_, i) => ({
+    id: `jan-${i}`,
+    lineageId: `lin-${i}`,
+    title: `Habit ${i}`,
+    pillar: 'discipline',
+    xp: 25,
+    streak: 6,
+    targetDaysPerWeek: 7,
+    completedToday: true,
+    completedDates: ['2027-01-01'],
+    history7d: [false, false, true, true, true, true, true],
+    monthKey: '2027-01',
+  }));
+  const all = [...decHabits, ...janHabits];
+  const statuses = evaluateAchievementStatuses({
+    habits: all,
+    workouts: [],
+    goals: [],
+    benchmarks: [],
+    userStreak: 6,
+    userXp: 750,
+    todayXp: 125,
+    dailyXpTarget: 240,
+    detectedGapCount: 0,
+    squadRank: 99,
+    pillarCount: 6,
+  });
+  const byId = new Map(statuses.map((s) => [s.def.id, s]));
+  // 5 carried lineages must NOT falsely unlock 10-habit Sheet Architect
+  assert.equal(byId.get('ach-sheet-architect')?.unlocked, false);
+  // 25 Dec checks + 5 Jan checks = 30 total keeps Steady Hands unlocked across rollover
+  assert.equal(byId.get('ach-checks-25')?.unlocked, true);
+  // Jan 100% completion unlocks Clean Sweep despite old Dec rows having completedToday: false
+  assert.equal(byId.get('ach-clean-sweep')?.unlocked, true);
 });

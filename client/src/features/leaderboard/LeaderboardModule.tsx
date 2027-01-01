@@ -9,6 +9,7 @@ import { workspaceApi } from '../../lib/api';
 import { SquadMember } from '../../types/zeqon';
 import { GlossBadge, GlossIcon } from '../../components/icons/GlossIcon';
 import { ModuleHeader, ProgressTrack } from '../../components/ui/Primitives';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import { SquadQuestsCard } from './SquadQuestsCard';
 
 type LeaderboardScope = 'squad' | 'all';
@@ -39,7 +40,8 @@ export const LeaderboardModule: React.FC = () => {
   } = useZeqonActions();
 
   const [scope, setScope] = useState<LeaderboardScope>('squad');
-  const [sortMode, setSortMode] = useState<SortMode>('monthlyXp');
+  // Default to All-Time so standings match Dashboard squad ladder & sidebar XP immediately
+  const [sortMode, setSortMode] = useState<SortMode>('totalXp');
   const [allMembers, setAllMembers] = useState<SquadMember[] | null>(null);
   const [allLoading, setAllLoading] = useState(false);
   const [allError, setAllError] = useState<string | null>(null);
@@ -276,25 +278,20 @@ export const LeaderboardModule: React.FC = () => {
                       #{index + 1}
                     </div>
 
-                    {member.avatarUrl ? (
-                      <img
-                        src={member.avatarUrl}
-                        alt={member.name}
-                        className="w-9 h-9 rounded-xl object-cover flex-shrink-0 border border-black/10 dark:border-white/15"
-                      />
-                    ) : (
-                      <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 border border-black/10 dark:border-white/15"
-                        style={{
-                          backgroundColor: isMe
-                            ? 'rgba(255,255,255,0.16)'
-                            : 'var(--bg-base)',
-                          color: isMe ? '#ffffff' : 'var(--text-primary)',
-                        }}
-                      >
-                        {member.avatarInitials}
-                      </div>
-                    )}
+                    <UserAvatar
+                      src={member.avatarUrl}
+                      name={member.name}
+                      initials={member.avatarInitials}
+                      sizeClass="w-9 h-9"
+                      className="rounded-xl object-cover flex-shrink-0 border border-black/10 dark:border-white/15"
+                      fallbackClassName="rounded-xl flex items-center justify-center font-bold text-xs flex-shrink-0 border border-black/10 dark:border-white/15"
+                      fallbackStyle={{
+                        backgroundColor: isMe
+                          ? 'rgba(255,255,255,0.16)'
+                          : 'var(--bg-base)',
+                        color: isMe ? '#ffffff' : 'var(--text-primary)',
+                      }}
+                    />
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">

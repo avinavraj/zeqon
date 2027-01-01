@@ -240,7 +240,7 @@ export async function getPublicProfileByHandle(
       [uid, EPOCH_MONTH_KEY]
     ),
     user.avatar_key && isStorageConfigured()
-      ? getPresignedUrl(user.avatar_key, 3600).catch(() => null)
+      ? getPresignedUrl(user.avatar_key, 21600).catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -578,11 +578,12 @@ export async function getPublicProfileByHandle(
   const pillarCount = Math.max(1, pillarConfigCount > 0 ? pillarConfigCount : 6);
   const dailyXpTarget = Math.max(1, userSet?.daily_xp_target ?? 240);
 
+  // Evaluate lifetime achievements against all-time history so month rollover never wipes earned trophies/XP
   const nonCrownBonus = evaluateNonCrownBonusXp({
-    habits: currentHabits,
-    workouts: currentWorkouts,
-    goals: currentGoals,
-    benchmarks: currentBenchmarks,
+    habits: allHabits,
+    workouts,
+    goals: allGoals,
+    benchmarks: allBenchmarks,
     userStreak: streakDays,
     userXp: baseTotalXp,
     todayXp,
@@ -594,7 +595,7 @@ export async function getPublicProfileByHandle(
   const squadRow = squadRes.rows[0] ?? null;
   const achievementBonusXp = baseTotalXp > 0 ? nonCrownBonus : 0;
   const totalXp = baseTotalXp + achievementBonusXp;
-  const monthlyXp = baseMonthlyXp + achievementBonusXp;
+  const monthlyXp = baseMonthlyXp;
   const habitRatePct =
     currentHabits.length > 0
       ? Math.min(
@@ -620,10 +621,10 @@ export async function getPublicProfileByHandle(
   }
 
   const statuses = evaluateAchievementStatuses({
-    habits: currentHabits,
-    workouts: currentWorkouts,
-    goals: currentGoals,
-    benchmarks: currentBenchmarks,
+    habits: allHabits,
+    workouts,
+    goals: allGoals,
+    benchmarks: allBenchmarks,
     userStreak: streakDays,
     userXp: baseTotalXp,
     todayXp,

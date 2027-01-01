@@ -88,7 +88,7 @@ function normalizeHandle(raw: string | undefined, fallbackName: string): string 
 async function resolveAvatarUrl(avatarKey: string | null): Promise<string | null> {
   if (!avatarKey || !isStorageConfigured()) return null;
   try {
-    return await getPresignedUrl(avatarKey, 3600);
+    return await getPresignedUrl(avatarKey, 21600);
   } catch {
     return null;
   }

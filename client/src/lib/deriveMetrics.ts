@@ -427,8 +427,9 @@ export function deriveZeqonMetrics(opts: {
 
   const streakShields = computeAvailableShields(syncedHabits, monthKey);
 
+  // Evaluate lifetime achievements against all-time history so month rollover never wipes earned trophies/XP
   const nonCrownBonusXp = evaluateNonCrownBonusXp({
-    habits: syncedHabits,
+    habits: syncedAllHabits,
     workouts: state.workouts,
     goals: state.goals,
     benchmarks: state.benchmarks,
@@ -456,7 +457,7 @@ export function deriveZeqonMetrics(opts: {
   const effectiveSquadRank = activeFriends.length > 0 ? preliminaryRank : 99;
 
   const pass1 = evaluateAchievementStatuses({
-    habits: syncedHabits,
+    habits: syncedAllHabits,
     workouts: state.workouts,
     goals: state.goals,
     benchmarks: state.benchmarks,
@@ -477,7 +478,8 @@ export function deriveZeqonMetrics(opts: {
       : 0;
 
   const userTotalXp = baseUserXp + achievementBonusXp;
-  const userMonthlyXp = baseMonthlyUserXp + achievementBonusXp;
+  // Monthly XP strictly reflects this month's activity (matches server leaderboard)
+  const userMonthlyXp = baseMonthlyUserXp;
 
   const currentUserMember: SquadMember = {
     id: 'current-user',
@@ -509,7 +511,7 @@ export function deriveZeqonMetrics(opts: {
 
   const achievementStatuses = ACHIEVEMENTS.map((def) => {
     const res = def.check({
-      habits: syncedHabits,
+      habits: syncedAllHabits,
       workouts: state.workouts,
       goals: state.goals,
       benchmarks: state.benchmarks,

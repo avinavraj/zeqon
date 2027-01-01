@@ -112,7 +112,7 @@ storageRouter.post('/avatar', uploadLimiter, async (req: Request, res: Response)
   try {
     await uploadObject(objectKey, buffer, contentType);
     uploadedToStorage = true;
-    const url = await getPresignedUrl(objectKey, 3600);
+    const url = await getPresignedUrl(objectKey, 21600);
 
     const staleKeys = new Set<string>();
     const client = await getPool().connect();
