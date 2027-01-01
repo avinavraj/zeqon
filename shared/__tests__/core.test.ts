@@ -25,6 +25,7 @@ import {
   evaluateNonCrownBonusXp,
   getRankTitle,
 } from '../scoring';
+import { computeE1Rm, computeUserXpSnapshot } from '../xpEngine';
 import type { Goal, Habit } from '../types';
 
 test('shiftMonthKey crosses year boundaries cleanly', () => {
@@ -408,4 +409,66 @@ test('achievements survive month rollover without double-counting carried lineag
   assert.equal(byId.get('ach-checks-25')?.unlocked, true);
   // Jan 100% completion unlocks Clean Sweep despite old Dec rows having completedToday: false
   assert.equal(byId.get('ach-clean-sweep')?.unlocked, true);
+});
+
+test('computeE1Rm rounds consistently and handles invalid inputs', () => {
+  assert.equal(computeE1Rm(100, 10), 133.3);
+  assert.equal(computeE1Rm(0, 10), 0);
+  assert.equal(computeE1Rm(80, 0), 0);
+  assert.equal(computeE1Rm(Number.NaN, 5), 0);
+});
+
+test('computeUserXpSnapshot keeps monthlyXp isolated from lifetime trophies', () => {
+  const snap = computeUserXpSnapshot({
+    habits: [
+      {
+        id: 'h-dec',
+        title: 'Pushups',
+        pillar: 'physical',
+        createdAt: '2026-12-29',
+        monthKey: '2026-12',
+        lineageId: 'lin-push',
+        completedDates: ['2026-12-29', '2026-12-30', '2026-12-31'],
+      },
+      {
+        id: 'h-jan',
+        title: 'Pushups',
+        pillar: 'physical',
+        createdAt: '2027-01-01',
+        monthKey: '2027-01',
+        lineageId: 'lin-push',
+        completedDates: ['2027-01-01'],
+      },
+    ],
+    workouts: [
+      {
+        id: 'w-jan',
+        title: 'Morning Flow',
+        category: 'yoga',
+        pillar: 'physical',
+        dateISO: '2027-01-01',
+        durationMin: 30,
+        intensity: 'high',
+        xpEarned: 85,
+        exercises: [],
+      },
+    ],
+    goals: [],
+    benchmarks: [],
+    urgeDates: [],
+    focusSessions: [],
+    todayKey: '2027-01-01',
+    monthKey: '2027-01',
+    userTodayDate: new Date(2027, 0, 1),
+    rollingDays: [{ key: '2026-12-31' }, { key: '2027-01-01' }],
+    weekKeys: new Set(['2026-12-31', '2027-01-01']),
+    dailyXpTarget: 240,
+    pillarCount: 6,
+    pillarIds: ['physical'],
+  });
+  // Monthly XP is strictly Jan activity (1 habit check = 25 + 1 high workout = 85 = 110)
+  assert.equal(snap.baseMonthlyXp, 110);
+  // Lifetime non-crown XP includes December checks AND lifetime trophy bonuses
+  assert.ok(snap.nonCrownXp > snap.baseTotalXp);
+  assert.equal(snap.streakDays, 4);
 });

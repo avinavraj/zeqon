@@ -6,6 +6,7 @@ import {
   hashOpaqueToken,
   hashPasswordAsync,
   parseCookies,
+  recordFailedLoginAttempt,
   RESET_TOKEN_TTL_MS,
   revokeAllUserSessions,
   revokeSessionById,
@@ -406,22 +407,7 @@ authRouter.post('/login', loginLimiter, async (req: Request, res: Response) => {
 
     if (!user || !validPassword) {
       if (user) {
-        // Atomic increment + lock transition; never clears an active lock written concurrently
-        await query(
-          `UPDATE users
-           SET failed_login_attempts = CASE
-                 WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
-                 ELSE failed_login_attempts + 1
-               END,
-               locked_until = CASE
-                 WHEN locked_until IS NOT NULL AND locked_until > NOW() THEN locked_until
-                 WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END) >= $1
-                   THEN NOW() + make_interval(mins => $2::int)
-                 ELSE NULL
-               END
-           WHERE id = $3`,
-          [MAX_FAILED_LOGINS, LOCKOUT_MINUTES, user.id]
-        );
+        await recordFailedLoginAttempt(user.id, MAX_FAILED_LOGINS, LOCKOUT_MINUTES);
       }
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
@@ -537,21 +523,7 @@ authRouter.delete('/account', requireAuth, deleteAccountLimiter, async (req: Req
 
     const valid = await verifyPasswordAsync(parsed.data.password, user.password_hash);
     if (!valid) {
-      await query(
-        `UPDATE users
-         SET failed_login_attempts = CASE
-               WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
-               ELSE failed_login_attempts + 1
-             END,
-             locked_until = CASE
-               WHEN locked_until IS NOT NULL AND locked_until > NOW() THEN locked_until
-               WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END) >= $1
-                 THEN NOW() + make_interval(mins => $2::int)
-               ELSE NULL
-             END
-         WHERE id = $3`,
-        [MAX_FAILED_LOGINS, LOCKOUT_MINUTES, uid]
-      );
+      await recordFailedLoginAttempt(uid, MAX_FAILED_LOGINS, LOCKOUT_MINUTES);
       res.status(401).json({ error: 'Incorrect password.' });
       return;
     }

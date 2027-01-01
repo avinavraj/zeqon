@@ -20,6 +20,15 @@ import {
 } from '../../../../shared/dateUtils';
 import { clampEpochDate } from '../leaderboard/leaderboard.service';
 import { buildSquadFriends } from '../squad/squad.service';
+import {
+  DEFAULT_ACTIVE_PILLARS,
+  mapBenchmarkRow,
+  mapCalibrationRow,
+  mapGoalRow,
+  mapTodoRow,
+  mapWorkoutRow,
+  pushToGroupMap,
+} from './workspaceMapper';
 
 type WorkspacePayload = z.infer<typeof workspaceSchema>['state'];
 
@@ -245,32 +254,16 @@ export async function loadWorkspace(uid: string) {
   const userRow = uRes.rows[0];
   const setRow = setRes.rows[0];
   const logsByHabit = new Map<string, string[]>();
-  for (const l of logRes.rows) {
-    const arr = logsByHabit.get(l.habit_id) ?? [];
-    arr.push(l.dt);
-    logsByHabit.set(l.habit_id, arr);
-  }
+  for (const l of logRes.rows) pushToGroupMap(logsByHabit, l.habit_id, l.dt);
 
   const missesByHabit = new Map<string, string[]>();
-  for (const m of missRes.rows) {
-    const arr = missesByHabit.get(m.habit_id) ?? [];
-    arr.push(m.dt);
-    missesByHabit.set(m.habit_id, arr);
-  }
+  for (const m of missRes.rows) pushToGroupMap(missesByHabit, m.habit_id, m.dt);
 
   const floorsByHabit = new Map<string, string[]>();
-  for (const f of floorRes.rows) {
-    const arr = floorsByHabit.get(f.habit_id) ?? [];
-    arr.push(f.dt);
-    floorsByHabit.set(f.habit_id, arr);
-  }
+  for (const f of floorRes.rows) pushToGroupMap(floorsByHabit, f.habit_id, f.dt);
 
   const shieldsByHabit = new Map<string, string[]>();
-  for (const sh of shieldRes.rows) {
-    const arr = shieldsByHabit.get(sh.habit_id) ?? [];
-    arr.push(sh.dt);
-    shieldsByHabit.set(sh.habit_id, arr);
-  }
+  for (const sh of shieldRes.rows) pushToGroupMap(shieldsByHabit, sh.habit_id, sh.dt);
 
   const triggersByHabit = new Map<
     string,
@@ -284,8 +277,7 @@ export async function loadWorkspace(uid: string) {
     }>
   >();
   for (const tr of triggerRes.rows) {
-    const arr = triggersByHabit.get(tr.habit_id) ?? [];
-    arr.push({
+    pushToGroupMap(triggersByHabit, tr.habit_id, {
       id: tr.id,
       habitId: tr.habit_id,
       dateKey: tr.date_key,
@@ -293,7 +285,6 @@ export async function loadWorkspace(uid: string) {
       cueNote: tr.cue_note || undefined,
       createdAt: tr.created_at,
     });
-    triggersByHabit.set(tr.habit_id, arr);
   }
 
   const urgesByHabit = new Map<
@@ -308,8 +299,7 @@ export async function loadWorkspace(uid: string) {
     }>
   >();
   for (const u of urgeRes.rows) {
-    const arr = urgesByHabit.get(u.habit_id) ?? [];
-    arr.push({
+    pushToGroupMap(urgesByHabit, u.habit_id, {
       id: u.id,
       habitId: u.habit_id,
       durationSec: u.duration_sec,
@@ -317,7 +307,6 @@ export async function loadWorkspace(uid: string) {
       xpEarned: u.xp_earned,
       createdAt: u.created_at,
     });
-    urgesByHabit.set(u.habit_id, arr);
   }
 
   const r7 = getRolling7Days();
@@ -385,72 +374,17 @@ export async function loadWorkspace(uid: string) {
     };
   });
 
-  const workouts = woRes.rows.map((w) => ({
-    id: w.id,
-    title: w.title,
-    category: w.category,
-    pillar: w.pillar,
-    dateISO: w.date_iso,
-    durationMin: w.duration_min,
-    intensity: w.intensity,
-    xpEarned: getFixedWorkoutXp(w.intensity),
-    exercises: Array.isArray(w.exercises) ? w.exercises : [],
-    notes: w.notes || undefined,
-  }));
+  const workouts = woRes.rows.map(mapWorkoutRow);
 
-  const goals = goalRes.rows.map((g) => {
-    const ms = Array.isArray(g.milestones)
-      ? (g.milestones as Array<{ done?: boolean }>)
-      : [];
-    const allDone = ms.length > 0 && ms.every((m) => Boolean(m?.done));
-    return {
-      id: g.id,
-      title: g.title,
-      pillar: g.pillar,
-      targetDate: g.target_date,
-      xpReward: FIXED_GOAL_XP,
-      milestones: Array.isArray(g.milestones) ? g.milestones : [],
-      status: allDone ? 'completed' : 'active',
-      monthKey: g.month_key >= EPOCH_MONTH_KEY ? g.month_key : EPOCH_MONTH_KEY,
-    };
-  });
+  const goals = goalRes.rows.map((g) => mapGoalRow(g, { clampEpochMonth: true }));
 
-  const benchmarks = benchRes.rows.map((b) => ({
-    id: b.id,
-    pillar: b.pillar,
-    metric: b.metric,
-    unit: b.unit,
-    current: b.current_value,
-    target: b.target_value,
-    actionStep: b.action_step,
-    monthKey: b.month_key >= EPOCH_MONTH_KEY ? b.month_key : EPOCH_MONTH_KEY,
-    goalId: b.goal_id || undefined,
-  }));
+  const benchmarks = benchRes.rows.map((b) =>
+    mapBenchmarkRow(b, { clampEpochMonth: true })
+  );
 
-  const todos = todoRes.rows.map((t) => ({
-    id: t.id,
-    title: t.title,
-    horizon: t.horizon,
-    pillar: t.pillar,
-    priority: t.priority,
-    done: Boolean(t.done),
-    dueDate: t.due_date || undefined,
-    scheduledTime: t.scheduled_time || undefined,
-    notes: t.notes || undefined,
-    monthKey: t.month_key || undefined,
-    goalId: t.goal_id || undefined,
-  }));
+  const todos = todoRes.rows.map(mapTodoRow);
 
-  const calibrations = calRes.rows.map((c) => ({
-    dateKey: c.date_key,
-    morningIntention: c.morning_intention || undefined,
-    nonNegotiableTodoId: c.non_negotiable_todo_id || undefined,
-    eveningEnergy: c.evening_energy ?? undefined,
-    eveningMood: c.evening_mood ?? undefined,
-    eveningReflection: c.evening_reflection || undefined,
-    sleepHours: c.sleep_hours ?? undefined,
-    updatedAt: c.updated_at,
-  }));
+  const calibrations = calRes.rows.map(mapCalibrationRow);
 
   const focusSessions = focusRes.rows.map((f) => ({
     id: f.id,
@@ -496,14 +430,7 @@ export async function loadWorkspace(uid: string) {
             : setRow?.pillar_configs &&
                 Object.keys(setRow.pillar_configs).length > 0
               ? Object.keys(setRow.pillar_configs)
-              : [
-                  'physical',
-                  'mental',
-                  'business',
-                  'skill',
-                  'discipline',
-                  'productivity',
-                ],
+              : [...DEFAULT_ACTIVE_PILLARS],
         pillarConfigs: setRow?.pillar_configs ?? {},
         nudgeNotifications: setRow?.nudge_notifications ?? true,
         compactSidebar: setRow?.compact_sidebar ?? false,

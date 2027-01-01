@@ -7,6 +7,7 @@ import {
   FIXED_URGE_SURF_XP,
   getFixedFocusXp,
 } from '../../../shared/constants';
+import { computeE1Rm } from '../../../shared/xpEngine';
 import {
   computeStreakFromDates,
   getHabitEffectiveMissDates,
@@ -336,8 +337,7 @@ export function deriveZeqonMetrics(opts: {
               candidateWeightKg = load;
             }
             if (ex.unit === 'reps') {
-              // Epley 1RM formula: load * (1 + reps / 30)
-              const e1rm = Math.round(load * (1 + s.value / 30) * 10) / 10;
+              const e1rm = computeE1Rm(load, s.value);
               if (candidate1Rm === undefined || e1rm > candidate1Rm) {
                 candidate1Rm = e1rm;
               }

@@ -6,32 +6,24 @@ import {
   EPOCH_START_KEY,
   FIXED_GOAL_XP,
   FIXED_HABIT_FLOOR_XP,
-  FIXED_HABIT_MISS_XP,
   FIXED_HABIT_XP,
-  FIXED_MILESTONE_XP,
   FIXED_URGE_SURF_XP,
   getFixedFocusXp,
   getFixedWorkoutXp,
 } from '../../../../shared/constants';
 import {
-  computeStreakFromDates,
   dateFromKey,
-  getHabitEffectiveMissDates,
-  getMonthBounds,
   getRolling7Days,
   toDateKeyInTimeZone,
   toMonthKeyInTimeZone,
 } from '../../../../shared/dateUtils';
 import {
-  computePillarScores,
-  detectSelfGaps,
+  computeUserXpSnapshot,
   evaluateAchievementStatuses,
-  evaluateNonCrownBonusXp,
-} from '../../../../shared/scoring';
+} from '../../../../shared/xpEngine';
 import type {
   AchievementDef,
   Goal,
-  Habit,
   SelfGapBenchmark,
   SocialLink,
   WorkoutSession,
@@ -255,185 +247,43 @@ export async function getPublicProfileByHandle(
   heatmapCutoffDate.setDate(heatmapCutoffDate.getDate() - 370);
   const heatmapCutoffKey = toDateKeyInTimeZone(heatmapCutoffDate, userSet?.timezone);
 
-  const logsByHabit = new Map<string, string[]>();
   const activityMap = new Map<string, PublicDailyActivity>();
-  for (const r of logRes.rows) {
-    const arr = logsByHabit.get(r.habit_id);
-    if (arr) arr.push(r.dt);
-    else logsByHabit.set(r.habit_id, [r.dt]);
-
-    if (r.dt >= heatmapCutoffKey) {
-      const existing = activityMap.get(r.dt) ?? {
-        dateKey: r.dt,
-        habitCount: 0,
-        workoutCount: 0,
-        xp: 0,
-      };
-      existing.habitCount += 1;
-      existing.xp += FIXED_HABIT_XP;
-      activityMap.set(r.dt, existing);
+  const groupByHabit = (rows: Array<{ habit_id: string; dt: string }>) => {
+    const map = new Map<string, string[]>();
+    for (const r of rows) {
+      const arr = map.get(r.habit_id);
+      if (arr) arr.push(r.dt);
+      else map.set(r.habit_id, [r.dt]);
     }
-  }
-
-  const missesByHabit = new Map<string, string[]>();
-  for (const r of missRes.rows) {
-    const arr = missesByHabit.get(r.habit_id);
-    if (arr) arr.push(r.dt);
-    else missesByHabit.set(r.habit_id, [r.dt]);
-  }
-
-  const floorsByHabit = new Map<string, string[]>();
-  for (const r of floorRes.rows) {
-    const arr = floorsByHabit.get(r.habit_id);
-    if (arr) arr.push(r.dt);
-    else floorsByHabit.set(r.habit_id, [r.dt]);
-  }
-
-  const shieldsByHabit = new Map<string, string[]>();
-  for (const r of shieldRes.rows) {
-    const arr = shieldsByHabit.get(r.habit_id);
-    if (arr) arr.push(r.dt);
-    else shieldsByHabit.set(r.habit_id, [r.dt]);
-  }
-
-  const datesByLineage = new Map<string, Set<string>>();
-  for (const h of habRes.rows) {
-    const lin = h.lineage_id || h.id;
-    const set = datesByLineage.get(lin) ?? new Set<string>();
-    for (const dt of logsByHabit.get(h.id) ?? []) {
-      if (dt >= EPOCH_START_KEY) set.add(dt);
-    }
-    for (const dt of floorsByHabit.get(h.id) ?? []) {
-      if (dt >= EPOCH_START_KEY) set.add(dt);
-    }
-    for (const dt of shieldsByHabit.get(h.id) ?? []) {
-      if (dt >= EPOCH_START_KEY) set.add(dt);
-    }
-    datesByLineage.set(lin, set);
-  }
-
-  const allDates: string[] = [];
-  let habitTotalXp = 0;
-  let habitMonthXp = 0;
-  let habitWeekXp = 0;
-  let todayHabitXp = 0;
-  let weekChecks = 0;
-
-  const allHabits: Habit[] = habRes.rows.map((h) => {
-    const completed = (logsByHabit.get(h.id) ?? []).filter(
-      (d) => d >= EPOCH_START_KEY
-    );
-    const floorDates = (floorsByHabit.get(h.id) ?? []).filter(
-      (d) => d >= EPOCH_START_KEY
-    );
-    const shieldDates = (shieldsByHabit.get(h.id) ?? []).filter(
-      (d) => d >= EPOCH_START_KEY
-    );
-    const explicitMisses = (missesByHabit.get(h.id) ?? []).filter(
-      (d) => d >= EPOCH_START_KEY
-    );
-    const createdAt = clampEpochDate(h.created_dt, EPOCH_START_KEY, todayKey);
-    const monthKey = h.month_key || EPOCH_MONTH_KEY;
-    const { start: monthStart, end: monthEnd } = getMonthBounds(monthKey);
-    const lineageId = h.lineage_id || h.id;
-    const lineageDates = Array.from(datesByLineage.get(lineageId) ?? completed);
-    const effectiveMisses = getHabitEffectiveMissDates({
-      completedDates: completed,
-      missedDates: explicitMisses,
-      floorDates,
-      shieldDates,
-      createdAt,
-      monthKey,
-      todayKey,
-    });
-
-    if (monthKey === currentMonth) {
-      if (completed.includes(todayKey)) todayHabitXp += FIXED_HABIT_XP;
-      else if (floorDates.includes(todayKey)) todayHabitXp += FIXED_HABIT_FLOOR_XP;
-      if (effectiveMisses.includes(todayKey)) todayHabitXp -= FIXED_HABIT_MISS_XP;
-    }
-
-    for (const dt of completed) {
-      if (dt < monthStart || dt > monthEnd) continue;
-      allDates.push(dt);
-      habitTotalXp += FIXED_HABIT_XP;
-      if (dt.startsWith(currentMonth)) habitMonthXp += FIXED_HABIT_XP;
-      if (weekKeys.has(dt)) {
-        habitWeekXp += FIXED_HABIT_XP;
-        weekChecks++;
-      }
-    }
-
-    for (const dt of floorDates) {
-      if (dt < monthStart || dt > monthEnd) continue;
-      allDates.push(dt);
-      habitTotalXp += FIXED_HABIT_FLOOR_XP;
-      if (dt.startsWith(currentMonth)) habitMonthXp += FIXED_HABIT_FLOOR_XP;
-      if (weekKeys.has(dt)) {
-        habitWeekXp += FIXED_HABIT_FLOOR_XP;
-        weekChecks++;
-      }
-      if (dt >= heatmapCutoffKey) {
-        const existing = activityMap.get(dt) ?? {
-          dateKey: dt,
-          habitCount: 0,
-          workoutCount: 0,
-          xp: 0,
-        };
-        existing.habitCount += 1;
-        existing.xp += FIXED_HABIT_FLOOR_XP;
-        activityMap.set(dt, existing);
-      }
-    }
-
-    for (const dt of shieldDates) {
-      if (dt < monthStart || dt > monthEnd) continue;
-      allDates.push(dt);
-    }
-
-    for (const dt of effectiveMisses) {
-      habitTotalXp -= FIXED_HABIT_MISS_XP;
-      if (dt.startsWith(currentMonth)) habitMonthXp -= FIXED_HABIT_MISS_XP;
-      if (weekKeys.has(dt)) habitWeekXp -= FIXED_HABIT_MISS_XP;
-    }
-
-    return {
-      id: h.id,
-      title: '',
-      pillar: h.pillar,
-      xp: FIXED_HABIT_XP,
-      streak: computeStreakFromDates(lineageDates, userToday),
-      targetDaysPerWeek: h.target_days_per_week ?? 6,
-      completedToday: completed.includes(todayKey),
-      floorToday: floorDates.includes(todayKey),
-      shieldToday: shieldDates.includes(todayKey),
-      missedToday: effectiveMisses.includes(todayKey),
-      completedDates: completed,
-      floorDates,
-      shieldDates,
-      missedDates: explicitMisses,
-      createdAt,
-      monthKey,
-      lineageId,
-      history7d: rolling.map((d) => completed.includes(d.key) || floorDates.includes(d.key)),
+    return map;
+  };
+  const addActivity = (dt: string, patch: { habit?: number; workout?: number; xp: number }) => {
+    if (dt < heatmapCutoffKey) return;
+    const existing = activityMap.get(dt) ?? {
+      dateKey: dt,
+      habitCount: 0,
+      workoutCount: 0,
+      xp: 0,
     };
-  });
+    existing.habitCount += patch.habit ?? 0;
+    existing.workoutCount += patch.workout ?? 0;
+    existing.xp += patch.xp;
+    activityMap.set(dt, existing);
+  };
 
-  const currentHabits = allHabits.filter((h) => h.monthKey === currentMonth);
+  const logsByHabit = groupByHabit(logRes.rows);
+  const missesByHabit = groupByHabit(missRes.rows);
+  const floorsByHabit = groupByHabit(floorRes.rows);
+  const shieldsByHabit = groupByHabit(shieldRes.rows);
+
+  for (const r of logRes.rows) addActivity(r.dt, { habit: 1, xp: FIXED_HABIT_XP });
+  for (const r of floorRes.rows) addActivity(r.dt, { habit: 1, xp: FIXED_HABIT_FLOOR_XP });
+  for (const u of urgeRes.rows) addActivity(u.dt, { xp: FIXED_URGE_SURF_XP });
+  for (const f of focusRes.rows) addActivity(f.dt, { xp: getFixedFocusXp(f.duration_min) });
 
   const workouts: WorkoutSession[] = woRes.rows.map((w) => {
     const xpEarned = getFixedWorkoutXp(w.intensity);
-    if (w.dt >= heatmapCutoffKey) {
-      const existing = activityMap.get(w.dt) ?? {
-        dateKey: w.dt,
-        habitCount: 0,
-        workoutCount: 0,
-        xp: 0,
-      };
-      existing.workoutCount += 1;
-      existing.xp += xpEarned;
-      activityMap.set(w.dt, existing);
-    }
+    addActivity(w.dt, { workout: 1, xp: xpEarned });
     return {
       id: w.id,
       title: '',
@@ -446,17 +296,6 @@ export async function getPublicProfileByHandle(
       exercises: [],
     };
   });
-
-  const workoutTotalXp = workouts.reduce((s, w) => s + w.xpEarned, 0);
-  const workoutMonthXp = workouts
-    .filter((w) => w.dateISO.startsWith(currentMonth))
-    .reduce((s, w) => s + w.xpEarned, 0);
-  const workoutWeekXp = workouts
-    .filter((w) => weekKeys.has(w.dateISO))
-    .reduce((s, w) => s + w.xpEarned, 0);
-  const todayWorkoutXp = workouts
-    .filter((w) => w.dateISO === todayKey)
-    .reduce((s, w) => s + w.xpEarned, 0);
 
   const allGoals: Goal[] = goalsRes.rows.map((g) => {
     const ms = Array.isArray(g.milestones)
@@ -479,25 +318,6 @@ export async function getPublicProfileByHandle(
     };
   });
 
-  const goalXp = allGoals.reduce((s, g) => {
-    const doneCount = g.milestones.filter((x) => x.done).length;
-    return (
-      s +
-      doneCount * FIXED_MILESTONE_XP +
-      (g.status === 'completed' ? FIXED_GOAL_XP : 0)
-    );
-  }, 0);
-  const goalMonthXp = allGoals
-    .filter((g) => g.monthKey === currentMonth)
-    .reduce((s, g) => {
-      const doneCount = g.milestones.filter((x) => x.done).length;
-      return (
-        s +
-        doneCount * FIXED_MILESTONE_XP +
-        (g.status === 'completed' ? FIXED_GOAL_XP : 0)
-      );
-    }, 0);
-
   const allBenchmarks: SelfGapBenchmark[] = benchRes.rows.map((b) => ({
     id: b.id,
     pillar: b.pillar,
@@ -508,68 +328,6 @@ export async function getPublicProfileByHandle(
     actionStep: '',
     monthKey: b.month_key || EPOCH_MONTH_KEY,
   }));
-  const currentBenchmarks = allBenchmarks.filter((b) => b.monthKey === currentMonth);
-
-  let urgeTotalXp = 0;
-  let urgeMonthXp = 0;
-  let urgeWeekXp = 0;
-  let todayUrgeXp = 0;
-  for (const u of urgeRes.rows) {
-    urgeTotalXp += FIXED_URGE_SURF_XP;
-    if (u.dt.startsWith(currentMonth)) urgeMonthXp += FIXED_URGE_SURF_XP;
-    if (weekKeys.has(u.dt)) urgeWeekXp += FIXED_URGE_SURF_XP;
-    if (u.dt === todayKey) todayUrgeXp += FIXED_URGE_SURF_XP;
-    if (u.dt >= heatmapCutoffKey) {
-      const existing = activityMap.get(u.dt) ?? {
-        dateKey: u.dt,
-        habitCount: 0,
-        workoutCount: 0,
-        xp: 0,
-      };
-      existing.xp += FIXED_URGE_SURF_XP;
-      activityMap.set(u.dt, existing);
-    }
-  }
-
-  let focusTotalXp = 0;
-  let focusMonthXp = 0;
-  let focusWeekXp = 0;
-  let todayFocusXp = 0;
-  for (const f of focusRes.rows) {
-    const fxp = getFixedFocusXp(f.duration_min);
-    focusTotalXp += fxp;
-    if (f.dt.startsWith(currentMonth)) focusMonthXp += fxp;
-    if (weekKeys.has(f.dt)) focusWeekXp += fxp;
-    if (f.dt === todayKey) todayFocusXp += fxp;
-    if (f.dt >= heatmapCutoffKey) {
-      const existing = activityMap.get(f.dt) ?? {
-        dateKey: f.dt,
-        habitCount: 0,
-        workoutCount: 0,
-        xp: 0,
-      };
-      existing.xp += fxp;
-      activityMap.set(f.dt, existing);
-    }
-  }
-
-  const baseTotalXp = habitTotalXp + workoutTotalXp + goalXp + urgeTotalXp + focusTotalXp;
-  const baseMonthlyXp = habitMonthXp + workoutMonthXp + goalMonthXp + urgeMonthXp + focusMonthXp;
-  const weeklyXp = habitWeekXp + workoutWeekXp + urgeWeekXp + focusWeekXp;
-  const todayXp = todayHabitXp + todayWorkoutXp + todayUrgeXp + todayFocusXp;
-  const streakDays = computeStreakFromDates(allDates, userToday);
-
-  const currentWorkouts = workouts.filter((w) => w.dateISO.startsWith(currentMonth));
-  const currentGoals = allGoals.filter((g) => g.monthKey === currentMonth);
-
-  const detectedGaps = detectSelfGaps({
-    habits: currentHabits,
-    benchmarks: currentBenchmarks,
-    workouts,
-    goals: currentGoals,
-    weekKeys,
-    windowDays,
-  });
 
   const pillarConfigCount =
     userSet?.pillar_configs && typeof userSet.pillar_configs === 'object'
@@ -578,58 +336,63 @@ export async function getPublicProfileByHandle(
   const pillarCount = Math.max(1, pillarConfigCount > 0 ? pillarConfigCount : 6);
   const dailyXpTarget = Math.max(1, userSet?.daily_xp_target ?? 240);
 
-  // Evaluate lifetime achievements against all-time history so month rollover never wipes earned trophies/XP
-  const nonCrownBonus = evaluateNonCrownBonusXp({
-    habits: allHabits,
+  const snap = computeUserXpSnapshot({
+    habits: habRes.rows.map((h) => ({
+      id: h.id,
+      title: '',
+      pillar: h.pillar,
+      targetDaysPerWeek: h.target_days_per_week ?? 6,
+      createdAt: clampEpochDate(h.created_dt, EPOCH_START_KEY, todayKey),
+      monthKey: h.month_key || EPOCH_MONTH_KEY,
+      lineageId: h.lineage_id,
+      completedDates: logsByHabit.get(h.id) ?? [],
+      floorDates: floorsByHabit.get(h.id) ?? [],
+      shieldDates: shieldsByHabit.get(h.id) ?? [],
+      missedDates: missesByHabit.get(h.id) ?? [],
+    })),
     workouts,
     goals: allGoals,
     benchmarks: allBenchmarks,
-    userStreak: streakDays,
-    userXp: baseTotalXp,
-    todayXp,
+    urgeDates: urgeRes.rows.map((u) => u.dt),
+    focusSessions: focusRes.rows.map((f) => ({
+      dateKey: f.dt,
+      durationMin: f.duration_min,
+    })),
+    todayKey,
+    monthKey: currentMonth,
+    userTodayDate: userToday,
+    rollingDays: rolling,
+    weekKeys,
     dailyXpTarget,
-    detectedGapCount: detectedGaps.length,
     pillarCount,
+    pillarIds: Array.from(CANONICAL_PILLARS),
   });
 
   const squadRow = squadRes.rows[0] ?? null;
-  const achievementBonusXp = baseTotalXp > 0 ? nonCrownBonus : 0;
-  const totalXp = baseTotalXp + achievementBonusXp;
-  const monthlyXp = baseMonthlyXp;
-  const habitRatePct =
-    currentHabits.length > 0
-      ? Math.min(
-          100,
-          Math.round((weekChecks / (currentHabits.length * windowDays)) * 100)
-        )
-      : 0;
-
-  const rawPillarScores = computePillarScores({
-    pillarIds: Array.from(CANONICAL_PILLARS),
-    habits: currentHabits,
-    benchmarks: currentBenchmarks,
-    workouts,
-    weekKeys,
-    windowDays,
-  });
+  const achievementBonusXp = snap.baseTotalXp > 0 ? snap.nonCrownBonusXp : 0;
+  const totalXp = snap.baseTotalXp + achievementBonusXp;
+  const monthlyXp = snap.baseMonthlyXp;
+  const weeklyXp = snap.weeklyXp;
+  const streakDays = snap.streakDays;
+  const habitRatePct = snap.habitRatePct;
 
   const publicPillars: Record<string, number> = {};
-  for (const [k, v] of Object.entries(rawPillarScores)) {
+  for (const [k, v] of Object.entries(snap.pillarScores)) {
     if (CANONICAL_PILLARS.has(k)) {
       publicPillars[k] = v;
     }
   }
 
   const statuses = evaluateAchievementStatuses({
-    habits: allHabits,
+    habits: snap.allHabits,
     workouts,
     goals: allGoals,
     benchmarks: allBenchmarks,
-    userStreak: streakDays,
-    userXp: baseTotalXp,
-    todayXp,
+    userStreak: snap.streakDays,
+    userXp: snap.baseTotalXp,
+    todayXp: snap.todayXp,
     dailyXpTarget,
-    detectedGapCount: detectedGaps.length,
+    detectedGapCount: snap.detectedGaps.length,
     squadRank: 99,
     pillarCount,
   });

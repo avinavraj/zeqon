@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getFixedWorkoutXp } from '../../../../shared/constants';
 import { toDateKey } from '../../../../shared/dateUtils';
+import { computeE1Rm } from '../../../../shared/xpEngine';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type {
@@ -12,6 +13,17 @@ import type {
   WorkoutSession,
   WorkoutTemplate,
 } from '../../types/zeqon';
+import {
+  clearDraftStorage,
+  cycleRpe,
+  cycleSupersetGroup,
+  cycleTag,
+  DRAFT_STORAGE_KEY,
+  formatClock,
+  SUPERSET_BORDER_COLOR,
+  type LiveExercise,
+  type SavedDraft,
+} from './activeWorkoutHelpers';
 import { ExerciseLibraryDrawer } from './ExerciseLibraryDrawer';
 import {
   getExercisePref,
@@ -27,71 +39,6 @@ import {
 import { useWakeLock } from './useWakeLock';
 import { WorkoutSummaryShareModal } from './WorkoutSummaryShareModal';
 import { getLastExercisePerformance } from './workoutUtils';
-
-const DRAFT_STORAGE_KEY = 'zeqon_active_workout_draft_v1';
-
-interface LiveExercise {
-  key: string;
-  name: string;
-  unit: ExerciseEntry['unit'];
-  sets: ExerciseSetEntry[];
-  supersetGroup?: string;
-}
-
-const SUPERSET_BORDER_COLOR: Record<string, string> = {
-  A: 'rgba(94, 234, 212, 0.72)',
-  B: 'rgba(251, 191, 36, 0.72)',
-  C: 'rgba(56, 189, 248, 0.72)',
-  D: 'rgba(192, 132, 252, 0.72)',
-};
-
-function cycleSupersetGroup(current?: string): string | undefined {
-  if (!current) return 'A';
-  if (current === 'A') return 'B';
-  if (current === 'B') return 'C';
-  if (current === 'C') return 'D';
-  return undefined;
-}
-
-function cycleRpe(current?: number): number | undefined {
-  if (!current) return 7;
-  if (current < 10) return current + 1;
-  return undefined;
-}
-
-interface SavedDraft {
-  startedAt: number;
-  title: string;
-  category: WorkoutSession['category'];
-  pillar: LifePillar;
-  intensity: WorkoutSession['intensity'];
-  notes: string;
-  exercises: LiveExercise[];
-}
-
-function formatClock(totalSec: number): string {
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  }
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
-function cycleTag(tag?: ExerciseSetEntry['tag']): ExerciseSetEntry['tag'] {
-  if (tag === 'warmup') return 'normal';
-  if (tag === 'failure') return 'warmup';
-  return 'failure';
-}
-
-function clearDraftStorage() {
-  try {
-    localStorage.removeItem(DRAFT_STORAGE_KEY);
-  } catch {
-    // ignore storage errors
-  }
-}
 
 export const ActiveWorkoutModal: React.FC<{
   open: boolean;
@@ -229,7 +176,7 @@ export const ActiveWorkoutModal: React.FC<{
           const pool = done.length > 0 ? done : ex.setEntries;
           for (const s of pool) {
             if (s.weightKg && s.weightKg > 0 && ex.unit === 'reps') {
-              const e1rm = s.weightKg * (1 + s.value / 30);
+              const e1rm = computeE1Rm(s.weightKg, s.value);
               if (!weighted || e1rm > score) {
                 score = e1rm;
                 weighted = true;
@@ -657,7 +604,7 @@ export const ActiveWorkoutModal: React.FC<{
           doneSets.some((s) => {
             const score =
               s.weightKg && s.weightKg > 0 && ex.unit === 'reps'
-                ? s.weightKg * (1 + s.value / 30)
+                ? computeE1Rm(s.weightKg, s.value)
                 : s.value;
             return prevBest.weighted
               ? Boolean(s.weightKg && s.weightKg > 0 && score > prevBest.score)

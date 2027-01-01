@@ -257,3 +257,29 @@ export async function revokeAllUserSessions(userId: string): Promise<void> {
     [userId]
   );
 }
+
+/**
+ * Atomically increment failed login counter and transition to a temporary lock
+ * once maxAttempts is reached. Never clears an active lock written concurrently.
+ */
+export async function recordFailedLoginAttempt(
+  userId: string,
+  maxAttempts = 5,
+  lockoutMinutes = 15
+): Promise<void> {
+  await query(
+    `UPDATE users
+     SET failed_login_attempts = CASE
+           WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1
+           ELSE failed_login_attempts + 1
+         END,
+         locked_until = CASE
+           WHEN locked_until IS NOT NULL AND locked_until > NOW() THEN locked_until
+           WHEN (CASE WHEN locked_until IS NOT NULL AND locked_until <= NOW() THEN 1 ELSE failed_login_attempts + 1 END) >= $1
+             THEN NOW() + make_interval(mins => $2::int)
+           ELSE NULL
+         END
+     WHERE id = $3`,
+    [maxAttempts, lockoutMinutes, userId]
+  );
+}

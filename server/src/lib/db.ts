@@ -1,5 +1,5 @@
 import { attachDatabasePool } from '@vercel/functions';
-import pg, { type Pool, type QueryResult, type QueryResultRow } from 'pg';
+import pg, { type Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 import { applyPendingMigrations, isSchemaAtLatest } from './migrator';
 
 const { Pool: PgPool, Client: PgClient } = pg;
@@ -115,7 +115,7 @@ export async function ensureSchema(): Promise<void> {
         await applyPendingMigrations(client);
         schemaReady = true;
       } finally {
-        await client.end();
+        await client.end().catch(() => {});
       }
     })().catch((err) => {
       schemaPromise = null;
@@ -152,5 +152,31 @@ export async function query<R extends QueryResultRow = QueryResultRow>(
       return await getPool().query<R>(text, params);
     }
     throw err;
+  }
+}
+
+/**
+ * Safe transaction wrapper: guarantees BEGIN, COMMIT, ROLLBACK (never masking
+ * the original error), and pool client release on every exit path.
+ */
+export async function withTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>,
+  opts?: { isolation?: 'REPEATABLE READ READ ONLY' }
+): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    if (opts?.isolation) {
+      await client.query(`BEGIN TRANSACTION ISOLATION LEVEL ${opts.isolation}`);
+    } else {
+      await client.query('BEGIN');
+    }
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
 }

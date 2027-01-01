@@ -22,6 +22,15 @@ import { ensureSchema, getPool, query } from '../../lib/db';
 import { isValidIsoDate } from '../../lib/validationHelpers';
 import { clampEpochDate } from '../leaderboard/leaderboard.service';
 import type { loadWorkspace } from './workspace.service';
+import {
+  DEFAULT_ACTIVE_PILLARS,
+  mapBenchmarkRow,
+  mapCalibrationRow,
+  mapGoalRow,
+  mapTodoRow,
+  mapWorkoutRow,
+  pushToGroupMap,
+} from './workspaceMapper';
 
 export const BACKUP_SCHEMA_VERSION = 3;
 const MAX_BACKUPS_PER_USER = 10;
@@ -312,23 +321,18 @@ async function buildUserBackupPayloadWithClient(
     [uid]
   );
 
-  const pushMap = <T,>(map: Map<string, T[]>, k: string, v: T) => {
-    const arr = map.get(k) ?? [];
-    arr.push(v);
-    map.set(k, arr);
-  };
   const logsByHabit = new Map<string, string[]>();
-  for (const r of logRes.rows) pushMap(logsByHabit, r.habit_id, r.dt);
+  for (const r of logRes.rows) pushToGroupMap(logsByHabit, r.habit_id, r.dt);
   const missesByHabit = new Map<string, string[]>();
-  for (const r of missRes.rows) pushMap(missesByHabit, r.habit_id, r.dt);
+  for (const r of missRes.rows) pushToGroupMap(missesByHabit, r.habit_id, r.dt);
   const floorsByHabit = new Map<string, string[]>();
-  for (const r of floorRes.rows) pushMap(floorsByHabit, r.habit_id, r.dt);
+  for (const r of floorRes.rows) pushToGroupMap(floorsByHabit, r.habit_id, r.dt);
   const shieldsByHabit = new Map<string, string[]>();
-  for (const r of shieldRes.rows) pushMap(shieldsByHabit, r.habit_id, r.dt);
+  for (const r of shieldRes.rows) pushToGroupMap(shieldsByHabit, r.habit_id, r.dt);
   const triggersByHabit = new Map<string, typeof triggerRes.rows>();
-  for (const r of triggerRes.rows) pushMap(triggersByHabit, r.habit_id, r);
+  for (const r of triggerRes.rows) pushToGroupMap(triggersByHabit, r.habit_id, r);
   const urgesByHabit = new Map<string, typeof urgeRes.rows>();
-  for (const r of urgeRes.rows) pushMap(urgesByHabit, r.habit_id, r);
+  for (const r of urgeRes.rows) pushToGroupMap(urgesByHabit, r.habit_id, r);
 
   const today = toDateKey();
   const rolling7 = getRolling7Days();
@@ -389,18 +393,7 @@ async function buildUserBackupPayloadWithClient(
     };
   });
 
-  const workouts = woRes.rows.map((w) => ({
-    id: w.id,
-    title: w.title,
-    category: w.category as 'calisthenics' | 'yoga',
-    pillar: w.pillar,
-    dateISO: w.date_iso,
-    durationMin: w.duration_min,
-    intensity: w.intensity,
-    xpEarned: getFixedWorkoutXp(w.intensity),
-    exercises: Array.isArray(w.exercises) ? w.exercises : [],
-    notes: w.notes || undefined,
-  }));
+  const workouts = woRes.rows.map(mapWorkoutRow);
 
   const workoutTemplates: BackupWorkoutTemplate[] = tplRes.rows.map((t) => ({
     id: t.id,
@@ -414,59 +407,13 @@ async function buildUserBackupPayloadWithClient(
     createdAt: t.created_at,
   }));
 
-  const goals = goalRes.rows.map((g) => {
-    const ms = Array.isArray(g.milestones)
-      ? (g.milestones as Array<{ done?: boolean }>)
-      : [];
-    const allDone = ms.length > 0 && ms.every((m) => Boolean(m?.done));
-    return {
-      id: g.id,
-      title: g.title,
-      pillar: g.pillar,
-      targetDate: g.target_date,
-      xpReward: FIXED_GOAL_XP,
-      milestones: Array.isArray(g.milestones) ? g.milestones : [],
-      status: allDone ? 'completed' : 'active',
-      monthKey: g.month_key,
-    };
-  });
+  const goals = goalRes.rows.map((g) => mapGoalRow(g));
 
-  const benchmarks = benchRes.rows.map((b) => ({
-    id: b.id,
-    pillar: b.pillar,
-    metric: b.metric,
-    unit: b.unit,
-    current: b.current_value,
-    target: b.target_value,
-    actionStep: b.action_step,
-    monthKey: b.month_key,
-    goalId: b.goal_id || undefined,
-  }));
+  const benchmarks = benchRes.rows.map((b) => mapBenchmarkRow(b));
 
-  const todos = todoRes.rows.map((t) => ({
-    id: t.id,
-    title: t.title,
-    horizon: t.horizon,
-    pillar: t.pillar,
-    priority: t.priority,
-    done: Boolean(t.done),
-    dueDate: t.due_date || undefined,
-    scheduledTime: t.scheduled_time || undefined,
-    notes: t.notes || undefined,
-    monthKey: t.month_key || undefined,
-    goalId: t.goal_id || undefined,
-  }));
+  const todos = todoRes.rows.map(mapTodoRow);
 
-  const calibrations = calRes.rows.map((c) => ({
-    dateKey: c.date_key,
-    morningIntention: c.morning_intention || undefined,
-    nonNegotiableTodoId: c.non_negotiable_todo_id || undefined,
-    eveningEnergy: c.evening_energy ?? undefined,
-    eveningMood: c.evening_mood ?? undefined,
-    eveningReflection: c.evening_reflection || undefined,
-    sleepHours: c.sleep_hours ?? undefined,
-    updatedAt: c.updated_at,
-  }));
+  const calibrations = calRes.rows.map(mapCalibrationRow);
 
   const focusSessions = focusRes.rows.map((f) => ({
     id: f.id,
@@ -498,7 +445,7 @@ async function buildUserBackupPayloadWithClient(
             : 'both',
         activePillars: Array.isArray(setRow?.active_pillars)
           ? setRow.active_pillars
-          : ['physical', 'mental', 'business', 'skill', 'discipline', 'productivity'],
+          : [...DEFAULT_ACTIVE_PILLARS],
         pillarConfigs:
           setRow?.pillar_configs && typeof setRow.pillar_configs === 'object'
             ? setRow.pillar_configs

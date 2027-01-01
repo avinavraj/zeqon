@@ -18,6 +18,7 @@ import {
 } from '../../types/zeqon';
 import { MonthNavigator } from '../../components/ui/MonthNavigator';
 import { ModuleHeader } from '../../components/ui/Primitives';
+import { DRAFT_STORAGE_KEY } from './activeWorkoutHelpers';
 import { ActiveWorkoutModal } from './ActiveWorkoutModal';
 import { ExerciseLibraryDrawer } from './ExerciseLibraryDrawer';
 import { suggestDefaultUnit, type RepDbExercise } from './repdbService';
@@ -197,7 +198,7 @@ export const WorkoutsModule: React.FC = () => {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem('zeqon_active_workout_draft_v1');
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (!raw) {
         setResumeDraftInfo(null);
         return;
