@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
+import {
+  hashPasswordAsync,
+  needsPasswordRehash,
+  verifyPassword,
+  verifyPasswordAsync,
+} from '../../server/src/lib/auth';
 import app, {
   mapUnhandledErrorResponse,
   normalizeRequestPath,
@@ -209,4 +216,28 @@ test('offline queue safety: non-idempotent and destructive mutations are exclude
       `${token} must pass explicit false, true (retried, skipOfflineEnqueue)`
     );
   }
+});
+
+test('legacy salt:hex scrypt hashes (p=1) remain verifiable and trigger lazy rehash to p=5', async () => {
+  const pw = 'CorrectHorseBatteryStaple!99';
+  const salt = crypto.randomBytes(16).toString('hex');
+  const legacyDerived = crypto
+    .scryptSync(pw, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 })
+    .toString('hex');
+  const legacyColonHash = `${salt}:${legacyDerived}`;
+  const modernP1Hash = `scrypt$16384$8$1$${salt}$${legacyDerived}`;
+
+  assert.equal(verifyPassword(pw, legacyColonHash), true);
+  assert.equal(await verifyPasswordAsync(pw, legacyColonHash), true);
+  assert.equal(await verifyPasswordAsync('wrong-password', legacyColonHash), false);
+  assert.equal(needsPasswordRehash(legacyColonHash), true);
+
+  assert.equal(await verifyPasswordAsync(pw, modernP1Hash), true);
+  assert.equal(needsPasswordRehash(modernP1Hash), true);
+
+  const modernP5Hash = await hashPasswordAsync(pw);
+  assert.match(modernP5Hash, /^scrypt\$16384\$8\$5\$/);
+  assert.equal(await verifyPasswordAsync(pw, modernP5Hash), true);
+  assert.equal(await verifyPasswordAsync('wrong-password', modernP5Hash), false);
+  assert.equal(needsPasswordRehash(modernP5Hash), false);
 });

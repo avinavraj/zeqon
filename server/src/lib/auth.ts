@@ -10,12 +10,20 @@ export const RESET_TOKEN_TTL_MS = 1000 * 60 * 15; // 15 minutes
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
 const SCRYPT_P = 5;
+const LEGACY_SCRYPT_P = 1;
 const SCRYPT_KEYLEN = 64;
 const SCRYPT_MAXMEM = 64 * 1024 * 1024;
 const SCRYPT_PARAMS = {
   N: SCRYPT_N,
   r: SCRYPT_R,
   p: SCRYPT_P,
+  maxmem: SCRYPT_MAXMEM,
+};
+// Historical `${salt}:${derivedHex}` hashes were created with N=16384, r=8, p=1
+const LEGACY_SCRYPT_PARAMS = {
+  N: SCRYPT_N,
+  r: SCRYPT_R,
+  p: LEGACY_SCRYPT_P,
   maxmem: SCRYPT_MAXMEM,
 };
 
@@ -122,7 +130,7 @@ function parseStoredHash(storedHash: string): {
   ) {
     return null;
   }
-  return { salt, expectedHex, opts: SCRYPT_PARAMS };
+  return { salt, expectedHex, opts: LEGACY_SCRYPT_PARAMS };
 }
 
 export function verifyPassword(password: string, storedHash: string): boolean {
