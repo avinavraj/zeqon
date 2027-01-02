@@ -182,6 +182,19 @@ export function getRolling7Days(today: Date = new Date()): Array<{
   return days;
 }
 
+/** Rolling window (up to 7 days ending today), restricted strictly to today's calendar month */
+export function getCurrentMonthRolling7Days(today: Date = new Date()): Array<{
+  key: string;
+  shortLabel: string;
+  dayNum: number;
+  isToday: boolean;
+}> {
+  const monthPrefix = toMonthKey(today);
+  const full = getRolling7Days(today);
+  const filtered = full.filter((d) => d.key.startsWith(monthPrefix));
+  return filtered.length > 0 ? filtered : [full[full.length - 1]];
+}
+
 /** Active dates in the given calendar month (starting from EPOCH_START_KEY) */
 export function getCalendarMonthDays(
   monthOrDate: Date | string = new Date(),

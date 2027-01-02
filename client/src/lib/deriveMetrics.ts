@@ -10,6 +10,7 @@ import {
 import { computeE1Rm } from '../../../shared/xpEngine';
 import {
   computeStreakFromDates,
+  getCurrentMonthRolling7Days,
   getHabitEffectiveMissDates,
   getRolling7Days,
   monthKeyFromDate,
@@ -109,8 +110,11 @@ export function deriveZeqonMetrics(opts: {
   const pillarList = Object.values(pillars);
 
   const rolling = getRolling7Days();
-  const windowDays = Math.max(1, rolling.length);
   const weekKeySet = new Set(rolling.map((d) => d.key));
+  // Option A: monthly habit views, 7D% / pillar scores, and gap checks stay strictly within the current month
+  const monthRolling = getCurrentMonthRolling7Days();
+  const windowDays = Math.max(1, monthRolling.length);
+  const monthWeekKeySet = new Set(monthRolling.map((d) => d.key));
   const todayKey = toDateKey();
   const monthKey = toMonthKey();
 
@@ -154,7 +158,7 @@ export function deriveZeqonMetrics(opts: {
       monthKey: habitMonthKey,
       todayKey,
     });
-    const history7d = rolling.map((d) => protectedSet.has(d.key));
+    const history7d = monthRolling.map((d) => protectedSet.has(d.key));
     const completedToday = dates.includes(todayKey);
     const floorToday = floorDates.includes(todayKey);
     const shieldToday = shieldDates.includes(todayKey);
@@ -387,7 +391,7 @@ export function deriveZeqonMetrics(opts: {
     habits: syncedHabits,
     benchmarks: currentBenchmarks,
     workouts: state.workouts,
-    weekKeys: weekKeySet,
+    weekKeys: monthWeekKeySet,
     windowDays,
   });
 
@@ -418,7 +422,7 @@ export function deriveZeqonMetrics(opts: {
     workouts: state.workouts,
     goals: currentGoals,
     activePillars: state.settings.activePillars,
-    weekKeys: weekKeySet,
+    weekKeys: monthWeekKeySet,
     windowDays,
     todayKey,
   });

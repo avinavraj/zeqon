@@ -120,7 +120,10 @@ export function computeUserXpSnapshot(opts: {
     activePillars,
     pillarIds,
   } = opts;
-  const windowDays = Math.max(1, weekKeys.size);
+  const monthRollingDays = rollingDays.filter((d) => d.key.startsWith(monthKey));
+  const activeHabitDays = monthRollingDays.length > 0 ? monthRollingDays : rollingDays;
+  const monthWeekKeys = new Set(activeHabitDays.map((d) => d.key));
+  const monthWindowDays = Math.max(1, monthWeekKeys.size);
 
   const datesByLineage = new Map<string, Set<string>>();
   for (const h of opts.habits) {
@@ -223,7 +226,7 @@ export function computeUserXpSnapshot(opts: {
       createdAt: h.createdAt,
       monthKey: hMonth,
       lineageId,
-      history7d: rollingDays.map(
+      history7d: activeHabitDays.map(
         (d) =>
           completed.includes(d.key) ||
           floorDates.includes(d.key) ||
@@ -310,8 +313,8 @@ export function computeUserXpSnapshot(opts: {
     workouts: normalizedWorkouts,
     goals: currentGoals,
     activePillars,
-    weekKeys,
-    windowDays,
+    weekKeys: monthWeekKeys,
+    windowDays: monthWindowDays,
     todayKey,
   });
 
@@ -331,11 +334,17 @@ export function computeUserXpSnapshot(opts: {
   });
 
   const nonCrownXp = baseTotalXp + nonCrownBonusXp;
+  const currentMonthWeekChecks = currentHabits.reduce(
+    (sum, h) => sum + h.history7d.filter(Boolean).length,
+    0
+  );
   const habitRatePct =
     currentHabits.length > 0
       ? Math.min(
           100,
-          Math.round((weekChecks / (currentHabits.length * windowDays)) * 100)
+          Math.round(
+            (currentMonthWeekChecks / (currentHabits.length * monthWindowDays)) * 100
+          )
         )
       : 0;
 
@@ -344,8 +353,8 @@ export function computeUserXpSnapshot(opts: {
     habits: currentHabits,
     benchmarks: currentBenchmarks,
     workouts: normalizedWorkouts,
-    weekKeys,
-    windowDays,
+    weekKeys: monthWeekKeys,
+    windowDays: monthWindowDays,
   });
 
   return {

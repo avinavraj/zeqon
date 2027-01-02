@@ -4,6 +4,7 @@ import {
   addDaysToKey,
   computeStreakFromDates,
   dateFromKey,
+  getCurrentMonthRolling7Days,
   getMonthBounds,
   getRolling7Days,
   toDateKey,
@@ -324,4 +325,96 @@ test('failure mode 4: midnight rollover from 23:59 to 00:01 advances day and mon
   assert.equal(toMonthKey(beforeMidnight), '2027-01');
   assert.equal(toDateKey(afterMidnight), '2027-02-01');
   assert.equal(toMonthKey(afterMidnight), '2027-02');
+});
+
+test('Option A current-month rolling window keeps Jan 1-2 isolated and scores 2/2 as 100%', () => {
+  const jan1 = getCurrentMonthRolling7Days(dateFromKey('2027-01-01'));
+  assert.deepEqual(
+    jan1.map((d) => d.key),
+    ['2027-01-01']
+  );
+
+  const jan2 = getCurrentMonthRolling7Days(dateFromKey('2027-01-02'));
+  assert.deepEqual(
+    jan2.map((d) => d.key),
+    ['2027-01-01', '2027-01-02']
+  );
+
+  const jan7 = getCurrentMonthRolling7Days(dateFromKey('2027-01-07'));
+  assert.equal(jan7.length, 7);
+  assert.equal(jan7[0].key, '2027-01-01');
+  assert.equal(jan7[6].key, '2027-01-07');
+
+  const dec31 = getCurrentMonthRolling7Days(dateFromKey('2026-12-31'));
+  assert.equal(dec31.length, 7);
+  assert.equal(dec31[0].key, '2026-12-25');
+
+  const fullRolling = getRolling7Days(dateFromKey('2027-01-02'));
+  const weekKeys = new Set(fullRolling.map((d) => d.key));
+  const snapshot = computeUserXpSnapshot({
+    habits: [
+      {
+        id: 'h-dec',
+        lineageId: 'lin-1',
+        title: 'Meditation',
+        pillar: 'mental',
+        targetDaysPerWeek: 7,
+        completedDates: ['2026-12-30', '2026-12-31'],
+        missedDates: [],
+        floorDates: [],
+        shieldDates: [],
+        createdAt: '2026-12-30',
+        monthKey: '2026-12',
+      },
+      {
+        id: 'h-jan-full',
+        lineageId: 'lin-1',
+        title: 'Meditation',
+        pillar: 'mental',
+        targetDaysPerWeek: 7,
+        completedDates: ['2027-01-01', '2027-01-02'],
+        missedDates: [],
+        floorDates: [],
+        shieldDates: [],
+        createdAt: '2027-01-01',
+        monthKey: '2027-01',
+      },
+      {
+        id: 'h-jan-half',
+        lineageId: 'lin-2',
+        title: 'Journal',
+        pillar: 'discipline',
+        targetDaysPerWeek: 7,
+        completedDates: ['2027-01-01'],
+        missedDates: [],
+        floorDates: [],
+        shieldDates: [],
+        createdAt: '2027-01-01',
+        monthKey: '2027-01',
+      },
+    ],
+    workouts: [],
+    goals: [],
+    benchmarks: [],
+    focusSessions: [],
+    urgeDates: [],
+    todayKey: '2027-01-02',
+    monthKey: '2027-01',
+    userTodayDate: dateFromKey('2027-01-02'),
+    rollingDays: fullRolling,
+    weekKeys,
+    dailyXpTarget: 240,
+    pillarCount: 2,
+    activePillars: ['mental', 'discipline'],
+    pillarIds: ['mental', 'discipline'],
+  });
+
+  // 2/2 on mental = 100% (capped at 99 by computePillarScores), 1/2 on discipline = 50%
+  assert.equal(snapshot.pillarScores.mental, 99);
+  assert.equal(snapshot.pillarScores.discipline, 50);
+  // (2 + 1) / (2 * 2) = 75% (not 3/14 = 21%)
+  assert.equal(snapshot.habitRatePct, 75);
+  // True rolling 7-day XP still includes Dec 30-31 checks (2 + 2 + 1 = 5 * 25 = 125 XP)
+  assert.equal(snapshot.weekChecks, 5);
+  assert.equal(snapshot.weeklyXp, 125);
 });

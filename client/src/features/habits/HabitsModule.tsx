@@ -16,8 +16,8 @@ import { UrgeSurfModal } from './UrgeSurfModal';
 import {
   formatMonthKeyLabel,
   getCalendarMonthDays,
+  getCurrentMonthRolling7Days,
   getHabitEffectiveMissDates,
-  getRolling7Days,
   shiftMonthKey,
 } from '../../../../shared/dateUtils';
 import { GlossIcon } from '../../components/icons/GlossIcon';
@@ -70,7 +70,7 @@ export const HabitsModule: React.FC = () => {
   const isCurrentMonth = selectedMonth === currentMonthKey;
   const effectiveViewMode = isCurrentMonth ? viewMode : 'month';
 
-  const rolling7 = useMemo(() => getRolling7Days(), [todayKey]);
+  const rolling7 = useMemo(() => getCurrentMonthRolling7Days(), [todayKey]);
   const monthDays = useMemo(
     () => getCalendarMonthDays(selectedMonth),
     [selectedMonth, todayKey]
@@ -222,7 +222,14 @@ export const HabitsModule: React.FC = () => {
       for (const dt of new Set([...dates, ...floors])) {
         if (dt.startsWith(monthKey)) monthHits += 1;
       }
-      const weekHits = h.history7d.filter(Boolean).length;
+      const weekHits = rolling7.reduce(
+        (count, d) =>
+          count +
+          (dateSet.has(d.key) || floorSet.has(d.key) || shieldSet.has(d.key)
+            ? 1
+            : 0),
+        0
+      );
       map.set(h.id, {
         dateSet,
         floorSet,
@@ -248,12 +255,10 @@ export const HabitsModule: React.FC = () => {
   const weeklyRatePct =
     monthHabits.length > 0
       ? Math.round(
-        (monthHabits.reduce(
-          (sum, h) => sum + h.history7d.filter(Boolean).length / rollingWindowDays,
+        monthHabits.reduce(
+          (sum, h) => sum + (habitRowMeta.get(h.id)?.weekRatePct ?? 0),
           0
-        ) /
-          monthHabits.length) *
-        100
+        ) / monthHabits.length
       )
       : 0;
 
