@@ -1,4 +1,10 @@
-import { useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import {
+  useMemo,
+  useRef,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { getMonthBounds, toDateKey, toMonthKey } from '../../../../shared/dateUtils';
 import {
@@ -70,6 +76,7 @@ export function useAccountActions(deps: {
   bumpSessionEpoch?: () => void;
   resetMutationQueue?: () => void;
   drainMutationQueue?: () => Promise<void>;
+  cancelPendingSettingsPersist?: () => void;
 }) {
   const {
     queryClient,
@@ -91,13 +98,21 @@ export function useAccountActions(deps: {
     bumpSessionEpoch,
     resetMutationQueue,
     drainMutationQueue,
+    cancelPendingSettingsPersist,
   } = deps;
+
+  const authModeRef = useRef<AuthMode>(authMode);
+  authModeRef.current = authMode;
+  const authThemeModeRef = useRef<AuthThemeMode>(authThemeMode);
+  authThemeModeRef.current = authThemeMode;
+  const authUserIdRef = useRef<string | null>(authUserId);
+  authUserIdRef.current = authUserId;
 
   return useMemo(() => {
   const nudgeFriend = (friendId: string) => {
     const friend = stateRef.current.friends.find((f) => f.id === friendId);
     if (!friend) return;
-    if (authMode !== 'authenticated' || friendId.startsWith('friend-')) {
+    if (authModeRef.current !== 'authenticated' || friendId.startsWith('friend-')) {
       setState((prev) => ({
         ...prev,
         nudgedFriendIds: prev.nudgedFriendIds.includes(friendId)
@@ -252,6 +267,10 @@ export function useAccountActions(deps: {
   };
 
   const clearAllData = () => {
+    // Isolate wipe from queued/retrying pre-wipe mutations and pending settings writes
+    cancelPendingSettingsPersist?.();
+    bumpSessionEpoch?.();
+    resetMutationQueue?.();
     const cleanFriends = getInitialState().friends;
     setState((prev) => ({
       ...prev,
@@ -354,6 +373,12 @@ export function useAccountActions(deps: {
     });
     if (getSessionEpoch() !== epoch) return;
     setSquadInfo(ws.squad ?? res.squad);
+    if (Array.isArray(ws.state?.friends)) {
+      queryClient.setQueryData(['squad'], {
+        squad: ws.squad ?? res.squad ?? null,
+        friends: ws.state.friends,
+      });
+    }
     setLiveFriends(null);
     setState(hydrateWorkspaceState(ws.state));
     setAuthMode('authenticated');
@@ -370,8 +395,9 @@ export function useAccountActions(deps: {
     inviteCode?: string;
     squadName?: string;
   }) => {
+    const mode = authThemeModeRef.current;
     const initialTheme: 'light' | 'dark' =
-      authThemeMode === 'system' ? getDeviceTheme() : authThemeMode;
+      mode === 'system' ? getDeviceTheme() : mode;
     bumpSessionEpoch?.();
     const epoch = getSessionEpoch();
     resetMutationQueue?.();
@@ -387,6 +413,12 @@ export function useAccountActions(deps: {
         const ws = await workspaceApi.load();
         if (getSessionEpoch() !== epoch) return;
         setSquadInfo(ws.squad ?? res.squad);
+        if (Array.isArray(ws.state?.friends)) {
+          queryClient.setQueryData(['squad'], {
+            squad: ws.squad ?? res.squad ?? null,
+            friends: ws.state.friends,
+          });
+        }
         const hydrated = hydrateWorkspaceState(ws.state);
         setState({
           ...hydrated,
@@ -431,7 +463,8 @@ export function useAccountActions(deps: {
   };
 
   const logoutAccount = () => {
-    // Synchronously invalidate in-flight syncs & offline queue BEFORE awaiting logout
+    // Synchronously invalidate in-flight syncs, pending settings writes & offline queue BEFORE awaiting logout
+    cancelPendingSettingsPersist?.();
     bumpSessionEpoch?.();
     const epoch = getSessionEpoch();
     resetMutationQueue?.();
@@ -447,6 +480,7 @@ export function useAccountActions(deps: {
       if (getSessionEpoch() !== epoch) return;
       await clearOfflineMutations();
       if (getSessionEpoch() !== epoch) return;
+      cancelPendingSettingsPersist?.();
       clearLocalUserData();
       queryClient.clear();
       setState(getInitialState());
@@ -535,7 +569,8 @@ export function useAccountActions(deps: {
     password: string;
     confirmation: 'DELETE';
   }) => {
-    const prevUserId = authUserId;
+    const prevUserId = authUserIdRef.current;
+    cancelPendingSettingsPersist?.();
     const inFlightQueue = drainMutationQueue?.() ?? Promise.resolve();
     bumpSessionEpoch?.();
     const epoch = getSessionEpoch();
@@ -559,6 +594,7 @@ export function useAccountActions(deps: {
           !message.toLowerCase().includes('locked'));
       if (sessionLost) {
         if (getSessionEpoch() === epoch) {
+          cancelPendingSettingsPersist?.();
           clearLocalUserData();
           queryClient.clear();
           setState(getInitialState());
@@ -577,6 +613,7 @@ export function useAccountActions(deps: {
       throw err;
     }
     if (getSessionEpoch() !== epoch) return;
+    cancelPendingSettingsPersist?.();
     clearLocalUserData();
     queryClient.clear();
     setState(getInitialState());
@@ -613,9 +650,6 @@ export function useAccountActions(deps: {
     queryClient,
     stateRef,
     setState,
-    authMode,
-    authThemeMode,
-    authUserId,
     setAuthMode,
     setAuthThemeMode,
     setAuthUser,
@@ -629,5 +663,6 @@ export function useAccountActions(deps: {
     bumpSessionEpoch,
     resetMutationQueue,
     drainMutationQueue,
+    cancelPendingSettingsPersist,
   ]);
 }

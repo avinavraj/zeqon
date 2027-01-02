@@ -64,9 +64,16 @@ export function getPublicProfileHandle(pathname: string): string | null {
       return '';
     }
   })();
-  return decoded !== '.' && decoded !== '..' && /^[a-z0-9._-]{1,36}$/.test(decoded)
-    ? decoded
-    : null;
+  if (
+    !decoded ||
+    decoded.startsWith('.') ||
+    decoded.endsWith('.') ||
+    decoded.includes('..') ||
+    !/^[a-z0-9._-]{1,36}$/.test(decoded)
+  ) {
+    return null;
+  }
+  return decoded;
 }
 
 export function getPublicProfilePath(handle: string): string {

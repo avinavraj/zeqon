@@ -157,7 +157,31 @@ export class ApiError extends Error {
 }
 
 const REQUEST_TIMEOUT_MS = 15000;
-const CSRF_ERROR_MESSAGE = 'Invalid or missing CSRF token';
+let inflightCsrfRefresh: Promise<string | null> | null = null;
+
+function isCsrfRejection(status: number, message: string): boolean {
+  return status === 403 && message.toLowerCase().includes('csrf token');
+}
+
+function refreshCsrfToken(): Promise<string | null> {
+  if (!inflightCsrfRefresh) {
+    inflightCsrfRefresh = request<{ csrfToken?: string }>(
+      '/api/auth/me',
+      { method: 'GET' },
+      true,
+      true
+    )
+      .then((res) => {
+        const token = res?.csrfToken ?? null;
+        if (token) setCsrfToken(token);
+        return token;
+      })
+      .finally(() => {
+        inflightCsrfRefresh = null;
+      });
+  }
+  return inflightCsrfRefresh;
+}
 
 async function request<T>(
   path: string,
@@ -258,21 +282,14 @@ async function request<T>(
         : `Request failed (${res.status})`;
 
     if (
-      res.status === 403 &&
-      errMsg === CSRF_ERROR_MESSAGE &&
+      isCsrfRejection(res.status, errMsg) &&
       isMutation &&
       path !== '/api/auth/me' &&
       !retried
     ) {
       try {
-        const refreshed = await request<{ csrfToken?: string }>(
-          '/api/auth/me',
-          { method: 'GET' },
-          true,
-          true
-        );
-        if (refreshed?.csrfToken) {
-          setCsrfToken(refreshed.csrfToken);
+        const refreshedToken = await refreshCsrfToken();
+        if (refreshedToken) {
           return request<T>(path, options, true, skipOfflineEnqueue);
         }
       } catch (refreshErr) {

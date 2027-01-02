@@ -14,7 +14,7 @@ import { UserAvatar } from '../../components/ui/UserAvatar';
 import { WeeklyPlanCard } from '../workouts/WeeklyPlanCard';
 import { useClock } from '../../hooks/useClock';
 import { dispatchQuickAction } from '../../lib/quickActions';
-import { EPOCH_MONTH_KEY } from '../../../../shared/constants';
+import { EPOCH_MONTH_KEY, MAX_SQUAD_SIZE } from '../../../../shared/constants';
 import {
   formatMonthKeyLabel,
   monthKeyFromDate,
@@ -91,13 +91,17 @@ export const DashboardModule: React.FC<{
       title: quickTodoTitle.trim(),
       horizon: todoHorizon,
       priority: 'medium',
-      pillar: pinnedPillar ?? 'productivity',
+      pillar:
+        pinnedPillar ??
+        state.settings.activePillars[0] ??
+        Object.keys(pillars)[0] ??
+        'productivity',
       dueDate: todoHorizon === 'daily' ? todayKey : undefined,
       monthKey: currentMonthKey,
     });
     setQuickTodoTitle('');
   };
-  const openSlots = Math.max(0, 4 - squadLeaderboard.length);
+  const openSlots = Math.max(0, MAX_SQUAD_SIZE - squadLeaderboard.length);
   const displayGaps = detectedGaps.slice(0, 3);
   const activeGoals = currentMonthGoals.filter((g) => g.status !== 'completed');
   const displayGoals = (

@@ -271,6 +271,8 @@ const ZeqonDataContext = createContext<ZeqonDataValue | null>(null);
 const ZeqonActionsContext = createContext<ZeqonActionsValue | null>(null);
 const ZeqonStatusContext = createContext<ZeqonStatusValue | null>(null);
 
+let didCleanLegacyKeys = false;
+
 export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -280,9 +282,12 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     const fresh = getInitialState();
     if (typeof window === 'undefined') return fresh;
     try {
-      localStorage.removeItem(LEGACY_WORKSPACE_STORAGE_KEY);
-      localStorage.removeItem(LEGACY_GUEST_MODE_KEY);
-      localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      if (!didCleanLegacyKeys) {
+        didCleanLegacyKeys = true;
+        localStorage.removeItem(LEGACY_WORKSPACE_STORAGE_KEY);
+        localStorage.removeItem(LEGACY_GUEST_MODE_KEY);
+        localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      }
       const savedSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (savedSettings) {
         const parsed = JSON.parse(savedSettings) as unknown;
@@ -343,6 +348,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingWritesRef = useRef(0);
   const sessionEpochRef = useRef(0);
+  const settingsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const getSessionEpoch = useCallback(() => sessionEpochRef.current, []);
   const bumpSessionEpoch = useCallback(() => {
     sessionEpochRef.current += 1;
@@ -354,6 +360,23 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   const drainMutationQueue = useCallback(async () => {
     await mutationQueueRef.current.catch(() => {});
   }, []);
+  const cancelPendingSettingsPersist = useCallback(() => {
+    if (settingsTimerRef.current !== null) {
+      clearTimeout(settingsTimerRef.current);
+      settingsTimerRef.current = null;
+    }
+  }, []);
+  const seedSquadCache = useCallback(
+    (ws: { squad: SquadInfo | null; state?: Partial<ZeqonState> }) => {
+      if (Array.isArray(ws.state?.friends)) {
+        queryClient.setQueryData(['squad'], {
+          squad: ws.squad ?? null,
+          friends: ws.state.friends,
+        });
+      }
+    },
+    [queryClient]
+  );
 
   const notify = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -426,6 +449,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         .catch(() => {})
         .then(async () => {
           if (sessionEpochRef.current !== epoch) return;
+          let writeSucceeded = false;
           try {
             try {
               await executeRemoteOp({ op, refreshRankings, epoch });
@@ -437,6 +461,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
               await executeRemoteOp({ op, refreshRankings, epoch });
             }
             if (sessionEpochRef.current === epoch) {
+              writeSucceeded = true;
               setLastSyncedAt(new Date().toISOString());
             }
           } catch (err) {
@@ -453,7 +478,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             if (sessionEpochRef.current === epoch) {
               pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
               if (pendingWritesRef.current === 0) {
-                setSyncStatus((prev) => (prev === 'error' ? 'error' : 'synced'));
+                setSyncStatus(writeSucceeded ? 'synced' : 'error');
               }
             }
           }
@@ -471,8 +496,13 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [toastMessage]);
 
   useEffect(() => {
-    if (authMode !== 'authenticated') return;
+    if (authMode !== 'authenticated') {
+      cancelPendingSettingsPersist();
+      return;
+    }
+    cancelPendingSettingsPersist();
     const timer = setTimeout(() => {
+      settingsTimerRef.current = null;
       try {
         localStorage.setItem(
           SETTINGS_STORAGE_KEY,
@@ -482,8 +512,14 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         // ignore quota errors
       }
     }, 220);
-    return () => clearTimeout(timer);
-  }, [state.settings, authMode]);
+    settingsTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (settingsTimerRef.current === timer) {
+        settingsTimerRef.current = null;
+      }
+    };
+  }, [state.settings, authMode, cancelPendingSettingsPersist]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -501,6 +537,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         if (!active || sessionEpochRef.current !== epoch) return;
         setAuthUser(me.user);
         setSquadInfo(ws.squad ?? me.squad);
+        seedSquadCache(ws);
         setLiveFriends(null);
         setState(hydrateWorkspaceState(ws.state));
         setAuthMode('authenticated');
@@ -513,6 +550,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             ? Number((err as { status: number }).status)
             : 0;
         if (status === 401 || status === 403) {
+          cancelPendingSettingsPersist();
           clearLocalUserData();
         }
         setState(getInitialState());
@@ -536,7 +574,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       active = false;
     };
-  }, [queryClient, notify]);
+  }, [queryClient, notify, seedSquadCache, cancelPendingSettingsPersist]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || authMode !== 'authenticated') return;
@@ -547,15 +585,19 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
         const res = await replayOfflineQueue();
         if (sessionEpochRef.current !== epoch) return;
 
-        if (res.dropped > 0) {
+        if (res.dropped > 0 || res.flushed > 0) {
           notify(
-            res.flushed > 0
-              ? `Synced ${res.flushed} offline ${
+            res.dropped > 0
+              ? res.flushed > 0
+                ? `Synced ${res.flushed} offline ${
+                    res.flushed === 1 ? 'change' : 'changes'
+                  } (${res.dropped} rejected — reloading workspace)`
+                : `${res.dropped} offline ${
+                    res.dropped === 1 ? 'change was' : 'changes were'
+                  } rejected — reloading workspace`
+              : `Synced ${res.flushed} offline ${
                   res.flushed === 1 ? 'change' : 'changes'
-                } (${res.dropped} rejected — reloading workspace)`
-              : `${res.dropped} offline ${
-                  res.dropped === 1 ? 'change was' : 'changes were'
-                } rejected — reloading workspace`
+                }`
           );
           try {
             const ws = await queryClient.fetchQuery({
@@ -565,6 +607,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             });
             if (sessionEpochRef.current !== epoch) return;
             setSquadInfo(ws.squad);
+            seedSquadCache(ws);
             setLiveFriends(null);
             setState(hydrateWorkspaceState(ws.state));
             setLastSyncedAt(new Date().toISOString());
@@ -574,13 +617,6 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
           }
           if (sessionEpochRef.current !== epoch) return;
           void refreshSquad();
-        } else if (res.flushed > 0) {
-          notify(
-            `Synced ${res.flushed} offline ${
-              res.flushed === 1 ? 'change' : 'changes'
-            }`
-          );
-          void refreshSquad();
         }
       } catch {
         // ignore flush failure while offline
@@ -589,7 +625,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     void flush();
     window.addEventListener('online', flush);
     return () => window.removeEventListener('online', flush);
-  }, [authMode, notify, queryClient, refreshSquad]);
+  }, [authMode, notify, queryClient, refreshSquad, seedSquadCache]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -707,6 +743,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
     bumpSessionEpoch,
     resetMutationQueue,
     drainMutationQueue,
+    cancelPendingSettingsPersist,
   });
 
   const syncNow = useCallback(async () => {
@@ -726,17 +763,21 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       setLiveFriends(null);
       setState(hydrateWorkspaceState(ws.state));
 
-      const sq = await queryClient
-        .fetchQuery({
-          queryKey: ['squad'],
-          queryFn: () => workspaceApi.squad(),
-          staleTime: 0,
-        })
-        .catch(() => null);
-      if (sessionEpochRef.current !== epoch) return;
-      if (sq) {
-        setSquadInfo(sq.squad);
-        setLiveFriends(sq.friends);
+      if (Array.isArray(ws.state?.friends)) {
+        seedSquadCache(ws);
+      } else {
+        const sq = await queryClient
+          .fetchQuery({
+            queryKey: ['squad'],
+            queryFn: () => workspaceApi.squad(),
+            staleTime: 0,
+          })
+          .catch(() => null);
+        if (sessionEpochRef.current !== epoch) return;
+        if (sq) {
+          setSquadInfo(sq.squad);
+          setLiveFriends(sq.friends);
+        }
       }
 
       setSyncStatus('synced');
@@ -747,7 +788,7 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
       setSyncStatus('error');
       notify('Sync failed — check your connection');
     }
-  }, [authMode, queryClient, notify]);
+  }, [authMode, queryClient, notify, seedSquadCache]);
 
   const saveCalibration = useCallback(
     (payload: DailyCalibration) => {

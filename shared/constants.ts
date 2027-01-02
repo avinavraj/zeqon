@@ -20,6 +20,7 @@ export const SHIELD_EARN_STREAK_DAYS = 7;
 export const FIXED_MILESTONE_XP = 25;
 export const FIXED_GOAL_XP = 150;
 export const SQUAD_CROWN_BONUS_XP = 50;
+export const MAX_SQUAD_SIZE = 4;
 
 export function getFixedFocusXp(durationMin: number): number {
   const numeric = Number.isFinite(durationMin) ? durationMin : 25;
