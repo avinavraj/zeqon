@@ -156,11 +156,16 @@ export const ExerciseLibraryDrawer: React.FC<{
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const loadedRef = useRef(false);
   const yogaLoadedRef = useRef(false);
+  const detailPaneRef = useRef<HTMLDivElement>(null);
+  const lastAutoSelectKeyRef = useRef('');
 
   const isYogaScope = scope === 'yoga';
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      lastAutoSelectKeyRef.current = '';
+      return;
+    }
     setQuery(initialQuery);
     setScope(initialScope ?? (practice === 'yoga' ? 'yoga' : 'calisthenics'));
     setMuscleFilter('all');
@@ -168,6 +173,7 @@ export const ExerciseLibraryDrawer: React.FC<{
     setDifficultyFilter('all');
     setSelected(null);
     setSelectedYoga(null);
+    lastAutoSelectKeyRef.current = '';
     if (!initialQuery) {
       setMobileDetailOpen(false);
     }
@@ -279,9 +285,18 @@ export const ExerciseLibraryDrawer: React.FC<{
     });
   }, [yogaPoses, yogaCategoryFilter, difficultyFilter, query]);
 
+  // Auto-select the first match only when search query or scope changes,
+  // never overriding an explicit click on a Related Variation outside the filter.
   useEffect(() => {
     if (!open || isYogaScope) return;
-    if (query.trim() && filtered.length > 0) {
+    const trimmed = query.trim();
+    const key = `${scope}:${trimmed}`;
+    if (!trimmed) {
+      lastAutoSelectKeyRef.current = '';
+      return;
+    }
+    if (filtered.length > 0 && lastAutoSelectKeyRef.current !== key) {
+      lastAutoSelectKeyRef.current = key;
       const stillVisible =
         selected && filtered.some((ex) => ex.id === selected.id);
       if (!stillVisible) {
@@ -289,11 +304,18 @@ export const ExerciseLibraryDrawer: React.FC<{
         if (mode === 'browse' && initialQuery) setMobileDetailOpen(true);
       }
     }
-  }, [open, isYogaScope, query, filtered, selected, mode, initialQuery]);
+  }, [open, isYogaScope, scope, query, filtered, selected, mode, initialQuery]);
 
   useEffect(() => {
     if (!open || !isYogaScope) return;
-    if (query.trim() && filteredYoga.length > 0) {
+    const trimmed = query.trim();
+    const key = `yoga:${trimmed}`;
+    if (!trimmed) {
+      lastAutoSelectKeyRef.current = '';
+      return;
+    }
+    if (filteredYoga.length > 0 && lastAutoSelectKeyRef.current !== key) {
+      lastAutoSelectKeyRef.current = key;
       const stillVisible =
         selectedYoga && filteredYoga.some((p) => p.id === selectedYoga.id);
       if (!stillVisible) {
@@ -302,6 +324,13 @@ export const ExerciseLibraryDrawer: React.FC<{
       }
     }
   }, [open, isYogaScope, query, filteredYoga, selectedYoga, mode, initialQuery]);
+
+  // Reset detail scroll position to the top when switching exercises/poses
+  useEffect(() => {
+    if (detailPaneRef.current) {
+      detailPaneRef.current.scrollTop = 0;
+    }
+  }, [selected?.id, selectedYoga?.id, scope]);
 
   const relatedVariations = useMemo(() => {
     if (!selected) return [];
@@ -729,6 +758,7 @@ export const ExerciseLibraryDrawer: React.FC<{
 
           {/* Right detail pane */}
           <div
+            ref={detailPaneRef}
             className={`${
               mobileDetailOpen ? 'block' : 'hidden md:block'
             } md:col-span-7 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4`}

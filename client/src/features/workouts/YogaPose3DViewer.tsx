@@ -336,6 +336,9 @@ const YogaPose3DViewer: React.FC<YogaPose3DViewerProps> = ({
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const holderRef = useRef<THREE.Group | null>(null);
+  const floorGroupRef = useRef<THREE.Group | null>(null);
+  const matRef = useRef<THREE.Mesh | null>(null);
+  const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const bodyRef = useRef<LoadedBody | null>(null);
@@ -357,21 +360,74 @@ const YogaPose3DViewer: React.FC<YogaPose3DViewerProps> = ({
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
+    body.root.updateMatrixWorld(true);
+    body.frame.updateMatrixWorld(true);
+
+    // Align floor & yoga mat exactly with the GLB's pose_frame (Z = 0)
+    const floorGroup = floorGroupRef.current;
+    if (floorGroup) {
+      floorGroup.matrixAutoUpdate = false;
+      floorGroup.matrix.copy(body.frame.matrixWorld);
+      floorGroup.matrixWorldNeedsUpdate = true;
+    }
+
     const box = computeBodyBounds(body);
     if (box.isEmpty()) return;
     const center = new THREE.Vector3();
     const size = new THREE.Vector3();
     box.getCenter(center);
     box.getSize(size);
-    const maxDim = Math.max(size.x, size.y, size.z, 0.85);
-    const dist = maxDim * 1.95;
-    controls.target.set(center.x, Math.max(0.28, center.y), center.z);
-    camera.position.set(
-      center.x + dist * 0.62,
-      Math.max(0.45, center.y + dist * 0.34),
-      center.z + dist * 0.78
-    );
+
+    // Match open-yoga-poses frame conventions: -Y forward, +Z up in pose_frame
+    const front = new THREE.Vector3(0, -1, 0)
+      .transformDirection(body.frame.matrixWorld)
+      .normalize();
+    const up = new THREE.Vector3(0, 0, 1)
+      .transformDirection(body.frame.matrixWorld)
+      .normalize();
+    const right = new THREE.Vector3().crossVectors(front, up).normalize();
+
+    const span = Math.max(size.x, size.y, size.z, 0.7);
+    const tanHalf =
+      Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) *
+      Math.min(1, camera.aspect);
+    const dist = (span / (2 * tanHalf)) * 1.44;
+    // Look down smoothly on low/lying floor poses so they are never edge-on
+    const flatness = 1 - Math.min(1, Math.abs(size.dot(up)) / span);
+
+    // Auto-align the yoga mat lengthwise under the pose's widest horizontal axis
+    const mat = matRef.current;
+    if (mat) {
+      const invFrame = new THREE.Matrix4().copy(body.frame.matrixWorld).invert();
+      const localBox = box.clone().applyMatrix4(invFrame);
+      const localCenter = new THREE.Vector3();
+      const localSize = new THREE.Vector3();
+      localBox.getCenter(localCenter);
+      localBox.getSize(localSize);
+      const alignAlongX = localSize.x > localSize.y * 1.15;
+      mat.rotation.z = alignAlongX ? Math.PI / 2 : 0;
+      mat.position.set(localCenter.x, localCenter.y, -0.003);
+    }
+
+    camera.up.copy(up);
+    camera.position
+      .copy(center)
+      .addScaledVector(front, dist * 0.92)
+      .addScaledVector(right, dist * 0.34)
+      .addScaledVector(up, dist * (0.12 + 0.54 * flatness));
+    controls.target.copy(center);
     controls.update();
+
+    const key = keyLightRef.current;
+    if (key) {
+      key.position
+        .copy(center)
+        .addScaledVector(up, 4.0)
+        .addScaledVector(front, 2.0)
+        .addScaledVector(right, 1.5);
+      key.target.position.copy(center);
+      key.target.updateMatrixWorld();
+    }
   }, []);
 
   const handleResetView = useCallback(() => {
@@ -409,7 +465,7 @@ const YogaPose3DViewer: React.FC<YogaPose3DViewerProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
 
@@ -424,25 +480,24 @@ const YogaPose3DViewer: React.FC<YogaPose3DViewerProps> = ({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    // Z-up pose_frame -> Y-up Three.js world (character faces +Z toward camera)
+    // Add GLB root directly — GLTFLoader already converts Blender Z-up to Three.js Y-up
     const holder = new THREE.Group();
-    holder.rotation.x = -Math.PI / 2;
     scene.add(holder);
     holderRef.current = holder;
 
-    const camera = new THREE.PerspectiveCamera(34, initialW / initialH, 0.1, 40);
-    camera.position.set(1.9, 1.35, 2.35);
+    const camera = new THREE.PerspectiveCamera(34, initialW / initialH, 0.05, 50);
+    camera.position.set(1.2, 1.35, 2.6);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
-    controls.minDistance = 1.05;
+    controls.minDistance = 0.85;
     controls.maxDistance = 6.2;
-    controls.minPolarAngle = 0.18;
+    controls.minPolarAngle = 0.12;
     controls.maxPolarAngle = Math.PI / 2 - 0.02;
-    controls.target.set(0, 0.78, 0);
+    controls.target.set(0, 0.82, 0);
     controls.update();
     controlsRef.current = controls;
 
@@ -463,12 +518,19 @@ const YogaPose3DViewer: React.FC<YogaPose3DViewerProps> = ({
     key.shadow.camera.bottom = -d;
     key.shadow.bias = -0.0005;
     scene.add(key);
+    scene.add(key.target);
+    keyLightRef.current = key;
 
     const rim = new THREE.DirectionalLight(0xc7d2fe, 0.55);
     rim.position.set(-2.8, 2.6, -2.5);
     scene.add(rim);
 
-    // Subtle circular studio floor + yoga mat strip
+    // Floor disc + yoga mat aligned to pose_frame (XY plane, Z = 0 is top of mat)
+    const floorGroup = new THREE.Group();
+    floorGroup.rotation.x = -Math.PI / 2;
+    scene.add(floorGroup);
+    floorGroupRef.current = floorGroup;
+
     const floorGeo = new THREE.CircleGeometry(3.4, 48);
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0xeef0f3,
@@ -476,21 +538,21 @@ const YogaPose3DViewer: React.FC<YogaPose3DViewerProps> = ({
       metalness: 0,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.002;
+    floor.position.z = -0.008;
     floor.receiveShadow = true;
-    scene.add(floor);
+    floorGroup.add(floor);
 
-    const matGeo = new THREE.BoxGeometry(0.72, 0.006, 1.92);
+    const matGeo = new THREE.BoxGeometry(0.72, 1.92, 0.006);
     const matMat = new THREE.MeshStandardMaterial({
       color: 0x3b8278,
       roughness: 0.88,
       metalness: 0,
     });
     const yogaMat = new THREE.Mesh(matGeo, matMat);
-    yogaMat.position.y = 0.001;
+    yogaMat.position.z = -0.003;
     yogaMat.receiveShadow = true;
-    scene.add(yogaMat);
+    floorGroup.add(yogaMat);
+    matRef.current = yogaMat;
 
     const applyThemeColors = () => {
       const dark = getIsDarkTheme();
@@ -580,6 +642,9 @@ const YogaPose3DViewer: React.FC<YogaPose3DViewerProps> = ({
       renderer.domElement.remove();
       sceneRef.current = null;
       holderRef.current = null;
+      floorGroupRef.current = null;
+      matRef.current = null;
+      keyLightRef.current = null;
       cameraRef.current = null;
       controlsRef.current = null;
     };
