@@ -190,8 +190,6 @@ export function usePlannerActions(deps: {
     targetDate: string;
     xpReward?: number;
     milestones: string[];
-    metricLabel?: string;
-    targetValue?: number;
     monthKey?: string;
   }) => {
     const monthKey = goal.monthKey || toMonthKey();
@@ -211,9 +209,6 @@ export function usePlannerActions(deps: {
       xpReward: FIXED_GOAL_XP,
       status: 'active',
       monthKey,
-      metricLabel: goal.metricLabel,
-      currentValue: goal.targetValue ? 0 : undefined,
-      targetValue: goal.targetValue,
       milestones,
     };
     setState((prev) => ({

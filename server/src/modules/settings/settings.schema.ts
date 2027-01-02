@@ -7,12 +7,14 @@ import {
   strictNumber,
 } from '../../lib/validationHelpers';
 
-export const pillarConfigSchema = z.object({
-  label: safeText(1, 40),
-  shortLabel: safeText(1, 8),
-  color: z.string().regex(HEX_COLOR_REGEX).default('#2081f9'),
-  description: safeText(0, 160).default('Custom pillar.'),
-});
+export const pillarConfigSchema = z
+  .object({
+    label: safeText(1, 40),
+    shortLabel: safeText(1, 8),
+    color: z.string().regex(HEX_COLOR_REGEX).default('#2081f9'),
+    description: safeText(0, 160).default('Custom pillar.'),
+  })
+  .strict();
 
 const RESERVED_PILLAR_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -63,40 +65,46 @@ const safeHttpUrlSchema = z
     }
   });
 
-export const socialLinkSchema = z.object({
-  label: safeText(1, 24),
-  url: safeHttpUrlSchema,
-});
+export const socialLinkSchema = z
+  .object({
+    label: safeText(1, 24),
+    url: safeHttpUrlSchema,
+  })
+  .strict();
 
-export const settingsSchema = z.object({
-  displayName: safeText(1, 60).optional(),
-  handle: safeText(1, 40).optional(),
-  squadName: safeText(1, 50).optional(),
-  theme: z.enum(['light', 'dark']).default('dark'),
-  dailyXpTarget: strictNumber({ int: true, min: 50, max: 2000 }).default(240),
-  primaryPractice: z.enum(['calisthenics', 'yoga', 'both']).default('both'),
-  activePillars: z.array(safeIdSchema).max(20).default([]),
-  pillarConfigs: pillarConfigsRecordSchema.default({}),
-  nudgeNotifications: z.boolean().default(true),
-  compactSidebar: z.boolean().default(false),
-  timezone: z
-    .union([
-      safeText(1, 64).refine(
-        (tz) => safeTimeZone(tz) !== null,
-        'Invalid IANA timezone identifier.'
-      ),
-      z.literal(''),
-      z.null(),
-    ])
-    .optional(),
-  bio: safeText(0, 400).optional(),
-  socialLinks: z.array(socialLinkSchema).max(6, 'Maximum 6 quick links allowed.').optional(),
-});
+export const settingsSchema = z
+  .object({
+    displayName: safeText(1, 60).optional(),
+    handle: safeText(1, 40).optional(),
+    squadName: safeText(1, 50).optional(),
+    theme: z.enum(['light', 'dark']).default('dark'),
+    dailyXpTarget: strictNumber({ int: true, min: 50, max: 2000 }).default(240),
+    primaryPractice: z.enum(['calisthenics', 'yoga', 'both']).default('both'),
+    activePillars: z.array(safeIdSchema).max(20).default([]),
+    pillarConfigs: pillarConfigsRecordSchema.default({}),
+    nudgeNotifications: z.boolean().default(true),
+    compactSidebar: z.boolean().default(false),
+    timezone: z
+      .union([
+        safeText(1, 64).refine(
+          (tz) => safeTimeZone(tz) !== null,
+          'Invalid IANA timezone identifier.'
+        ),
+        z.literal(''),
+        z.null(),
+      ])
+      .optional(),
+    bio: safeText(0, 400).optional(),
+    socialLinks: z.array(socialLinkSchema).max(6, 'Maximum 6 quick links allowed.').optional(),
+  })
+  .strict();
 
-export const settingsPatchSchema = settingsSchema.partial();
+export const settingsPatchSchema = settingsSchema.partial().strict();
 
-export const deletePillarSchema = z.object({
-  fallbackPillar: safeIdSchema,
-  activePillars: z.array(safeIdSchema).min(1).max(20),
-  pillarConfigs: pillarConfigsRecordSchema,
-});
+export const deletePillarSchema = z
+  .object({
+    fallbackPillar: safeIdSchema,
+    activePillars: z.array(safeIdSchema).min(1).max(20),
+    pillarConfigs: pillarConfigsRecordSchema,
+  })
+  .strict();

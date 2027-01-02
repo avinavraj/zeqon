@@ -273,9 +273,6 @@ export const getDemoState = (): ZeqonState => ({
       targetDate: '2027-02-15',
       xpReward: 300,
       status: 'active',
-      metricLabel: 'Best Clean Hold',
-      currentValue: 18,
-      targetValue: 30,
       milestones: [
         { id: 'm-1', title: '15s clean chest-to-wall line', done: true },
         { id: 'm-2', title: '20s freestanding balance', done: false },
@@ -289,9 +286,6 @@ export const getDemoState = (): ZeqonState => ({
       targetDate: '2027-01-10',
       xpReward: 350,
       status: 'active',
-      metricLabel: 'Modules Shipped',
-      currentValue: 5,
-      targetValue: 8,
       milestones: [
         { id: 'm-4', title: 'Lock core transformation vision', done: true },
         { id: 'm-5', title: 'Build 8-module liquid UI', done: true },
@@ -306,9 +300,6 @@ export const getDemoState = (): ZeqonState => ({
       targetDate: '2027-01-20',
       xpReward: 220,
       status: 'active',
-      metricLabel: 'Clean Mornings',
-      currentValue: 14,
-      targetValue: 30,
       milestones: [
         { id: 'm-8', title: 'Complete Day 7 streak', done: true },
         { id: 'm-9', title: 'Complete Day 14 streak', done: true },
@@ -322,9 +313,6 @@ export const getDemoState = (): ZeqonState => ({
       targetDate: '2027-02-28',
       xpReward: 260,
       status: 'active',
-      metricLabel: 'Case Studies Built',
-      currentValue: 3,
-      targetValue: 10,
       milestones: [
         { id: 'm-11', title: 'Finish 3 architecture breakdowns', done: true },
         { id: 'm-12', title: 'Build benchmarked prototype', done: false },

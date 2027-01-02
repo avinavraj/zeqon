@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import {
   copyMonthSchema,
@@ -40,7 +41,7 @@ habitsRouter.post('/', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
-    console.error('Create habit error:', err);
+    logEvent('error', 'create_habit_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to create habit.' });
   }
 });
@@ -55,7 +56,7 @@ habitsRouter.post('/reorder', async (req: Request, res: Response) => {
     await reorderHabitEntities(req.user!.id, parsed.data.orderedIds);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Reorder habits error:', err);
+    logEvent('error', 'reorder_habits_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to reorder habits.' });
   }
 });
@@ -78,7 +79,7 @@ habitsRouter.post('/check-all', async (req: Request, res: Response) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('Check all habits error:', err);
+    logEvent('error', 'check_all_habits_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to check all habits.' });
   }
 });
@@ -102,7 +103,7 @@ habitsRouter.post('/copy-month', async (req: Request, res: Response) => {
     }
     res.json({ ok: true, copiedCount: result.copiedCount });
   } catch (err) {
-    console.error('Copy habits month error:', err);
+    logEvent('error', 'copy_habits_month_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to carry habits into new month.' });
   }
 });
@@ -132,7 +133,7 @@ habitsRouter.post('/:id/toggle-date', async (req: Request, res: Response) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('Toggle habit date error:', err);
+    logEvent('error', 'toggle_habit_date_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to update habit log.' });
   }
 });
@@ -156,7 +157,7 @@ habitsRouter.patch('/:id', async (req: Request, res: Response) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('Patch habit error:', err);
+    logEvent('error', 'patch_habit_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to update habit.' });
   }
 });
@@ -180,7 +181,7 @@ habitsRouter.post('/:id/trigger', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
-    console.error('Log habit trigger error:', err);
+    logEvent('error', 'log_habit_trigger_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to log trigger.' });
   }
 });
@@ -204,7 +205,7 @@ habitsRouter.post('/:id/urge-surf', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id, xpEarned: result.xpEarned });
   } catch (err) {
-    console.error('Log urge surf error:', err);
+    logEvent('error', 'log_urge_surf_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to log urge surf.' });
   }
 });
@@ -219,7 +220,7 @@ habitsRouter.delete('/:id', async (req: Request, res: Response) => {
     await deleteHabitEntity(req.user!.id, id);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete habit error:', err);
+    logEvent('error', 'delete_habit_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to delete habit.' });
   }
 });

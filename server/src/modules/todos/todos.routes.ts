@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import { reorderIdsSchema, validIdParam } from '../../lib/validationHelpers';
 import {
@@ -31,7 +32,7 @@ todosRouter.post('/', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
-    console.error('Create todo error:', err);
+    logEvent('error', 'create_todo_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to create task.' });
   }
 });
@@ -46,7 +47,7 @@ todosRouter.post('/reorder', async (req: Request, res: Response) => {
     await reorderTodoEntities(req.user!.id, parsed.data.orderedIds);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Reorder todos error:', err);
+    logEvent('error', 'reorder_todos_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to reorder tasks.' });
   }
 });
@@ -65,7 +66,7 @@ todosRouter.post('/carry-forward', async (req: Request, res: Response) => {
     );
     res.json({ ok: true, movedCount });
   } catch (err) {
-    console.error('Carry forward todos error:', err);
+    logEvent('error', 'carry_forward_todos_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to carry forward tasks.' });
   }
 });
@@ -80,7 +81,7 @@ todosRouter.post('/clear-completed', async (req: Request, res: Response) => {
     const deletedCount = await clearCompletedTodoEntities(req.user!.id, parsed.data);
     res.json({ ok: true, deletedCount });
   } catch (err) {
-    console.error('Clear completed todos error:', err);
+    logEvent('error', 'clear_completed_todos_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to clear completed tasks.' });
   }
 });
@@ -104,7 +105,7 @@ todosRouter.patch('/:id', async (req: Request, res: Response) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('Patch todo error:', err);
+    logEvent('error', 'patch_todo_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to update task.' });
   }
 });
@@ -119,7 +120,7 @@ todosRouter.delete('/:id', async (req: Request, res: Response) => {
     await deleteTodoEntity(req.user!.id, id);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete todo error:', err);
+    logEvent('error', 'delete_todo_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to delete task.' });
   }
 });

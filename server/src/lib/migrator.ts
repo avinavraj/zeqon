@@ -280,6 +280,71 @@ export const MIGRATIONS: MigrationDef[] = [
       END $$;
     `,
   },
+  {
+    version: '011',
+    name: 'row_level_security',
+    filename: '011_row_level_security.sql',
+    fallbackSql: `
+      DO $$
+      DECLARE
+        tbl TEXT;
+        user_owned_tables TEXT[] := ARRAY[
+          'sessions','password_reset_tokens','user_settings','habits','habit_logs',
+          'habit_misses','habit_floor_logs','habit_shield_logs','habit_triggers',
+          'urge_surfs','workouts','workout_templates','goals','benchmarks','todos',
+          'daily_calibrations','focus_sessions','media_uploads','user_backups'
+        ];
+      BEGIN
+        FOREACH tbl IN ARRAY user_owned_tables LOOP
+          EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
+          EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', tbl);
+          EXECUTE format(
+            'CREATE POLICY tenant_isolation ON %I
+               USING (user_id = NULLIF(current_setting(''app.current_user_id'', true), '''')::uuid)
+               WITH CHECK (user_id = NULLIF(current_setting(''app.current_user_id'', true), '''')::uuid)',
+            tbl
+          );
+        END LOOP;
+      END $$;
+      ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+      DROP POLICY IF EXISTS tenant_self ON users;
+      CREATE POLICY tenant_self ON users
+        USING (id = NULLIF(current_setting('app.current_user_id', true), '')::uuid)
+        WITH CHECK (id = NULLIF(current_setting('app.current_user_id', true), '')::uuid);
+      CREATE OR REPLACE FUNCTION public.current_rls_squad_ids()
+      RETURNS SETOF UUID LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+        SELECT squad_id FROM public.squad_members
+        WHERE user_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid
+      $$;
+      ALTER TABLE squad_members ENABLE ROW LEVEL SECURITY;
+      DROP POLICY IF EXISTS squad_member_read ON squad_members;
+      CREATE POLICY squad_member_read ON squad_members FOR SELECT
+        USING (squad_id IN (SELECT public.current_rls_squad_ids()));
+      DROP POLICY IF EXISTS squad_member_write ON squad_members;
+      CREATE POLICY squad_member_write ON squad_members FOR ALL
+        USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid)
+        WITH CHECK (user_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid);
+      ALTER TABLE squads ENABLE ROW LEVEL SECURITY;
+      DROP POLICY IF EXISTS squad_read ON squads;
+      CREATE POLICY squad_read ON squads FOR SELECT
+        USING (id IN (SELECT public.current_rls_squad_ids()));
+      ALTER TABLE squad_quests ENABLE ROW LEVEL SECURITY;
+      DROP POLICY IF EXISTS squad_quest_access ON squad_quests;
+      CREATE POLICY squad_quest_access ON squad_quests
+        USING (squad_id IN (SELECT public.current_rls_squad_ids()))
+        WITH CHECK (squad_id IN (SELECT public.current_rls_squad_ids()));
+      ALTER TABLE squad_nudges ENABLE ROW LEVEL SECURITY;
+      DROP POLICY IF EXISTS squad_nudge_read ON squad_nudges;
+      CREATE POLICY squad_nudge_read ON squad_nudges FOR SELECT
+        USING (
+          from_user_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid
+          OR to_user_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid
+        );
+      DROP POLICY IF EXISTS squad_nudge_insert ON squad_nudges;
+      CREATE POLICY squad_nudge_insert ON squad_nudges FOR INSERT
+        WITH CHECK (from_user_id = NULLIF(current_setting('app.current_user_id', true), '')::uuid);
+    `,
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION =

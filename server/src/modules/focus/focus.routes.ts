@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import {
   createFocusSessionEntity,
@@ -12,7 +13,7 @@ focusRouter.get('/', async (req: Request, res: Response) => {
     const sessions = await listFocusSessionsEntity(req.user!.id);
     res.json({ sessions });
   } catch (err) {
-    console.error('List focus sessions error:', err);
+    logEvent('error', 'list_focus_sessions_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to load focus sessions.' });
   }
 });
@@ -37,7 +38,7 @@ focusRouter.post('/', async (req: Request, res: Response) => {
       xpEarned: result.xpEarned,
     });
   } catch (err) {
-    console.error('Create focus session error:', err);
+    logEvent('error', 'create_focus_session_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to record focus session.' });
   }
 });

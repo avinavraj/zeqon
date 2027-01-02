@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import { validIdParam } from '../../lib/validationHelpers';
 import { createGoalEntity, deleteGoalEntity, patchGoalEntity } from './goals.repo';
@@ -19,7 +20,7 @@ goalsRouter.post('/', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
-    console.error('Create goal error:', err);
+    logEvent('error', 'create_goal_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to create goal.' });
   }
 });
@@ -43,7 +44,7 @@ goalsRouter.patch('/:id', async (req: Request, res: Response) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('Patch goal error:', err);
+    logEvent('error', 'patch_goal_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to update goal.' });
   }
 });
@@ -58,7 +59,7 @@ goalsRouter.delete('/:id', async (req: Request, res: Response) => {
     await deleteGoalEntity(req.user!.id, id);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete goal error:', err);
+    logEvent('error', 'delete_goal_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to delete goal.' });
   }
 });

@@ -77,13 +77,15 @@ export const passwordPolicySchema = z
   .max(128, 'Password must be 128 characters or fewer.')
   .refine((v) => v.trim().length >= 8, 'Password cannot be mostly whitespace.');
 
-export const reorderIdsSchema = z.object({
-  orderedIds: z
-    .array(safeIdSchema)
-    .min(1)
-    .max(1000)
-    .refine((ids) => new Set(ids).size === ids.length, 'Duplicate IDs are not allowed.'),
-});
+export const reorderIdsSchema = z
+  .object({
+    orderedIds: z
+      .array(safeIdSchema)
+      .min(1)
+      .max(1000)
+      .refine((ids) => new Set(ids).size === ids.length, 'Duplicate IDs are not allowed.'),
+  })
+  .strict();
 
 export const copyMonthSchema = z
   .object({
@@ -91,12 +93,15 @@ export const copyMonthSchema = z
     toMonth: z.string().regex(MONTH_KEY_REGEX),
     items: z
       .array(
-        z.object({
-          sourceId: safeIdSchema,
-          newId: safeIdSchema,
-        })
+        z
+          .object({
+            sourceId: safeIdSchema,
+            newId: safeIdSchema,
+          })
+          .strict()
       )
       .max(100)
       .optional(),
   })
+  .strict()
   .refine((v) => v.fromMonth !== v.toMonth, 'Source and target months must differ.');

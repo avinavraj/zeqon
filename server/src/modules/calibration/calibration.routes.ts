@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import {
   listCalibrationsEntity,
@@ -12,7 +13,7 @@ calibrationRouter.get('/', async (req: Request, res: Response) => {
     const items = await listCalibrationsEntity(req.user!.id);
     res.json({ calibrations: items });
   } catch (err) {
-    console.error('List calibrations error:', err);
+    logEvent('error', 'list_calibrations_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to load calibrations.' });
   }
 });
@@ -33,7 +34,7 @@ calibrationRouter.put('/', async (req: Request, res: Response) => {
     }
     res.json({ ok: true, calibration: result.calibration });
   } catch (err) {
-    console.error('Upsert calibration error:', err);
+    logEvent('error', 'upsert_calibration_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to save calibration.' });
   }
 });

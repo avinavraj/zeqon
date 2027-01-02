@@ -152,9 +152,6 @@ export interface Goal {
   status: 'active' | 'completed';
   /** Calendar month key (YYYY-MM) isolating this goal from other months */
   monthKey?: string;
-  metricLabel?: string;
-  currentValue?: number;
-  targetValue?: number;
 }
 
 export interface SelfGapBenchmark {

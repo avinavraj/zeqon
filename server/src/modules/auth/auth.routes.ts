@@ -5,6 +5,7 @@ import {
   createServerSession,
   hashOpaqueToken,
   hashPasswordAsync,
+  needsPasswordRehash,
   parseCookies,
   recordFailedLoginAttempt,
   RESET_TOKEN_TTL_MS,
@@ -448,6 +449,23 @@ authRouter.post('/login', requireAllowedOrigin, loginLimiter, async (req: Reques
       }
     }
 
+    // Lazily upgrade legacy or lower-cost scrypt hashes on successful login
+    if (needsPasswordRehash(user.password_hash)) {
+      void hashPasswordAsync(password)
+        .then((nextHash) =>
+          query(
+            'UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3',
+            [nextHash, user.id, user.password_hash]
+          )
+        )
+        .catch((rehashErr) => {
+          logEvent('warn', 'password_rehash_failed', {
+            requestId: req.requestId,
+            message: rehashErr instanceof Error ? rehashErr.message : String(rehashErr),
+          });
+        });
+    }
+
     const [squad, avatarUrl, session] = await Promise.all([
       getUserSquad(user.id),
       resolveAvatarUrl(user.avatar_key),
@@ -490,7 +508,7 @@ authRouter.post('/logout', requireAuth, authSessionLimiter, async (req: Request,
     clearAuthCookies(req, res);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Logout error:', err);
+    logEvent('error', 'logout_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to log out cleanly.' });
   }
 });
@@ -501,7 +519,7 @@ authRouter.post('/logout-all', requireAuth, authSessionLimiter, async (req: Requ
     clearAuthCookies(req, res);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Logout all error:', err);
+    logEvent('error', 'logout_all_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to revoke sessions.' });
   }
 });
@@ -655,7 +673,7 @@ authRouter.get('/me', requireAuth, authSessionLimiter, async (req: Request, res:
       squad,
     });
   } catch (err) {
-    console.error('Auth me error:', err);
+    logEvent('error', 'auth_me_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to verify session' });
   }
 });
@@ -744,7 +762,7 @@ authRouter.post(
       // Always respond identically to avoid email enumeration and never return reset tokens in HTTP responses.
       res.json(genericResponse);
     } catch (err) {
-      console.error('Password reset request error:', err);
+      logEvent('error', 'password_reset_request_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to process reset request.' });
     }
   }

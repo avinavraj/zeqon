@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import { ensureSchema, query } from '../../lib/db';
 import {
@@ -71,7 +72,7 @@ squadRouter.get('/', squadReadLimiter, async (req: Request, res: Response) => {
     const squadData = await buildSquadFriends(req.user!.id);
     res.json(squadData);
   } catch (err) {
-    console.error('Load squad error:', err);
+    logEvent('error', 'load_squad_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to load squad standings.' });
   }
 });
@@ -100,7 +101,7 @@ squadRouter.post(
       }
       res.status(result.status).json(result.data);
     } catch (err) {
-      console.error('Join squad error:', err);
+      logEvent('error', 'join_squad_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to join squad.' });
     }
   }
@@ -128,7 +129,7 @@ squadRouter.post(
       }
       res.status(result.status).json(result.data);
     } catch (err) {
-      console.error('Create squad error:', err);
+      logEvent('error', 'create_squad_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to create squad.' });
     }
   }
@@ -142,7 +143,7 @@ squadRouter.post(
       const squadData = await leaveCurrentSquad(req.user!.id);
       res.json(squadData);
     } catch (err) {
-      console.error('Leave squad error:', err);
+      logEvent('error', 'leave_squad_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to leave squad.' });
     }
   }
@@ -160,7 +161,7 @@ squadRouter.post(
       }
       res.status(result.status).json(result.data);
     } catch (err) {
-      console.error('Rotate squad invite error:', err);
+      logEvent('error', 'rotate_squad_invite_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to rotate invite code.' });
     }
   }
@@ -175,7 +176,7 @@ squadRouter.get(
       const data = await listSquadQuestsAndActivity(req.user!.id);
       res.json(data);
     } catch (err) {
-      console.error('List squad quests error:', err);
+      logEvent('error', 'list_squad_quests_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to load squad quests.' });
     }
   }
@@ -190,7 +191,7 @@ squadRouter.get(
       const data = await listSquadQuestsAndActivity(req.user!.id);
       res.json({ activity: data.activity });
     } catch (err) {
-      console.error('List squad activity error:', err);
+      logEvent('error', 'list_squad_activity_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to load squad activity.' });
     }
   }
@@ -216,7 +217,7 @@ squadRouter.post(
       }
       res.status(result.status).json(result.data);
     } catch (err) {
-      console.error('Create squad quest error:', err);
+      logEvent('error', 'create_squad_quest_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to create squad quest.' });
     }
   }
@@ -239,7 +240,7 @@ squadRouter.delete(
       }
       res.json({ ok: true });
     } catch (err) {
-      console.error('Delete squad quest error:', err);
+      logEvent('error', 'delete_squad_quest_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to delete squad quest.' });
     }
   }
@@ -317,7 +318,7 @@ squadRouter.post(
         txid: result.rows[0]?.txid,
       });
     } catch (err) {
-      console.error('Squad nudge error:', err);
+      logEvent('error', 'squad_nudge_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
       res.status(500).json({ error: 'Failed to send squad nudge.' });
     }
   }

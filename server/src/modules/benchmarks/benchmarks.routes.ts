@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import { copyMonthSchema, validIdParam } from '../../lib/validationHelpers';
 import {
@@ -24,7 +25,7 @@ benchmarksRouter.post('/', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
-    console.error('Create benchmark error:', err);
+    logEvent('error', 'create_benchmark_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to create benchmark.' });
   }
 });
@@ -48,7 +49,7 @@ benchmarksRouter.post('/copy-month', async (req: Request, res: Response) => {
     }
     res.json({ ok: true, copiedCount: result.copiedCount });
   } catch (err) {
-    console.error('Copy benchmarks month error:', err);
+    logEvent('error', 'copy_benchmarks_month_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to carry targets into new month.' });
   }
 });
@@ -72,7 +73,7 @@ benchmarksRouter.patch('/:id', async (req: Request, res: Response) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('Patch benchmark error:', err);
+    logEvent('error', 'patch_benchmark_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to update benchmark.' });
   }
 });
@@ -87,7 +88,7 @@ benchmarksRouter.delete('/:id', async (req: Request, res: Response) => {
     await deleteBenchmarkEntity(req.user!.id, id);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete benchmark error:', err);
+    logEvent('error', 'delete_benchmark_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to delete benchmark.' });
   }
 });

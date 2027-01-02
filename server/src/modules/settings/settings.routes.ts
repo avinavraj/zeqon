@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import { validIdParam } from '../../lib/validationHelpers';
 import { deletePillarEntity, patchSettingsEntity } from './settings.repo';
@@ -26,7 +27,7 @@ settingsRouter.patch('/', async (req: Request, res: Response) => {
       res.status(409).json({ error: 'Handle is already in use.' });
       return;
     }
-    console.error('Patch settings error:', err);
+    logEvent('error', 'patch_settings_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to save settings.' });
   }
 });
@@ -51,7 +52,7 @@ pillarsRouter.delete('/:id', async (req: Request, res: Response) => {
       res.status(400).json({ error: (err as Error).message });
       return;
     }
-    console.error('Delete pillar error:', err);
+    logEvent('error', 'delete_pillar_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to remove pillar.' });
   }
 });

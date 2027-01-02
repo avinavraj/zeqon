@@ -192,3 +192,22 @@ export async function withTransaction<T>(
     client.release(destroyClient);
   }
 }
+
+/**
+ * Transaction wrapper scoped to a specific user via Postgres session GUC
+ * (`app.current_user_id`, transaction-local). Used with Row Level Security
+ * policies on all user-owned tables so non-owner / least-privilege DB roles
+ * are strictly isolated to a single tenant per transaction.
+ */
+export async function withRlsUser<T>(
+  userId: string,
+  fn: (client: PoolClient) => Promise<T>,
+  opts?: { isolation?: 'REPEATABLE READ READ ONLY' }
+): Promise<T> {
+  return withTransaction(async (client) => {
+    await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [
+      userId,
+    ]);
+    return fn(client);
+  }, opts);
+}

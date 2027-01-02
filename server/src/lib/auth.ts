@@ -9,7 +9,7 @@ export const RESET_TOKEN_TTL_MS = 1000 * 60 * 15; // 15 minutes
 
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
-const SCRYPT_P = 1;
+const SCRYPT_P = 5;
 const SCRYPT_KEYLEN = 64;
 const SCRYPT_MAXMEM = 64 * 1024 * 1024;
 const SCRYPT_PARAMS = {
@@ -18,6 +18,16 @@ const SCRYPT_PARAMS = {
   p: SCRYPT_P,
   maxmem: SCRYPT_MAXMEM,
 };
+
+export function needsPasswordRehash(storedHash: string): boolean {
+  if (!storedHash || !storedHash.startsWith('scrypt$')) return true;
+  const parts = storedHash.split('$');
+  if (parts.length !== 6) return true;
+  const n = Number(parts[1]);
+  const r = Number(parts[2]);
+  const p = Number(parts[3]);
+  return n < SCRYPT_N || r < SCRYPT_R || (n === SCRYPT_N && r === SCRYPT_R && p < SCRYPT_P);
+}
 
 function scryptAsync(
   password: string,

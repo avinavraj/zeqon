@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { workspaceSchema } from './workspace.schema';
+import { workspaceDemoSchema, workspaceSchema } from './workspace.schema';
 import { logEvent } from '../../lib/logger';
 import { validIdParam } from '../../lib/validationHelpers';
 import { createRateLimiter, requireAuth } from '../../middleware/security';
@@ -260,7 +260,7 @@ workspaceRouter.post(
       return;
     }
 
-    const parsed = workspaceSchema.safeParse(req.body);
+    const parsed = workspaceDemoSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
         error: parsed.error.issues[0]?.message || 'Invalid demo workspace payload.',
@@ -268,9 +268,7 @@ workspaceRouter.post(
       return;
     }
 
-    const rawConfirm = (req.body as { confirmOverwrite?: unknown } | undefined)
-      ?.confirmOverwrite;
-    const confirmOverwrite = rawConfirm === true;
+    const confirmOverwrite = parsed.data.confirmOverwrite === true;
 
     try {
       const [existing, existingTemplates] = await Promise.all([

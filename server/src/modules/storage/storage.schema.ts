@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { safeText } from '../../lib/validationHelpers';
 
-export const avatarUploadSchema = z.object({
-  filename: safeText(1, 80),
-  contentType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
-  dataBase64: z.string().min(1).max(3 * 1024 * 1024),
-});
+export const avatarUploadSchema = z
+  .object({
+    filename: safeText(1, 80),
+    contentType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+    dataBase64: z.string().min(1).max(3 * 1024 * 1024),
+  })
+  .strict();
 
 export function verifyBufferSignature(buffer: Buffer, contentType: string): boolean {
   if (buffer.length === 0) return false;

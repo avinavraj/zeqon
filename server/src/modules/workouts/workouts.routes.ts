@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import { validIdParam } from '../../lib/validationHelpers';
 import {
@@ -21,7 +22,7 @@ workoutsRouter.get('/templates', async (req: Request, res: Response) => {
     const templates = await listWorkoutTemplatesEntity(req.user!.id);
     res.json({ templates });
   } catch (err) {
-    console.error('List workout templates error:', err);
+    logEvent('error', 'list_workout_templates_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to load workout templates.' });
   }
 });
@@ -42,7 +43,7 @@ workoutsRouter.post('/templates', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
-    console.error('Create workout template error:', err);
+    logEvent('error', 'create_workout_template_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to save workout template.' });
   }
 });
@@ -57,7 +58,7 @@ workoutsRouter.delete('/templates/:id', async (req: Request, res: Response) => {
     await deleteWorkoutTemplateEntity(req.user!.id, id);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete workout template error:', err);
+    logEvent('error', 'delete_workout_template_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to delete workout template.' });
   }
 });
@@ -76,7 +77,7 @@ workoutsRouter.post('/', async (req: Request, res: Response) => {
     }
     res.status(result.status).json({ ok: true, id: parsed.data.id });
   } catch (err) {
-    console.error('Create workout error:', err);
+    logEvent('error', 'create_workout_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to log workout.' });
   }
 });
@@ -102,7 +103,7 @@ workoutsRouter.patch('/:id', async (req: Request, res: Response) => {
     }
     res.json({ ok: true, xpEarned: result.xpEarned });
   } catch (err) {
-    console.error('Patch workout error:', err);
+    logEvent('error', 'patch_workout_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to update workout.' });
   }
 });
@@ -117,7 +118,7 @@ workoutsRouter.delete('/:id', async (req: Request, res: Response) => {
     await deleteWorkoutEntity(req.user!.id, id);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete workout error:', err);
+    logEvent('error', 'delete_workout_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to delete workout.' });
   }
 });

@@ -201,7 +201,8 @@ test('offline queue safety: non-idempotent and destructive mutations are exclude
       assert.match(apiSrc.slice(secondIdx, secondIdx + 200), /,\s*false,\s*true\s*\)/);
       continue;
     }
-    const snippet = apiSrc.slice(idx, idx + 200);
+    const nextReq = apiSrc.indexOf('request<', idx);
+    const snippet = apiSrc.slice(idx, nextReq > idx ? nextReq : idx + 2500);
     assert.match(
       snippet,
       /,\s*false,\s*true\s*\)/,

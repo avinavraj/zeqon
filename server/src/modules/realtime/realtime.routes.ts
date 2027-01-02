@@ -1,3 +1,4 @@
+import { logEvent } from '../../lib/logger';
 import { Router, type Request, type Response } from 'express';
 import { ensureSchema } from '../../lib/db';
 import {
@@ -33,7 +34,7 @@ realtimeRouter.post('/nudges/live', realtimeLimiter, async (req: Request, res: R
       sealed,
     });
   } catch (err) {
-    console.error('Realtime seal nudges error:', err);
+    logEvent('error', 'realtime_seal_nudges_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to seal nudges live query.' });
   }
 });
@@ -53,7 +54,7 @@ realtimeRouter.post('/habits/live', realtimeLimiter, async (req: Request, res: R
       sealed,
     });
   } catch (err) {
-    console.error('Realtime seal habits error:', err);
+    logEvent('error', 'realtime_seal_habits_error', { requestId: req.requestId, name: err instanceof Error ? err.name : 'Error', code: (err as { code?: string })?.code, message: err instanceof Error ? err.message : String(err) });
     res.status(500).json({ error: 'Failed to seal habits live query.' });
   }
 });

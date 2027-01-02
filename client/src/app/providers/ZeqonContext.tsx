@@ -193,8 +193,6 @@ interface ZeqonActionsValue {
     targetDate: string;
     xpReward?: number;
     milestones: string[];
-    metricLabel?: string;
-    targetValue?: number;
     monthKey?: string;
   }) => void;
   updateGoal: (
