@@ -147,7 +147,7 @@ authRouter.post('/signup', requireAllowedOrigin, signupLimiter, async (req: Requ
   const prevCookieToken = parseCookies(req)[SESSION_COOKIE_NAME];
 
   try {
-    // Cheap existence / invite checks before expensive scrypt hashing
+    // Cheap existence / uniqueness checks before expensive scrypt hashing
     if (inviteCode) {
       const invCheck = await query<{ id: string }>(
         'SELECT id FROM squads WHERE invite_code = $1 LIMIT 1',
@@ -157,6 +157,16 @@ authRouter.post('/signup', requireAllowedOrigin, signupLimiter, async (req: Requ
         res.status(404).json({ error: 'Squad invite code not found.' });
         return;
       }
+    }
+    const existingUser = await query<{ id: string }>(
+      'SELECT id FROM users WHERE email = $1 OR handle = $2 LIMIT 1',
+      [email, cleanHandle]
+    );
+    if (existingUser.rows.length > 0) {
+      res.status(409).json({
+        error: 'An account with that email or handle already exists.',
+      });
+      return;
     }
     const pwHash = await hashPasswordAsync(password);
     let createdUserRow: {

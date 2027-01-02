@@ -68,13 +68,55 @@ app.use(
   })
 );
 
+export function normalizeRequestPath(rawPath: string): string {
+  return rawPath.replace(/\/+$/, '') || '/';
+}
+
+export function shouldBypassDefaultJsonParser(
+  method: string,
+  rawPath: string
+): boolean {
+  return (
+    method.toUpperCase() === 'POST' &&
+    normalizeRequestPath(rawPath) === '/api/storage/avatar'
+  );
+}
+
+export function mapUnhandledErrorResponse(err: {
+  status?: number;
+  type?: string;
+}): { status: number; error: string } {
+  if (err instanceof CorsOriginError) {
+    return { status: 403, error: 'CORS origin rejected.' };
+  }
+  if (err?.type === 'entity.too.large') {
+    return { status: 413, error: 'Payload exceeds allowed size limit.' };
+  }
+  if (err?.type === 'entity.parse.failed') {
+    return { status: 400, error: 'Malformed JSON body.' };
+  }
+  const safeStatus =
+    typeof err?.status === 'number' &&
+    Number.isInteger(err.status) &&
+    err.status >= 400 &&
+    err.status <= 599
+      ? err.status
+      : 500;
+  return {
+    status: safeStatus,
+    error:
+      safeStatus === 503
+        ? 'Service temporarily unavailable.'
+        : safeStatus >= 400 && safeStatus < 500
+          ? 'Request rejected.'
+          : 'Internal server error.',
+  };
+}
+
 // Tighter global body limit; /api/storage/avatar parses up to 4mb only AFTER requireAuth + uploadLimiter
 const defaultJsonParser = express.json({ limit: '512kb' });
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (
-    req.method === 'POST' &&
-    req.path.replace(/\/+$/, '') === '/api/storage/avatar'
-  ) {
+  if (shouldBypassDefaultJsonParser(req.method, req.path)) {
     next();
     return;
   }
@@ -152,38 +194,19 @@ app.use('/api', apiGlobalLimiter, (_req: Request, res: Response) => {
 });
 
 app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
-  if (err instanceof CorsOriginError) {
-    res.status(403).json({ error: 'CORS origin rejected.' });
-    return;
+  const mapped = mapUnhandledErrorResponse(err);
+  if (
+    !(err instanceof CorsOriginError) &&
+    err?.type !== 'entity.too.large' &&
+    err?.type !== 'entity.parse.failed'
+  ) {
+    logEvent('error', 'unhandled_error', {
+      requestId: _req.requestId,
+      status: mapped.status,
+      name: err?.name || 'Error',
+    });
   }
-  if (err?.type === 'entity.too.large') {
-    res.status(413).json({ error: 'Payload exceeds allowed size limit.' });
-    return;
-  }
-  if (err?.type === 'entity.parse.failed') {
-    res.status(400).json({ error: 'Malformed JSON body.' });
-    return;
-  }
-  const safeStatus =
-    typeof err?.status === 'number' &&
-    Number.isInteger(err.status) &&
-    err.status >= 400 &&
-    err.status <= 599
-      ? err.status
-      : 500;
-  logEvent('error', 'unhandled_error', {
-    requestId: _req.requestId,
-    status: safeStatus,
-    name: err?.name || 'Error',
-  });
-  res.status(safeStatus).json({
-    error:
-      safeStatus === 503
-        ? 'Service temporarily unavailable.'
-        : safeStatus >= 400 && safeStatus < 500
-          ? 'Request rejected.'
-          : 'Internal server error.',
-  });
+  res.status(mapped.status).json({ error: mapped.error });
 });
 
 export default app;
