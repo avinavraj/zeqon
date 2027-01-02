@@ -64,7 +64,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const currentHabits = state.habits.filter(
       (h) => (h.monthKey || EPOCH_MONTH_KEY) === currentMonthKey
     );
-    const remaining = currentHabits.filter((h) => !h.completedToday).length;
+    const remaining = currentHabits.filter(
+      (h) => !(h.completedToday || h.floorToday || h.shieldToday)
+    ).length;
     const open = (state.todos ?? []).filter((t) => {
       if (t.done) return false;
       if (t.horizon === 'yearly' || t.horizon === 'lifetime') return true;

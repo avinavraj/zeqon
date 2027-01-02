@@ -506,7 +506,10 @@ export function useAccountActions(deps: {
     if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
-    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    queryClient.setQueryData(['squad'], {
+      squad: res.squad,
+      friends: res.friends,
+    });
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -524,7 +527,10 @@ export function useAccountActions(deps: {
     if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
-    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    queryClient.setQueryData(['squad'], {
+      squad: res.squad,
+      friends: res.friends,
+    });
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -542,7 +548,10 @@ export function useAccountActions(deps: {
     if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
-    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    queryClient.setQueryData(['squad'], {
+      squad: res.squad,
+      friends: res.friends,
+    });
     setState((prev) => ({
       ...prev,
       friends: res.friends,
@@ -561,7 +570,10 @@ export function useAccountActions(deps: {
     if (getSessionEpoch() !== epoch) return;
     setSquadInfo(res.squad);
     setLiveFriends(res.friends);
-    queryClient.invalidateQueries({ queryKey: ['squad'] }).catch(() => {});
+    queryClient.setQueryData(['squad'], {
+      squad: res.squad,
+      friends: res.friends,
+    });
     notify(`New invite code generated: ${res.squad.inviteCode}`);
   };
 

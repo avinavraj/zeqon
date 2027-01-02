@@ -607,16 +607,19 @@ export const ZeqonProvider: React.FC<{ children: React.ReactNode }> = ({
             });
             if (sessionEpochRef.current !== epoch) return;
             setSquadInfo(ws.squad);
-            seedSquadCache(ws);
             setLiveFriends(null);
             setState(hydrateWorkspaceState(ws.state));
             setLastSyncedAt(new Date().toISOString());
+            if (Array.isArray(ws.state?.friends)) {
+              seedSquadCache(ws);
+            } else {
+              void refreshSquad();
+            }
           } catch {
             if (sessionEpochRef.current !== epoch) return;
             setSyncStatus('error');
+            void refreshSquad();
           }
-          if (sessionEpochRef.current !== epoch) return;
-          void refreshSquad();
         }
       } catch {
         // ignore flush failure while offline

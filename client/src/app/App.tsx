@@ -304,6 +304,8 @@ const AppGate: React.FC = () => {
   }
 
   if (authMode === 'unauthenticated') {
+    // Unknown paths (404) intentionally fall through to AuthPage while logged out
+    // so deep links aren't blocked; explicit /403 and /500 error pages still render above.
     return (
       <>
         <AuthPage />

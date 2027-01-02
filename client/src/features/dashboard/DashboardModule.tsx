@@ -562,7 +562,7 @@ export const DashboardModule: React.FC<{
                       {openSlots} open {openSlots === 1 ? 'slot' : 'slots'} in squad
                     </p>
                     <p className="text-[10px] text-zeqon-subtle">
-                      Invite up to 3 teammates or join theirs
+                      Invite up to {Math.max(1, MAX_SQUAD_SIZE - 1)} teammates or join theirs
                     </p>
                   </div>
                   {squadInfo?.inviteCode ? (
