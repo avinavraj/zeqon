@@ -1,7 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GlossIcon } from '../../components/icons/GlossIcon';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
+import {
+  cleanGoodForText,
+  formatYogaCategory,
+  formatYogaDifficultyLabel,
+  formatYogaHold,
+  loadOpenYogaCatalog,
+  OPEN_YOGA_REPO_URL,
+  yogaDifficultyBucket,
+  yogaPoseToRepDbExercise,
+  type YogaCatalogPose,
+} from './openYogaService';
 import {
   formatSlugLabel,
   getExerciseFrames,
@@ -9,6 +20,10 @@ import {
   loadRepDbExercises,
   type RepDbExercise,
 } from './repdbService';
+
+const YogaPose3DViewer = React.lazy(() => import('./YogaPose3DViewer'));
+
+export type LibraryScope = 'calisthenics' | 'yoga' | 'all';
 
 export const RepDbFramePlayer: React.FC<{
   exercise: RepDbExercise;
@@ -108,7 +123,7 @@ export const RepDbFramePlayer: React.FC<{
 export const ExerciseLibraryDrawer: React.FC<{
   open: boolean;
   initialQuery?: string;
-  initialScope?: 'calisthenics' | 'all';
+  initialScope?: LibraryScope;
   practice?: 'both' | 'calisthenics' | 'yoga';
   onClose: () => void;
   onSelectExercise?: (ex: RepDbExercise) => void;
@@ -116,37 +131,51 @@ export const ExerciseLibraryDrawer: React.FC<{
 }> = ({
   open,
   initialQuery = '',
-  initialScope = 'calisthenics',
+  initialScope,
   practice = 'both',
   onClose,
   onSelectExercise,
   mode = 'pick',
 }) => {
+  const defaultScope: LibraryScope =
+    initialScope ?? (practice === 'yoga' ? 'yoga' : 'calisthenics');
+
   const [exercises, setExercises] = useState<RepDbExercise[]>([]);
   const [loading, setLoading] = useState(false);
   const [source, setSource] = useState<'cdn' | 'cache' | 'fallback'>('cache');
-  const [scope, setScope] = useState<'calisthenics' | 'all'>(initialScope);
+  const [yogaPoses, setYogaPoses] = useState<YogaCatalogPose[]>([]);
+  const [yogaLoading, setYogaLoading] = useState(false);
+  const [yogaSource, setYogaSource] = useState<'cdn' | 'cache' | 'fallback'>('cache');
+  const [scope, setScope] = useState<LibraryScope>(defaultScope);
   const [query, setQuery] = useState(initialQuery);
   const [muscleFilter, setMuscleFilter] = useState('all');
+  const [yogaCategoryFilter, setYogaCategoryFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState('all');
   const [selected, setSelected] = useState<RepDbExercise | null>(null);
+  const [selectedYoga, setSelectedYoga] = useState<YogaCatalogPose | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const loadedRef = useRef(false);
+  const yogaLoadedRef = useRef(false);
+
+  const isYogaScope = scope === 'yoga';
 
   useEffect(() => {
     if (!open) return;
     setQuery(initialQuery);
-    setScope(initialScope);
+    setScope(initialScope ?? (practice === 'yoga' ? 'yoga' : 'calisthenics'));
     setMuscleFilter('all');
+    setYogaCategoryFilter('all');
     setDifficultyFilter('all');
     setSelected(null);
+    setSelectedYoga(null);
     if (!initialQuery) {
       setMobileDetailOpen(false);
     }
-  }, [open, initialQuery, initialScope]);
+  }, [open, initialQuery, initialScope, practice]);
 
+  // Load RepDB exercises when browsing Calisthenics or All
   useEffect(() => {
-    if (!open || loadedRef.current) return;
+    if (!open || isYogaScope || loadedRef.current) return;
     let cancelled = false;
     setLoading(true);
     loadRepDbExercises()
@@ -166,7 +195,31 @@ export const ExerciseLibraryDrawer: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, isYogaScope]);
+
+  // Load Open Yoga Poses catalog when browsing Yoga
+  useEffect(() => {
+    if (!open || !isYogaScope || yogaLoadedRef.current) return;
+    let cancelled = false;
+    setYogaLoading(true);
+    loadOpenYogaCatalog()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.source !== 'fallback') {
+          yogaLoadedRef.current = true;
+        }
+        setYogaPoses(res.poses);
+        setYogaSource(res.source);
+        setYogaLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setYogaLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isYogaScope]);
 
   const bodyParts = useMemo(() => {
     const set = new Set<string>();
@@ -176,6 +229,14 @@ export const ExerciseLibraryDrawer: React.FC<{
     }
     return Array.from(set).sort();
   }, [exercises, scope]);
+
+  const yogaCategories = useMemo(() => {
+    const set = new Set<string>();
+    for (const pose of yogaPoses) {
+      if (pose.category) set.add(pose.category);
+    }
+    return Array.from(set).sort();
+  }, [yogaPoses]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -197,8 +258,29 @@ export const ExerciseLibraryDrawer: React.FC<{
     });
   }, [exercises, scope, muscleFilter, difficultyFilter, query]);
 
+  const filteredYoga = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return yogaPoses.filter((pose) => {
+      if (yogaCategoryFilter !== 'all' && pose.category !== yogaCategoryFilter) {
+        return false;
+      }
+      if (difficultyFilter !== 'all') {
+        const bucket = yogaDifficultyBucket(pose.difficulty);
+        if (bucket !== difficultyFilter) return false;
+      }
+      if (!q) return true;
+      return (
+        pose.name.toLowerCase().includes(q) ||
+        (pose.sanskrit ?? '').toLowerCase().includes(q) ||
+        (pose.altNames ?? []).some((a) => a.toLowerCase().includes(q)) ||
+        (pose.category ?? '').toLowerCase().includes(q) ||
+        (pose.muscles ?? []).some((m) => m.toLowerCase().includes(q))
+      );
+    });
+  }, [yogaPoses, yogaCategoryFilter, difficultyFilter, query]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open || isYogaScope) return;
     if (query.trim() && filtered.length > 0) {
       const stillVisible =
         selected && filtered.some((ex) => ex.id === selected.id);
@@ -207,7 +289,19 @@ export const ExerciseLibraryDrawer: React.FC<{
         if (mode === 'browse' && initialQuery) setMobileDetailOpen(true);
       }
     }
-  }, [open, query, filtered, selected, mode]);
+  }, [open, isYogaScope, query, filtered, selected, mode, initialQuery]);
+
+  useEffect(() => {
+    if (!open || !isYogaScope) return;
+    if (query.trim() && filteredYoga.length > 0) {
+      const stillVisible =
+        selectedYoga && filteredYoga.some((p) => p.id === selectedYoga.id);
+      if (!stillVisible) {
+        setSelectedYoga(filteredYoga[0]);
+        if (mode === 'browse' && initialQuery) setMobileDetailOpen(true);
+      }
+    }
+  }, [open, isYogaScope, query, filteredYoga, selectedYoga, mode, initialQuery]);
 
   const relatedVariations = useMemo(() => {
     if (!selected) return [];
@@ -230,13 +324,42 @@ export const ExerciseLibraryDrawer: React.FC<{
       .slice(0, 6);
   }, [selected, exercises, scope]);
 
+  const relatedYogaPoses = useMemo(() => {
+    if (!selectedYoga) return [];
+    const base = selectedYoga.basePoseId;
+    if (base) {
+      const sameFamily = yogaPoses.filter(
+        (p) =>
+          p.id !== selectedYoga.id &&
+          (p.basePoseId === base || p.id === base)
+      );
+      if (sameFamily.length > 0) return sameFamily.slice(0, 8);
+    }
+    if (!selectedYoga.category) return [];
+    return yogaPoses
+      .filter(
+        (p) => p.id !== selectedYoga.id && p.category === selectedYoga.category
+      )
+      .slice(0, 6);
+  }, [selectedYoga, yogaPoses]);
+
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogA11y(open, onClose, dialogRef);
 
   if (!open) return null;
 
+  const activeCount = isYogaScope ? filteredYoga.length : filtered.length;
+  const totalLoadedCount = isYogaScope ? yogaPoses.length : exercises.length;
+  const activeDetailTitle = isYogaScope ? selectedYoga?.name : selected?.name_en;
+  const hasActiveDetail = isYogaScope ? Boolean(selectedYoga) : Boolean(selected);
+
   const selectItem = (ex: RepDbExercise) => {
     setSelected(ex);
+    setMobileDetailOpen(true);
+  };
+
+  const selectYogaItem = (pose: YogaCatalogPose) => {
+    setSelectedYoga(pose);
     setMobileDetailOpen(true);
   };
 
@@ -247,12 +370,18 @@ export const ExerciseLibraryDrawer: React.FC<{
       id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name_en: clean,
       is_bodyweight: true,
-      category: 'strength',
-      force_type: /hold|plank|hang|sit|handstand|lever/i.test(clean)
-        ? 'static'
-        : 'push',
+      category: isYogaScope ? 'stretching' : 'strength',
+      equipment: isYogaScope ? 'yoga_mat' : undefined,
+      force_type:
+        isYogaScope || /hold|plank|hang|sit|handstand|lever|pose|asana/i.test(clean)
+          ? 'static'
+          : 'push',
     });
   };
+
+  const goodForNote = selectedYoga
+    ? cleanGoodForText(selectedYoga.goodFor, selectedYoga.description)
+    : null;
 
   return createPortal(
     <div className="fixed inset-0 h-[100dvh] z-[120] flex justify-end">
@@ -264,7 +393,7 @@ export const ExerciseLibraryDrawer: React.FC<{
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Exercise library"
+        aria-label={isYogaScope ? 'Yoga pose library' : 'Exercise library'}
         className="relative z-10 w-full md:max-w-3xl lg:max-w-4xl h-full bg-zeqon-base border-l border-black/[0.08] dark:border-white/[0.08] flex flex-col animate-enter"
       >
         {/* Header (safe-area aware) */}
@@ -273,7 +402,7 @@ export const ExerciseLibraryDrawer: React.FC<{
           style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            {mobileDetailOpen && selected && (
+            {mobileDetailOpen && hasActiveDetail && (
               <button
                 type="button"
                 onClick={() => setMobileDetailOpen(false)}
@@ -284,17 +413,19 @@ export const ExerciseLibraryDrawer: React.FC<{
             )}
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle truncate">
-                {practice === 'yoga' ? 'Pose & Mobility Library' : 'Exercise Library'}
-                {exercises.length > 0 ? ` · ${filtered.length} shown` : ''}
+                {isYogaScope ? '3D Yoga Pose Library' : 'Exercise Library'}
+                {totalLoadedCount > 0 ? ` · ${activeCount} shown` : ''}
               </p>
               <h2 className="text-base font-semibold text-zeqon-ink truncate">
-                {mobileDetailOpen && selected
-                  ? selected.name_en
+                {mobileDetailOpen && activeDetailTitle
+                  ? activeDetailTitle
                   : mode === 'pick'
-                    ? practice === 'yoga'
-                      ? 'Add Pose'
+                    ? isYogaScope
+                      ? 'Add Yoga Pose'
                       : 'Add Exercise'
-                    : 'Browse Tutorials'}
+                    : isYogaScope
+                      ? 'Browse Yoga Poses'
+                      : 'Browse Tutorials'}
               </h2>
             </div>
           </div>
@@ -321,10 +452,14 @@ export const ExerciseLibraryDrawer: React.FC<{
                 id="library-search"
                 name="librarySearch"
                 type="text"
-                aria-label="Search exercises"
+                aria-label={isYogaScope ? 'Search yoga poses' : 'Search exercises'}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search exercises..."
+                placeholder={
+                  isYogaScope
+                    ? 'Search poses, Sanskrit, muscles...'
+                    : 'Search exercises...'
+                }
                 className="flex-1 bg-transparent text-xs text-zeqon-ink outline-none placeholder:text-zeqon-subtle"
               />
               {query && (
@@ -338,47 +473,76 @@ export const ExerciseLibraryDrawer: React.FC<{
                 </button>
               )}
             </div>
-            {practice !== 'yoga' && (
-              <div className="neu-inset rounded-xl p-0.5 flex gap-0.5">
-                {(['calisthenics', 'all'] as const).map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => {
-                      setScope(opt);
-                      setMuscleFilter('all');
-                    }}
-                    className={`min-h-[34px] px-3 rounded-lg text-[11px] font-semibold capitalize ${
-                      scope === opt
-                        ? 'neu-card text-zeqon-ink'
-                        : 'text-zeqon-muted'
-                    }`}
-                  >
-                    {opt === 'calisthenics'
-                      ? 'Calisthenics'
+            <div
+              role="tablist"
+              aria-label="Library section"
+              className="neu-inset rounded-xl p-0.5 flex gap-0.5"
+            >
+              {(['calisthenics', 'yoga', 'all'] as const).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === opt}
+                  onClick={() => {
+                    setScope(opt);
+                    setMuscleFilter('all');
+                    setYogaCategoryFilter('all');
+                    setDifficultyFilter('all');
+                    setSelected(null);
+                    setSelectedYoga(null);
+                    setMobileDetailOpen(false);
+                  }}
+                  className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    scope === opt
+                      ? 'neu-card text-zeqon-ink'
+                      : 'text-zeqon-muted hover:text-zeqon-ink'
+                  }`}
+                >
+                  {opt === 'calisthenics'
+                    ? 'Calisthenics'
+                    : opt === 'yoga'
+                      ? 'Yoga'
                       : `All (${exercises.length || '700+'})`}
-                  </button>
-                ))}
-              </div>
-            )}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-            <select
-              id="library-muscle-filter"
-              name="muscleFilter"
-              aria-label="Filter by body part"
-              value={muscleFilter}
-              onChange={(e) => setMuscleFilter(e.target.value)}
-              className="min-h-[38px] neu-inset rounded-xl px-2.5 text-[11px] font-medium text-zeqon-ink outline-none"
-            >
-              <option value="all">All Body Parts</option>
-              {bodyParts.map((bp) => (
-                <option key={bp} value={bp}>
-                  {formatSlugLabel(bp)}
-                </option>
-              ))}
-            </select>
+            {isYogaScope ? (
+              <select
+                id="library-yoga-category-filter"
+                name="yogaCategoryFilter"
+                aria-label="Filter by pose category"
+                value={yogaCategoryFilter}
+                onChange={(e) => setYogaCategoryFilter(e.target.value)}
+                className="min-h-[38px] neu-inset rounded-xl px-2.5 text-[11px] font-medium text-zeqon-ink outline-none"
+              >
+                <option value="all">All Categories</option>
+                {yogaCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {formatYogaCategory(cat)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                id="library-muscle-filter"
+                name="muscleFilter"
+                aria-label="Filter by body part"
+                value={muscleFilter}
+                onChange={(e) => setMuscleFilter(e.target.value)}
+                className="min-h-[38px] neu-inset rounded-xl px-2.5 text-[11px] font-medium text-zeqon-ink outline-none"
+              >
+                <option value="all">All Body Parts</option>
+                {bodyParts.map((bp) => (
+                  <option key={bp} value={bp}>
+                    {formatSlugLabel(bp)}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               id="library-difficulty-filter"
               name="difficultyFilter"
@@ -392,7 +556,12 @@ export const ExerciseLibraryDrawer: React.FC<{
               <option value="intermediate">Intermediate</option>
               <option value="advanced">Advanced</option>
             </select>
-            {source === 'fallback' && (
+            {isYogaScope && yogaSource === 'fallback' && (
+              <span className="col-span-2 text-[10.5px] text-zeqon-warm">
+                Offline — showing built-in yoga pose list
+              </span>
+            )}
+            {!isYogaScope && source === 'fallback' && (
               <span className="col-span-2 text-[10.5px] text-zeqon-warm">
                 Offline — showing built-in calisthenics catalog
               </span>
@@ -402,12 +571,88 @@ export const ExerciseLibraryDrawer: React.FC<{
 
         {/* Body: List-first on mobile, Split Pane on tablet/desktop */}
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
+          {/* Left list pane */}
           <div
             className={`${
               mobileDetailOpen ? 'hidden md:block' : 'block'
             } md:col-span-5 md:border-r border-black/[0.06] dark:border-white/[0.06] overflow-y-auto overscroll-contain p-2.5 space-y-1`}
           >
-            {loading ? (
+            {isYogaScope ? (
+              yogaLoading ? (
+                <div className="py-12 flex flex-col items-center gap-3">
+                  <div className="zeqon-boot-bar" />
+                  <p className="text-xs text-zeqon-muted">
+                    Loading 290+ 3D yoga poses...
+                  </p>
+                </div>
+              ) : filteredYoga.length === 0 ? (
+                <div className="py-10 text-center space-y-3 px-4">
+                  <p className="text-xs text-zeqon-muted">
+                    No matching poses for “{query}”.
+                  </p>
+                  {onSelectExercise && mode === 'pick' && query.trim() && (
+                    <button
+                      type="button"
+                      onClick={handleAddCustom}
+                      className="neu-action min-h-[38px] px-4 rounded-xl text-xs font-semibold"
+                    >
+                      + Use “{query.trim()}”
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {filteredYoga.slice(0, 150).map((pose) => {
+                    const isActive = selectedYoga?.id === pose.id;
+                    return (
+                      <div
+                        key={pose.id}
+                        className={`w-full min-h-[54px] px-3 py-2 rounded-xl transition-colors flex items-center justify-between gap-2 ${
+                          isActive
+                            ? 'bg-black/[0.07] dark:bg-white/[0.09] text-zeqon-ink'
+                            : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zeqon-muted'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => selectYogaItem(pose)}
+                          className="flex-1 min-w-0 text-left py-0.5"
+                        >
+                          <p className="text-[13px] font-medium text-zeqon-ink truncate">
+                            {pose.name}
+                          </p>
+                          <p className="text-[10.5px] text-zeqon-subtle truncate">
+                            {pose.sanskrit ? (
+                              <span className="italic">{pose.sanskrit}</span>
+                            ) : (
+                              formatYogaCategory(pose.category)
+                            )}
+                            {` · ${formatYogaCategory(pose.category)} · ${formatYogaHold(pose.defaultHoldSec)}`}
+                          </p>
+                        </button>
+                        {onSelectExercise && mode === 'pick' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectExercise(yogaPoseToRepDbExercise(pose))
+                            }
+                            aria-label={`Add ${pose.name}`}
+                            className="min-h-[32px] px-2.5 rounded-lg neu-btn text-[11px] font-semibold text-zeqon-accent flex items-center flex-shrink-0"
+                          >
+                            + Add
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {filteredYoga.length > 150 && (
+                    <p className="text-[10px] text-center text-zeqon-subtle py-2">
+                      Showing first 150 of {filteredYoga.length} — refine search to narrow down.
+                    </p>
+                  )}
+                </>
+              )
+            ) : loading ? (
               <div className="py-12 flex flex-col items-center gap-3">
                 <div className="zeqon-boot-bar" />
                 <p className="text-xs text-zeqon-muted">
@@ -430,62 +675,276 @@ export const ExerciseLibraryDrawer: React.FC<{
                 )}
               </div>
             ) : (
-              filtered.slice(0, 120).map((ex) => {
-                const isActive = selected?.id === ex.id;
-                return (
-                  <div
-                    key={ex.id}
-                    className={`w-full min-h-[52px] px-3 py-2 rounded-xl transition-colors flex items-center justify-between gap-2 ${
-                      isActive
-                        ? 'bg-black/[0.07] dark:bg-white/[0.09] text-zeqon-ink'
-                        : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zeqon-muted'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectItem(ex)}
-                      className="flex-1 min-w-0 text-left py-0.5"
+              <>
+                {filtered.slice(0, 120).map((ex) => {
+                  const isActive = selected?.id === ex.id;
+                  return (
+                    <div
+                      key={ex.id}
+                      className={`w-full min-h-[52px] px-3 py-2 rounded-xl transition-colors flex items-center justify-between gap-2 ${
+                        isActive
+                          ? 'bg-black/[0.07] dark:bg-white/[0.09] text-zeqon-ink'
+                          : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-zeqon-muted'
+                      }`}
                     >
-                      <p className="text-[13px] font-medium text-zeqon-ink truncate">
-                        {ex.name_en}
-                      </p>
-                      <p className="text-[10.5px] text-zeqon-subtle truncate">
-                        {ex.primary_muscles
-                          ?.slice(0, 2)
-                          .map(formatSlugLabel)
-                          .join(', ') ||
-                          formatSlugLabel(ex.body_part) ||
-                          'Bodyweight'}
-                        {ex.equipment ? ` · ${formatSlugLabel(ex.equipment)}` : ''}
-                      </p>
-                    </button>
-                    {onSelectExercise && mode === 'pick' && (
                       <button
                         type="button"
-                        onClick={() => onSelectExercise(ex)}
-                        aria-label={`Add ${ex.name_en}`}
-                        className="min-h-[32px] px-2.5 rounded-lg neu-btn text-[11px] font-semibold text-zeqon-accent flex items-center flex-shrink-0"
+                        onClick={() => selectItem(ex)}
+                        className="flex-1 min-w-0 text-left py-0.5"
                       >
-                        + Add
+                        <p className="text-[13px] font-medium text-zeqon-ink truncate">
+                          {ex.name_en}
+                        </p>
+                        <p className="text-[10.5px] text-zeqon-subtle truncate">
+                          {ex.primary_muscles
+                            ?.slice(0, 2)
+                            .map(formatSlugLabel)
+                            .join(', ') ||
+                            formatSlugLabel(ex.body_part) ||
+                            'Bodyweight'}
+                          {ex.equipment ? ` · ${formatSlugLabel(ex.equipment)}` : ''}
+                        </p>
                       </button>
-                    )}
-                  </div>
-                );
-              })
-            )}
-            {filtered.length > 120 && (
-              <p className="text-[10px] text-center text-zeqon-subtle py-2">
-                Showing first 120 of {filtered.length} — refine search to narrow down.
-              </p>
+                      {onSelectExercise && mode === 'pick' && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectExercise(ex)}
+                          aria-label={`Add ${ex.name_en}`}
+                          className="min-h-[32px] px-2.5 rounded-lg neu-btn text-[11px] font-semibold text-zeqon-accent flex items-center flex-shrink-0"
+                        >
+                          + Add
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {filtered.length > 120 && (
+                  <p className="text-[10px] text-center text-zeqon-subtle py-2">
+                    Showing first 120 of {filtered.length} — refine search to narrow down.
+                  </p>
+                )}
+              </>
             )}
           </div>
 
+          {/* Right detail pane */}
           <div
             className={`${
               mobileDetailOpen ? 'block' : 'hidden md:block'
             } md:col-span-7 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4`}
           >
-            {!selected ? (
+            {isYogaScope ? (
+              !selectedYoga ? (
+                <div className="h-full flex flex-col items-center justify-center text-center py-10">
+                  <GlossIcon name="activity" size={28} className="text-zeqon-subtle mb-2" />
+                  <p className="text-sm font-medium text-zeqon-ink">
+                    Select a yoga pose
+                  </p>
+                  <p className="text-xs text-zeqon-muted mt-0.5 max-w-xs">
+                    Orbit interactive 3D postures with Sanskrit names, breath cues, alignment guidance, and safe modifications.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-semibold text-zeqon-ink leading-tight">
+                        {selectedYoga.name}
+                      </h3>
+                      {selectedYoga.sanskrit && (
+                        <p className="text-xs italic text-zeqon-muted mt-0.5">
+                          {selectedYoga.sanskrit}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {selectedYoga.category && (
+                          <span className="px-2 py-0.5 rounded-md neu-inset text-[10px] font-medium text-zeqon-muted">
+                            {formatYogaCategory(selectedYoga.category)}
+                          </span>
+                        )}
+                        {formatYogaDifficultyLabel(selectedYoga.difficulty) && (
+                          <span className="px-2 py-0.5 rounded-md neu-inset text-[10px] font-medium text-zeqon-muted">
+                            {formatYogaDifficultyLabel(selectedYoga.difficulty)}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded-md bg-zeqon-accent/15 text-zeqon-accent text-[10px] font-semibold">
+                          {formatYogaHold(selectedYoga.defaultHoldSec)}
+                        </span>
+                        {selectedYoga.drishti && (
+                          <span className="px-2 py-0.5 rounded-md neu-inset text-[10px] font-medium text-zeqon-muted">
+                            Drishti: {selectedYoga.drishti}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {onSelectExercise && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSelectExercise(yogaPoseToRepDbExercise(selectedYoga))
+                        }
+                        className="neu-action min-h-[40px] px-4 rounded-xl text-xs font-semibold flex-shrink-0"
+                      >
+                        + Add to Workout
+                      </button>
+                    )}
+                  </div>
+
+                  <Suspense
+                    fallback={
+                      <div className="w-full aspect-[4/3] max-h-[340px] rounded-2xl bg-[#f2f4f7] dark:bg-[#15181c] border border-black/[0.08] dark:border-white/[0.08] flex flex-col items-center justify-center gap-2">
+                        <div className="zeqon-boot-bar" />
+                        <p className="text-[11px] font-medium text-zeqon-muted">
+                          Loading 3D viewer...
+                        </p>
+                      </div>
+                    }
+                  >
+                    <YogaPose3DViewer
+                      pose={selectedYoga}
+                      className="w-full aspect-[4/3] max-h-[340px]"
+                    />
+                  </Suspense>
+
+                  {selectedYoga.description && (
+                    <p className="text-xs text-zeqon-muted leading-relaxed">
+                      {selectedYoga.description}
+                    </p>
+                  )}
+
+                  {goodForNote && (
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                        Good For
+                      </p>
+                      <p className="text-xs text-zeqon-ink/90 leading-relaxed">
+                        {goodForNote}
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedYoga.breathCue && (
+                    <div className="neu-inset rounded-xl p-3 space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-accent">
+                        Breath Cue
+                      </p>
+                      <p className="text-xs text-zeqon-ink/90 leading-relaxed">
+                        {selectedYoga.breathCue}
+                      </p>
+                    </div>
+                  )}
+
+                  {(selectedYoga.alignmentCues?.length ?? 0) > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                        Alignment Cues
+                      </p>
+                      <ol className="space-y-1.5 list-decimal list-inside text-xs text-zeqon-ink/90 leading-relaxed">
+                        {selectedYoga.alignmentCues!.map((cue, i) => (
+                          <li key={i}>{cue}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  {((selectedYoga.modifications?.length ?? 0) > 0 ||
+                    (selectedYoga.deepen?.length ?? 0) > 0) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(selectedYoga.modifications?.length ?? 0) > 0 && (
+                        <div className="neu-inset rounded-xl p-3 space-y-1">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                            Modifications
+                          </p>
+                          <ul className="space-y-1 text-xs text-zeqon-muted list-disc list-inside">
+                            {selectedYoga.modifications!.map((item, i) => (
+                              <li key={i}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {(selectedYoga.deepen?.length ?? 0) > 0 && (
+                        <div className="neu-inset rounded-xl p-3 space-y-1">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                            Deepen
+                          </p>
+                          <ul className="space-y-1 text-xs text-zeqon-muted list-disc list-inside">
+                            {selectedYoga.deepen!.map((item, i) => (
+                              <li key={i}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {(selectedYoga.commonMistakes?.length ?? 0) > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                        Common Mistakes
+                      </p>
+                      <ul className="space-y-1 text-xs text-zeqon-muted list-disc list-inside">
+                        {selectedYoga.commonMistakes!.map((item, i) => (
+                          <li key={i}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(selectedYoga.avoidIf?.length ?? 0) > 0 && (
+                    <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3 space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                        Avoid Or Modify If
+                      </p>
+                      <ul className="space-y-1 text-xs text-zeqon-ink/85 list-disc list-inside">
+                        {selectedYoga.avoidIf!.map((item, i) => (
+                          <li key={i}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(selectedYoga.props?.length ?? 0) > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                        Helpful Props
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedYoga.props!.map((prop) => (
+                          <span
+                            key={prop}
+                            className="px-2 py-0.5 rounded-md neu-inset text-[10.5px] font-medium text-zeqon-muted"
+                          >
+                            {prop}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {relatedYogaPoses.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zeqon-subtle">
+                        {selectedYoga.basePoseId
+                          ? 'Related Variations'
+                          : 'More In This Category'}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {relatedYogaPoses.map((rel) => (
+                          <button
+                            key={rel.id}
+                            type="button"
+                            onClick={() => setSelectedYoga(rel)}
+                            className="min-h-[32px] px-2.5 rounded-lg neu-btn text-[11px] font-medium text-zeqon-ink hover:text-zeqon-accent"
+                          >
+                            {rel.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )
+            ) : !selected ? (
               <div className="h-full flex flex-col items-center justify-center text-center py-10">
                 <GlossIcon name="activity" size={28} className="text-zeqon-subtle mb-2" />
                 <p className="text-sm font-medium text-zeqon-ink">
@@ -624,20 +1083,36 @@ export const ExerciseLibraryDrawer: React.FC<{
           </div>
         </div>
 
-        {/* Required RepDB attribution (safe-area aware) */}
+        {/* Required attribution footer (safe-area aware) */}
         <div
           className="px-4 sm:px-5 pt-2 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2 text-[10px] text-zeqon-subtle flex-shrink-0"
           style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
         >
-          <span>Watermark-free 512×512</span>
-          <a
-            href="https://repdb.co"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-zeqon-ink underline decoration-dotted underline-offset-2"
-          >
-            Exercise data by RepDB (repdb.co)
-          </a>
+          {isYogaScope ? (
+            <>
+              <span>Watermark-free 3D</span>
+              <a
+                href={OPEN_YOGA_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-zeqon-ink underline decoration-dotted underline-offset-2 text-right"
+              >
+                3D poses by Open Yoga Poses contributors (CC BY-SA 4.0)
+              </a>
+            </>
+          ) : (
+            <>
+              <span>Watermark-free 512×512</span>
+              <a
+                href="https://repdb.co"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-zeqon-ink underline decoration-dotted underline-offset-2"
+              >
+                Exercise data by RepDB (repdb.co)
+              </a>
+            </>
+          )}
         </div>
       </div>
     </div>,

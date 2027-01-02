@@ -932,7 +932,7 @@ export const WorkoutsModule: React.FC = () => {
       <ExerciseLibraryDrawer
         open={browseLibraryOpen}
         initialQuery={browseLibraryQuery}
-        initialScope={practiceMode === 'yoga' || yogaFlowOpen ? 'all' : 'calisthenics'}
+        initialScope={practiceMode === 'yoga' || yogaFlowOpen ? 'yoga' : 'calisthenics'}
         practice={practiceMode}
         mode={yogaFlowOpen ? 'browse' : 'pick'}
         onClose={() => setBrowseLibraryOpen(false)}
